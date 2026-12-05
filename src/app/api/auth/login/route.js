@@ -114,7 +114,8 @@ export async function POST(request) {
 
     for (const legacy of ["nexus_access_token", "nexus_refresh_token", "nexus_profile", "nexus_organization"]) response.cookies.set(legacy, "", cookieOptions(0));
     return response;
-  } catch {
+  } catch (error) {
+    console.error("PLENIUM login failed", error?.name, error?.message === "Session service unavailable" ? "Session service unavailable" : "Unexpected login error");
     return NextResponse.json(
       { message: "Falha inesperada durante a autenticação." },
       { status: 500 }
