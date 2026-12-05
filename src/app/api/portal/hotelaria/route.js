@@ -57,10 +57,21 @@ async function execute(request, mark) {
       }
     }
     if(kind==='rates') {
+      async function plans(action,data={}) {
+        const r=await fetch(`${base}/rest/v1/rpc/nexus_hotel_tariff_plan`,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,p_action:action,p_data:data}),cache:'no-store'});
+        const d=await r.json(); if(!r.ok) throw Error(d.code==='23505'?'Já existe uma tarifa com esse nome.':d.code==='P0001'?d.message:'Não foi possível acessar as políticas tarifárias.'); return d;
+      }
+      if(request.method==='POST') {
+        const b=await request.clone().json();
+        if(b.tariffAction){
+          if(!manageCatalog||request.headers.get('origin')!==new URL(request.url).origin||!['create','edit','enable','disable','delete'].includes(b.tariffAction)||(b.tariffAction==='delete'&&role!=='CLIENT_ADMIN'))return reply({message:'Operação não autorizada.'},403);
+          try{return reply(await plans(b.tariffAction,b));}catch(e){return reply({message:e.message},400);}
+        }
+      }
       const manage=['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role);
       if(request.method==='GET') {
-        const [data,classification]=await Promise.all([rows(`nexus_hotel_rates?${filter}&select=*&order=category.asc&limit=501`),catalog('list')]);
-        return reply({items:data,units,writable:manage,manageCatalog,canDelete:role==='CLIENT_ADMIN',classifications:classification.items});
+        const [data,classification,tariffs]=await Promise.all([rows(`nexus_hotel_rates?${filter}&select=*&order=category.asc&limit=501`),catalog('list'),plans('list')]);
+        return reply({items:data,plans:tariffs.plans,units,writable:manage,manageCatalog,canDelete:role==='CLIENT_ADMIN',classifications:classification.items});
       }
       if(request.method!=='POST'||!manage||request.headers.get('origin')!==new URL(request.url).origin) return reply({message:'Operação não autorizada.'},403);
       const b=await request.json();
