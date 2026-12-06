@@ -87,9 +87,15 @@ async function execute(request, mark) {
     if(kind==='operations') {
       if(request.method!=='GET' && (!writable || request.headers.get('origin')!==new URL(request.url).origin)) return reply({message:'Operação não autorizada.'},403);
       const b=request.method==='GET'?{}:await request.json();
-      if(['reserve','quote'].includes(b.action)){b.rate_override=['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role)&&b.rate_override===true;}
+      if(['reserve','quote'].includes(b.action)){
+        if(b.rate_override===true&&!['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role))
+          return reply({message:'Diária manual não autorizada.'},403);
+        b.rate_override=b.rate_override===true;
+        if(b.daily_variant!=null&&(typeof b.daily_variant!=='string'||b.daily_variant.length>100))
+          return reply({message:'Modalidade de diária inválida.'},400);
+      }
       const [r,travel]=await Promise.all([fetch(`${base}/rest/v1/rpc/nexus_hotel_operate`,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_org:profiles[0].organization_id,p_unit:unit,p_actor:user.id,p_action:request.method==='GET'?'list':b.action,p_data:b}),cache:'no-store'}),request.method==='GET'?catalog('list'):null]);
-      const d=await r.json(); if(!r.ok)return reply({message:d.code==='23P01'?'Período indisponível.':d.code==='P0001'?d.message:'Operação não concluída.'},400);
+      const d=await r.json(); if(!r.ok)return reply({message:d.code==='23P01'?'Período indisponível.':d.code==='P0001'?d.message:['22P02','22007','22008','22003'].includes(d.code)?'Informe datas e valores válidos.':'Operação não concluída.'},400);
       return reply({...d,...(request.method==='GET'?{travelOptions:travel.items.filter(c=>['travel_reason','channel'].includes(c.kind)&&c.active)}:{}),units,writable,unit,rateOverride:['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role)});
     }
     if(request.method==='GET') {
