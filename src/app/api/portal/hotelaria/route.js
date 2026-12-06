@@ -70,8 +70,9 @@ async function execute(request, mark) {
       }
       const manage=['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role);
       if(request.method==='GET') {
-        const [data,classification,tariffs,settings]=await Promise.all([rows(`nexus_hotel_rates?${filter}&select=*&order=category.asc&limit=501`),catalog('list'),plans('list'),plans('list',{settingKind:'all'})]);
-        return reply({items:data,plans:tariffs.plans,settings:settings.settings,units,writable:manage,manageCatalog,canDelete:role==='CLIENT_ADMIN',classifications:classification.items});
+        const r=await fetch(`${base}/rest/v1/rpc/nexus_hotel_rates_bundle`,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id}),cache:'no-store'});
+        const d=await r.json(); if(!r.ok)return reply({message:'Consulta tarifária indisponível.'},503);
+        return reply({...d,units,writable:manage,manageCatalog,canDelete:role==='CLIENT_ADMIN'});
       }
       if(request.method!=='POST'||!manage||request.headers.get('origin')!==new URL(request.url).origin) return reply({message:'Operação não autorizada.'},403);
       const b=await request.json();
@@ -86,7 +87,7 @@ async function execute(request, mark) {
     if(kind==='operations') {
       if(request.method!=='GET' && (!writable || request.headers.get('origin')!==new URL(request.url).origin)) return reply({message:'Operação não autorizada.'},403);
       const b=request.method==='GET'?{}:await request.json();
-      if(b.action==='reserve'){b.rate_override=['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role)&&b.rate_override===true;}
+      if(['reserve','quote'].includes(b.action)){b.rate_override=['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role)&&b.rate_override===true;}
       const [r,travel]=await Promise.all([fetch(`${base}/rest/v1/rpc/nexus_hotel_operate`,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_org:profiles[0].organization_id,p_unit:unit,p_actor:user.id,p_action:request.method==='GET'?'list':b.action,p_data:b}),cache:'no-store'}),request.method==='GET'?catalog('list'):null]);
       const d=await r.json(); if(!r.ok)return reply({message:d.code==='23P01'?'Período indisponível.':d.code==='P0001'?d.message:'Operação não concluída.'},400);
       return reply({...d,...(request.method==='GET'?{travelOptions:travel.items.filter(c=>['travel_reason','channel'].includes(c.kind)&&c.active)}:{}),units,writable,unit,rateOverride:['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role)});
