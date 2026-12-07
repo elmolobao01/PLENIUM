@@ -83,6 +83,7 @@ export function StayServices({url,room,reservation,services,writable,canReverse}
    <label>Data de consumo<input required type="date" min={reservation.arrival} value={item.date} onChange={e=>change('date',e.target.value)}/></label>
    <label>Vínculo<select value={item.guest_id} onChange={e=>change('guest_id',e.target.value)}>
     <option value="">Acomodação</option><option value={reservation.guest_id}>Hóspede titular</option>
+    {(reservation.occupancy_snapshot?.companions||[]).map(g=><option key={g.id} value={g.id}>{g.name}</option>)}
    </select></label>
    <button disabled={busy}>Registrar consumo</button>
   </form>}

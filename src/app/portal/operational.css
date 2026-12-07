@@ -53,3 +53,23 @@
 .hotel-guest-modal{max-width:min(58rem,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);overflow:auto}
 .hotel-table-scroll{overflow:auto}
 .hotel-table-scroll th,.hotel-table-scroll td{padding:.4rem .55rem;text-align:left}
+
+.hotel-reservation-modal{width:min(64rem,calc(100vw - 2rem));max-width:calc(100vw - 2rem)}
+.hotel-reservation-modal section,.hotel-folio{padding:.85rem;margin-block:.55rem;border:1px solid #dbe2e9;border-radius:.65rem}
+.hotel-folio h4,.hotel-reservation-modal h4{margin:.15rem 0 .55rem}
+.hotel-folio-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr));gap:.5rem;margin:.5rem 0}
+.hotel-folio-totals div{padding:.45rem .65rem;background:#f3f6fa;border-radius:.45rem}
+.hotel-folio-totals dt{font-size:.82rem;color:#445165}
+.hotel-folio-totals dd{margin:0;font-weight:600;color:#182333}
+.hotel-guest-picker{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.55rem}
+.hotel-rate-option{display:grid!important;grid-template-columns:auto 1fr auto;align-items:center;gap:.6rem;border:1px solid #cbd5df;border-radius:.5rem;padding:.65rem;margin:.35rem 0}
+.hotel-rate-option:has(input:checked){border-color:#a33d0c;background:#fff5ed}
+.hotel-rate-option input,.hotel-inline-check input{width:1rem!important;height:1rem!important;min-height:1rem!important}
+.hotel-rate-option small{display:block}
+.hotel-inline-check,.hotel-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.45rem 0}
+.hotel-folio button:not(.primary-button),.hotel-reservation-modal button:not(.primary-button),
+.client-panel:has(.hotel-room-grid) button:not(.primary-button):not(.hotel-room-grid button){
+ padding:.4rem .7rem;border:1px solid #aebdcb;border-radius:.45rem;background:#f8fafc;color:#253448;cursor:pointer
+}
+.hotel-folio button:disabled,.hotel-reservation-modal button:disabled{opacity:.6;cursor:default}
+.hotel-folio .hotel-guest-fields input,.hotel-folio .hotel-guest-fields select,.hotel-reservation-modal input,.hotel-reservation-modal select{min-width:0;max-width:100%}

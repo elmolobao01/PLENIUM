@@ -1,0 +1,200 @@
+"use client";
+import {useEffect,useRef,useState} from 'react';
+import {hotelMoney as money} from './hotel-tariff-fields';
+import {Companions} from './hotel-guest-quick';
+
+async function finance(unit,action,data={}){
+ const response=await fetch(`/api/portal/hotelaria?kind=finance&unit=${encodeURIComponent(unit)}`,{
+  method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({...data,action})
+ });
+ const result=await response.json();
+ if(!response.ok)throw Error(result.message||'Operação indisponível.');
+ return result;
+}
+
+function printDocument(title,rows){
+ const tab=window.open('','_blank','popup,width=700,height=850');
+ if(!tab)return;
+ tab.opener=null;
+ tab.document.title=title;
+ const heading=tab.document.createElement('h1');heading.textContent=title;tab.document.body.append(heading);
+ for(const row of rows){
+  const line=tab.document.createElement('p');line.textContent=row;tab.document.body.append(line);
+ }
+ tab.focus();tab.print();
+}
+const financeRows=a=>[
+ ['Valor contratado',a.contracted??a.summary.lodging],['Consumos adicionais',a.consumed??0],['Hospedagem',a.summary.lodging],['Produtos e serviços líquidos',a.summary.services],
+ ['Descontos sobre serviços',a.summary.service_discount],['Acréscimos sobre serviços',a.summary.service_surcharge],
+ ['Total',a.total],['Pago',a.paid],['Saldo devedor',a.balance],['Saldo credor',a.credit]
+];
+
+export function StayAccount({unit,reservation,guests,writable,manage,onCheckout,onNewGuest,onOccupancy,opened=false}) {
+ const [open,setOpen]=useState(opened),[account,A]=useState(null),[methods,M]=useState({});
+ const [busy,B]=useState(false),[error,E]=useState(''),[amount,V]=useState(''),[method,F]=useState('cash');
+ const [reference,R]=useState(''),[notes,N]=useState(''),[reason,J]=useState(''),[payer,P]=useState(''),[payDate,PD]=useState('');
+ const [split,S]=useState({}),[showSplit,SS]=useState(false),[occupancy,O]=useState(null);
+ const [reverse,X]=useState(null),[reverseReason,Y]=useState('');
+ const pending=useRef(null);
+ const reservationId=reservation.id;
+ useEffect(()=>{
+  if(!open)return;
+  let active=true;
+  Promise.all([finance(unit,'account',{reservation:reservationId}),finance(unit,'cash_list')])
+   .then(([result,cash])=>{if(active){
+    A(result);M(cash.methods||{});S(Object.fromEntries((result.split||[]).map(x=>[x.guest,x.amount])));
+    const o=result.occupancy||{};
+    O({adults:o.adults||1,children:o.children||0,payer:o.payer||reservation.guest_id,companions:o.companions||[]});
+   }}).catch(e=>{if(active)E(e.message)});
+  return()=>{active=false};
+ },[open,unit,reservationId,reservation.departure,reservation.status]);
+ async function act(action,values={}){
+  if(busy)return;B(true);E('');
+  try{
+   const key=JSON.stringify([action,values]);
+   if(pending.current?.key!==key)pending.current={key,id:crypto.randomUUID()};
+   const next=await finance(unit,action,{reservation:reservationId,request_id:pending.current.id,...values});
+   pending.current=null;A(next);
+   if(action==='occupants')onOccupancy?.(next.occupancy);
+   if(action==='payment'){V('');R('');N('');}
+   if(action==='reverse_payment'){X(null);Y('');}
+  }catch(e){E(e.message)}finally{B(false)}
+ }
+ if(!open)return <button type="button" className="ghost-button" onClick={()=>setOpen(true)}>Conta da hospedagem</button>;
+ const editable=writable&&['reserved','occupied'].includes(reservation.status);
+ const roster=[
+  {id:reservation.guest_id,name:guests.find(g=>g.id===reservation.guest_id)?.name||'Titular'},
+  ...(account?.occupancy?.companions||[])
+ ];
+ const outstanding=Number(account?.balance||0)>0;
+ return <section className="hotel-folio"><div className="hotel-modal-heading"><h4>Conta da hospedagem</h4>
+  <button type="button" className="ghost-button" onClick={()=>setOpen(false)}>Recolher</button></div>
+  {error&&<p role="alert">{error}</p>}
+  {!account&&!error&&<p role="status">Consultando conta…</p>}
+  {account&&<>
+   <dl className="hotel-folio-totals">{financeRows(account).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{money(value)}</dd></div>)}</dl>
+   <div className="hotel-actions">
+    <button type="button" onClick={()=>printDocument('Demonstrativo da hospedagem',[
+     `Reserva ${reservationId}`,`Titular: ${roster[0].name}`,...financeRows(account).map(([label,v])=>`${label} · ${money(v)}`),
+     ...account.nights.map(n=>`${n.date} · ${n.tariff_name||'Diária'} · ${money(n.amount)}`),
+     ...account.entries.map(i=>`${i.snapshot.name} · ${i.cancellation?'Estornado':money(i.snapshot.total)}`),
+     ...account.split.map(i=>`${roster.find(g=>g.id===i.guest)?.name||i.guest} · ${money(i.amount)}`)
+    ])}>Emitir demonstrativo</button>
+    {Number(account.paid)>0&&<button type="button" onClick={()=>printDocument('Recibo de pagamento',[
+     `Reserva ${reservationId}`,`Titular: ${roster[0].name}`,`Valor recebido líquido: ${money(account.paid)}`,
+     ...account.payments.map(p=>`${p.payment_date} · ${methods[p.method]||p.method} · ${p.kind==='reverse'?'Estorno ':''}${money(p.amount)}`),
+     'Comprovante de recebimento. Documento fiscal é emitido pelo canal próprio.'
+    ])}>Emitir recibo</button>}
+    {editable&&<button type="button" onClick={()=>setShowSplit(!showSplit)}>Dividir conta</button>}
+   </div>
+   {account.payments.length>0&&<div className="hotel-table-scroll"><table><thead><tr>
+    <th>Data</th><th>Forma</th><th>Valor</th><th>Referência</th><th>Ação</th>
+   </tr></thead><tbody>{account.payments.map(p=><tr key={p.id}>
+    <td>{p.payment_date}</td><td>{methods[p.method]||p.method}</td><td>{p.kind==='reverse'?'− ':''}{money(p.amount)}</td><td>{p.transaction_ref||'—'}</td>
+    <td>{editable&&manage&&p.kind==='payment'&&!account.payments.some(x=>x.reversal_of===p.id)&&
+     <button type="button" className="ghost-button" onClick={()=>X(p.id)}>Estornar</button>}</td>
+   </tr>)}</tbody></table></div>}
+   {reverse&&<form className="hotel-guest-fields" onSubmit={e=>{e.preventDefault();act('reverse_payment',{payment:reverse,notes:reverseReason})}}>
+    <label>Motivo do estorno<input required maxLength={500} value={reverseReason} onChange={e=>Y(e.target.value)}/></label>
+    <button disabled={busy}>Confirmar estorno</button><button type="button" onClick={()=>X(null)}>Voltar</button>
+   </form>}
+   {editable&&<form className="hotel-guest-fields" onSubmit={e=>{e.preventDefault();act('payment',{amount,method,payer,reference,notes,date:payDate})}}>
+    <label>Valor do pagamento<input required step=".01" min=".01" type="number" value={amount} onChange={e=>V(e.target.value)}/></label>
+    <label>Forma de pagamento<select value={method} onChange={e=>F(e.target.value)}>{Object.entries(methods).map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label>
+    <label>Data de pagamento<input type="date" value={payDate} onChange={e=>PD(e.target.value)}/></label>
+    <label>Pagador<select value={payer} onChange={e=>P(e.target.value)}><option value="">Responsável financeiro</option>{roster.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
+    <label>Identificação da transação<input maxLength={150} value={reference} onChange={e=>R(e.target.value)}/></label>
+    <label>Observações<input maxLength={1000} value={notes} onChange={e=>N(e.target.value)}/></label>
+    <button className="primary-button" disabled={busy}>Registrar pagamento</button>
+   </form>}
+   {editable&&showSplit&&<form className="hotel-guest-fields" onSubmit={e=>{e.preventDefault();act('split',{
+    split:roster.filter(g=>split[g.id]!==undefined&&split[g.id]!=='').map(g=>({guest:g.id,amount:split[g.id]}))
+   })}}>
+    {roster.map(g=><label key={g.id}>{g.name}<input min="0" step=".01" type="number" value={split[g.id]??''} onChange={e=>S({...split,[g.id]:e.target.value})}/></label>)}
+    <button disabled={busy}>Salvar divisão</button>
+   </form>}
+   {editable&&occupancy&&<details><summary>Identificação de acompanhantes</summary>
+    {account.occupancy==null&&<div className="hotel-guest-fields">
+     <label>Adultos<input type="number" min="1" value={occupancy.adults} onChange={e=>O({...occupancy,adults:Number(e.target.value)})}/></label>
+     <label>Crianças<input type="number" min="0" value={occupancy.children} onChange={e=>O({...occupancy,children:Number(e.target.value)})}/></label>
+    </div>}
+    <Companions value={occupancy.companions} guests={guests.filter(g=>g.id!==reservation.guest_id)}
+     max={occupancy.adults+occupancy.children-1} onChange={companions=>O({...occupancy,companions})} onNew={onNewGuest}/>
+    <label>Responsável financeiro<select value={occupancy.payer} onChange={e=>O({...occupancy,payer:e.target.value})}>
+     <option value={reservation.guest_id}>{roster[0].name}</option>
+     {occupancy.companions.filter(g=>g.id).map(g=><option key={g.id} value={g.id}>{guests.find(x=>x.id===g.id)?.name||g.name}</option>)}
+    </select></label>
+    <button type="button" className="ghost-button" disabled={busy} onClick={()=>act('occupants',occupancy)}>Salvar acompanhantes</button>
+   </details>}
+   {editable&&reservation.status==='occupied'&&<div className="hotel-actions">
+    {outstanding&&manage&&<label>Justificativa para saldo em aberto<input value={reason} maxLength={1000} onChange={e=>J(e.target.value)}/></label>}
+    <button type="button" className="primary-button" disabled={busy||(outstanding&&(!manage||!reason.trim()))}
+     onClick={()=>onCheckout(reason)}>Concluir check-out</button>
+   </div>}
+  </>}
+ </section>;
+}
+
+export function HotelCash({unit,onUnitChange,management=false}){
+ const [units,U]=useState([]),[data,D]=useState(null),[error,E]=useState(''),[busy,B]=useState(false);
+ const [amount,A]=useState(''),[notes,N]=useState(''),[action,S]=useState('cash_open'),[since,F]=useState(''),[entryDetails,T]=useState(null);
+ const pending=useRef(null);
+ useEffect(()=>{
+  let live=true;
+  fetch('/api/portal/hotelaria?kind=finance&unitsOnly=1',{cache:'no-store'}).then(r=>r.json()).then(d=>{
+   if(live){U(d.units||[]);if(!unit&&d.units?.length===1)onUnitChange(d.units[0].id);}
+  }).catch(()=>{if(live)E('Não foi possível carregar as unidades.')});
+  return()=>{live=false};
+ },[]);
+ useEffect(()=>{
+  if(!unit)return;let live=true;D(null);E('');
+  finance(unit,management?'report':'cash_list',{from:since}).then(d=>{if(live)D(d)}).catch(e=>{if(live)E(e.message)});
+  return()=>{live=false};
+ },[unit,management,since]);
+ async function detail(id){
+  try{T((await finance(unit,'cash_detail',{session:id})).entries);}catch(e){E(e.message)}
+ }
+ async function post(next){
+  B(true);E('');
+  try{
+   const key=JSON.stringify([unit,next,amount,notes]);
+   if(pending.current?.key!==key)pending.current={key,id:crypto.randomUUID()};
+   D(await finance(unit,next,{amount,notes,request_id:pending.current.id}));pending.current=null;A('');N('');
+  }catch(e){E(e.message)}finally{B(false)}
+ }
+ return <section className="client-panel hotel-folio"><h2>{management?'Receitas da Hotelaria':'Caixa da recepção'}</h2>
+  <label>Unidade<select value={unit} onChange={e=>onUnitChange(e.target.value)}>
+   <option value="">Selecione</option>{units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}
+  </select></label>
+  {error&&<p role="alert">{error}</p>}
+  {management?<><label>Saídas desde<input type="date" value={since} onChange={e=>F(e.target.value)}/></label>
+   <div className="hotel-table-scroll"><table><thead><tr><th>Saída</th><th>Hospedagem</th><th>Produtos e serviços</th><th>Recebido</th><th>A receber</th><th>Crédito</th></tr></thead>
+    <tbody>{data?.accounts?.map(r=><tr key={r.id}><td>{r.departure}</td><td>{money(r.account.summary.lodging)}</td>
+     <td>{money(r.account.summary.services)}</td><td>{money(r.account.paid)}</td><td>{money(r.account.balance)}</td><td>{money(r.account.credit)}</td></tr>)}</tbody>
+   </table></div><h3>Conferência de recebimentos por forma</h3>
+   <ul>{data?.reconciliation?.map(row=><li key={row.method}>
+    {({cash:'Dinheiro',pix:'PIX',debit:'Débito',credit:'Crédito',transfer:'Transferência'})[row.method]||row.method}
+    {' · '}{money(row.net)} · {row.referenced} de {row.entries} com identificação
+   </li>)}</ul></>:data&&<>
+   {data.writable&&<form className="hotel-guest-fields" onSubmit={e=>{e.preventDefault();post(action)}}>
+    <label>Movimentação<select value={action} onChange={e=>S(e.target.value)}>
+     <option value="cash_open">Abrir caixa</option><option value="supply">Suprimento</option>
+     <option value="withdrawal">Sangria</option><option value="cash_close">Fechar caixa</option></select></label>
+    <label>{action==='cash_close'?'Dinheiro contado':action==='cash_open'?'Saldo inicial':'Valor'}
+     <input required type="number" min="0" step=".01" value={amount} onChange={e=>A(e.target.value)}/></label>
+    <label>Observação<input maxLength={1000} value={notes} onChange={e=>N(e.target.value)}/></label>
+    <button className="primary-button" disabled={busy}>Registrar</button>
+   </form>}
+   <div className="hotel-table-scroll"><table><thead><tr><th>Abertura</th><th>Operador</th><th>Situação</th><th>Dinheiro esperado</th><th>Diferença</th><th>Conferência por forma</th><th>Movimentos</th></tr></thead>
+    <tbody>{data.sessions?.map(s=><tr key={s.id}><td>{new Date(s.created_at).toLocaleString('pt-BR')}</td><td>{s.actor}</td>
+     <td>{s.closed_at?'Fechado':'Aberto'}</td><td>{money(s.expected_cash)}</td><td>{s.difference==null?'—':money(s.difference)}</td>
+     <td>{Object.entries(s.methods||{}).map(([k,v])=><div key={k}>{data.methods[k]||k} · {money(v)}</div>)}</td>
+     <td><button type="button" className="ghost-button" onClick={()=>detail(s.id)}>Ver movimentos</button></td></tr>)}</tbody>
+   </table></div>
+   {entryDetails&&<section><h3>Movimentos do caixa</h3><ul>{entryDetails.map(e=><li key={e.id}>
+    {e.payment_date} · {({payment:'Recebimento',reverse:'Estorno',supply:'Suprimento',withdrawal:'Sangria'})[e.kind]}
+    {' · '}{data.methods[e.method]||e.method} · {money(e.amount)}{e.notes&&` · ${e.notes}`}
+   </li>)}</ul></section>}
+  </>}
+ </section>;
+}
