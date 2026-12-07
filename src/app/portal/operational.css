@@ -210,7 +210,7 @@
 .hotel-map-reference .hotel-map-unit select{min-height:26px;padding:2px 6px}
 .hotel-map-reference .hotel-map-filters{gap:4px;margin:8px 0}
 .hotel-map-reference .hotel-map-filters button{min-height:34px;padding:5px 7px;font-size:11px;gap:4px;background:#fafafa;color:#191919;border:1px solid #c9c9c9;border-radius:8px}
-.hotel-map-reference .hotel-map-filters button[aria-pressed=true]{color:#2c1c11;border-color:#946a4a;background:#fffaf5}
+.hotel-map-reference .hotel-map-filters button[aria-pressed=true]{border-color:var(--accent);background:var(--soft)}
 .hotel-map-reference .hotel-map-filters i{background:var(--room-dot)!important}
 .hotel-map-reference .hotel-map-filters i[data-room-state=available]{--room-dot:#757780}
 .hotel-map-reference .hotel-map-filters i[data-room-state=reserved]{--room-dot:#edc52d}
