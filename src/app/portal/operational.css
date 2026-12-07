@@ -46,3 +46,10 @@
 
 /* Modal em portal, fora do layout do cliente. */
 .hotel-guest-modal{position:fixed;inset:0;margin:auto;padding:18px;box-sizing:border-box;--accent:#b84008}.hotel-guest-modal:not([open]){display:none!important}.hotel-guest-modal .hotel-guest-dialog{display:block!important;padding:0}.hotel-guest-modal .hotel-guest-fields{border:0;margin:0;padding:0;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;align-items:end}.hotel-guest-modal [hidden]{display:none!important}.hotel-guest-modal input,.hotel-guest-modal select{box-sizing:border-box;min-height:44px;width:100%;padding:9px 12px;border:1px solid #cbd5e1;border-radius:9px;background:white;color:#172033}.hotel-guest-modal .hotel-modal-heading{padding:10px 0;background:white}.hotel-guest-modal .hotel-modal-footer{margin-top:16px}.hotel-guest-modal .primary-button{background:#b84008;color:white;border:0;border-radius:9px;padding:12px 16px}.hotel-guest-modal .ghost-button{background:white;color:#172033;border:1px solid #cbd5e1;border-radius:9px;padding:10px 14px}.hotel-guest-note{padding:0 4px;color:#475569}.hotel-guest-modal .hotel-cadastro{margin:12px 0;padding:12px}.hotel-guest-modal .hotel-records>div{display:grid;grid-template-columns:minmax(0,1fr) auto}.hotel-guest-modal .hotel-inner-tabs{margin-top:12px}
+
+.hotel-guest-fields .hotel-small-check,.hotel-guest-fields .hotel-compact-options input[type=checkbox]{width:1rem;min-height:1rem;height:1rem;flex:0 0 1rem}
+.hotel-compact-options{display:flex;flex-wrap:wrap;gap:.5rem 1rem;grid-column:1/-1;min-width:0}
+.hotel-compact-options label{display:inline-flex;flex-direction:row;align-items:center;gap:.35rem}
+.hotel-guest-modal{max-width:min(58rem,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);overflow:auto}
+.hotel-table-scroll{overflow:auto}
+.hotel-table-scroll th,.hotel-table-scroll td{padding:.4rem .55rem;text-align:left}

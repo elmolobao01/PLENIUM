@@ -1,4 +1,5 @@
 "use client";
+export const hotelMoney=n=>Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const days=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
 const priorities=[
  ['standard','Padrão',0],['low','Baixa',10],['normal','Normal',20],
@@ -52,8 +53,28 @@ export function possibleConflict(left,right) {
  const a=left.config||{}, b=right.config||{};
  if(priorityNumber(a.priority)!==priorityNumber(b.priority))return false;
  if(a.weekdays&&b.weekdays&&!a.weekdays.some(day=>b.weekdays.includes(day)))return false;
- if(a.recurrence==='annual'||b.recurrence==='annual')return true;
- return (!a.end||!b.start||a.end>=b.start)&&(!b.end||!a.start||b.end>=a.start);
+ const annual=cfg=>cfg.recurrence==='annual';
+ const first=cfg=>annual(cfg)||!cfg.start?null:cfg.start;
+ const last=cfg=>annual(cfg)||!cfg.end?null:cfg.end;
+ const start=[first(a),first(b)].filter(Boolean).sort().at(-1);
+ const end=[last(a),last(b)].filter(Boolean).sort()[0];
+ if(start&&end&&start>end)return false;
+ const dayMs=86400000, cycle=(annual(a)||annual(b)?146097:7)*dayMs;
+ const finish=end?Date.parse(end):null;
+ const begin=start?Date.parse(start):finish==null?Date.UTC(2000,0,1):finish-cycle+dayMs;
+ const limit=Math.min(finish??Infinity,begin+cycle-dayMs);
+ const matches=(cfg,date,weekday)=>{
+  if(cfg.weekdays&&!cfg.weekdays.includes(weekday))return false;
+  if(!annual(cfg))return true;
+  const md=date.slice(5), from=cfg.start.slice(5), to=cfg.end.slice(5);
+  return from<=to?md>=from&&md<=to:md>=from||md<=to;
+ };
+ for(let at=begin;at<=limit;at+=dayMs){
+  const day=new Date(at), weekday=day.getUTCDay()||7;
+  const ymd=day.toISOString().slice(0,10);
+  if(matches(a,ymd,weekday)&&matches(b,ymd,weekday))return true;
+ }
+ return false;
 }
 export const serviceTemplates=[
  'Café da manhã','Almoço','Jantar','Café da noite','Lanches','Estacionamento','Internet Wi-Fi',
