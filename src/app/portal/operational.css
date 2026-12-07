@@ -109,7 +109,7 @@
 .hotel-map-extra-filters .hotel-map-criteria{margin:.55rem 0}
 .hotel-map-floor{container-type:inline-size;border-top:1px solid #e2e8f0;padding-top:.5rem;margin-top:.65rem}
 .hotel-map-floor h3{margin:0 0 .45rem;font-size:.85rem;color:#334155}
-.hotel-map-card-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem;align-items:stretch}
+.hotel-map-card-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:stretch}
 .hotel-map-room-card{display:flex;flex-direction:column;align-items:flex-start;text-align:left;min-width:0;min-height:5.65rem;gap:.25rem;padding:.58rem .7rem;
  border:2px solid transparent;border-radius:.55rem;background:var(--room-color,#64748b);color:#fff;font:inherit;cursor:pointer}
 .hotel-map-room-card[data-room-state=occupied]{background:#13853b}
@@ -120,7 +120,7 @@
 .hotel-map-room-card:hover,.hotel-map-room-card[aria-expanded=true]{border-color:#172235}
 .hotel-map-room-card:focus-visible{outline:2px solid #172235;outline-offset:2px}
 .hotel-map-room-title,.hotel-map-alerts{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem}
-.hotel-map-room-title strong{font-size:1.05rem;line-height:1.15}
+.hotel-map-room-title strong{font-size:1.375rem;line-height:1.15}
 .hotel-map-bed{position:relative;width:.92rem;height:.62rem;border-left:2px solid currentColor;border-bottom:2px solid currentColor;border-radius:1px}
 .hotel-map-bed::before{content:"";position:absolute;left:2px;right:0;bottom:0;height:.29rem;border:1px solid currentColor;border-radius:2px 2px 0 0}
 .hotel-map-bed::after{content:"";position:absolute;right:0;bottom:-3px;width:1px;height:3px;background:currentColor}
@@ -129,8 +129,8 @@
 .hotel-map-alerts small{padding:.15rem .35rem;border-radius:.3rem;background:#fff0b6;color:#553700}
 .hotel-map-alerts small[data-kind=risk]{background:#fde4e1;color:#831c14}
 .hotel-map-alerts small[data-kind=exit]{background:#dbeafe;color:#214177}
-@container (max-width:600px){.hotel-map-card-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@container (max-width:410px){.hotel-map-card-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:850px){.hotel-map-card-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container (max-width:560px){.hotel-map-card-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .hotel-room-dialog article{padding:.65rem;margin:.5rem 0;border:1px solid #e2e8f0;border-radius:.5rem}
 .hotel-room-dialog .hotel-modal-heading{position:sticky;background:#fff;z-index:2;top:0}
 .hotel-room-dialog button:not(.primary-button){padding:.4rem .7rem;border:1px solid #aebdcb;background:#f8fafc;color:#253448;border-radius:.45rem}
@@ -172,7 +172,7 @@
 .hotel-warm .hotel-map-extra-filters summary,.hotel-warm .hotel-map-floor h3{color:var(--hotel-muted)}
 .hotel-warm .hotel-map-floor{border-color:var(--hotel-line)}
 .hotel-warm .hotel-map-room-card{
- min-height:6rem;border-radius:.7rem;box-shadow:inset 0 1px #ffffff28,0 2px 5px #38231312
+ min-height:144px;border-radius:.7rem;box-shadow:inset 0 1px #ffffff28,0 2px 5px #38231312
 }
 .hotel-warm .hotel-map-room-card[data-room-state=available]{background:#686561}
 .hotel-warm .hotel-map-room-card[data-room-state=occupied]{background:#286843}
@@ -206,7 +206,7 @@
 .hotel-warm :is(button,input,select,summary):focus-visible{outline:2px solid var(--hotel-accent);outline-offset:2px}
 
 .client-topbar[hidden]{display:none}
-.client-panel.hotel-map-reference{box-sizing:border-box;width:min(100%,768px);margin:0 auto;padding:16px;background:#fff;color:#171717;border:1px solid #e6e6e6;border-radius:17px;box-shadow:none}
+.client-panel.hotel-map-reference{box-sizing:border-box;width:100%;max-width:none;margin:0;padding:clamp(12px,2vw,24px);background:#fff;color:#171717;border:1px solid #e6e6e6;border-radius:17px;box-shadow:none}
 .hotel-map-reference .hotel-reference-heading{margin:0 0 12px}
 .hotel-map-reference .hotel-reference-heading h1{margin:2px 0 16px;font:600 18px/1.25 system-ui,sans-serif}
 .hotel-map-reference .hotel-reference-heading p{margin:0;color:#626262;font-size:13px}
@@ -225,8 +225,8 @@
 .hotel-map-reference .hotel-map-filters i[data-room-state=unverified]{--room-dot:#94a3b8}
 .hotel-map-reference .hotel-map-extra-filters{margin:5px 0 10px}
 .hotel-map-reference .hotel-map-floor{margin:12px 0 0;padding-top:19px;border-color:#ececec}
-.hotel-map-reference .hotel-map-card-grid{gap:8px}
-.hotel-map-reference .hotel-map-room-card{min-height:90px;padding:9px 7px;gap:0;border:2px solid transparent;border-radius:8px;box-shadow:none;color:#fff}
+.hotel-map-reference .hotel-map-card-grid{gap:12px}
+.hotel-map-reference .hotel-map-room-card{min-height:144px;padding:14px 16px;gap:5px;border:2px solid transparent;border-radius:8px;box-shadow:none;color:#fff}
 .hotel-map-reference .hotel-map-room-card[data-room-state=available]{background:#757780}
 .hotel-map-reference .hotel-map-room-card[data-room-state=reserved]{background:#edc52d;color:#302302}
 .hotel-map-reference .hotel-map-room-card[data-room-state=occupied]{background:#15863d}
@@ -235,8 +235,8 @@
 .hotel-map-reference .hotel-map-room-card[data-room-state=maintenance]{background:#cc2936}
 .hotel-map-reference .hotel-map-room-card[data-room-state=unverified]{background:#f1f5f9;color:#334155;border-color:#94a3b8;border-style:dashed}
 .hotel-map-reference .hotel-map-room-card[aria-pressed=true]{border-color:#142027;box-shadow:inset 0 0 0 1px #142027}
-.hotel-map-reference .hotel-map-room-title strong{font-size:16px}
-.hotel-map-reference .hotel-map-room-card .hotel-map-room-status{margin-top:15px;font-size:12px;font-weight:400}
+.hotel-map-reference .hotel-map-room-title strong{font-size:22px}
+.hotel-map-reference .hotel-map-room-card .hotel-map-room-status{margin-top:9px;font-size:14px;font-weight:500}
 .hotel-map-reference .hotel-map-alerts{margin-top:4px}
 .hotel-map-reference .hotel-reference-selected{margin-top:12px;border:1px solid #e7e7e7;border-radius:10px;padding:12px;background:#fff}
 .hotel-reference-selected header,.hotel-reference-selected>div{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between}
@@ -245,3 +245,7 @@
 .hotel-reference-selected span[data-room-state=occupied]{color:#177244}
 .hotel-reference-selected p{margin:8px 0;color:#666;font-size:13px}
 .hotel-reference-selected button{flex:1 1 0;text-align:left;padding:8px;border:1px solid #eee;border-radius:6px;color:#171717;background:#fafafa;cursor:pointer}
+
+@container (max-width:380px){
+ .hotel-map-room-card,.hotel-map-reference .hotel-map-room-card{padding-inline:10px}
+}
