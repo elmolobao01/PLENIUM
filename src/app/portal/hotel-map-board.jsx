@@ -68,7 +68,7 @@ export default function HotelMapBoard({data,states,selected,onRoom,filter,onFilt
  return <>
   <div className="hotel-map-filters" aria-label="Indicadores e filtros do mapa">
    {filters.map(([key,label,test])=><button key={key} type="button" aria-pressed={filter===key} onClick={()=>onFilter(filter===key?'all':key)}>
-    {states[key]&&<i style={{background:states[key][1]}}/>}{label} <strong>{rows.filter(test).length}</strong>
+    {states[key]&&<i data-room-state={key} style={{background:states[key][1]}}/>}{label} <strong>{rows.filter(test).length}</strong>
    </button>)}
   </div>
   <details className="hotel-map-extra-filters">
