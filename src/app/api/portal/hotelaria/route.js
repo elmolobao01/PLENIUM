@@ -85,8 +85,10 @@ async function execute(request, mark) {
       return reply({ok:true});
     }
     if(kind==='operations') {
-      if(request.method!=='GET' && (!writable || request.headers.get('origin')!==new URL(request.url).origin)) return reply({message:'Operação não autorizada.'},403);
-      const b=request.method==='GET'?{}:await request.json();
+      if(request.method!=='GET' && (request.headers.get('origin')!==new URL(request.url).origin)) return reply({message:'Operação não autorizada.'},403);
+      const b=request.method==='GET'?{include_checkout:q.get('history')==='1'}:await request.json();
+      if(request.method!=='GET'&&!writable&&b.action!=='service_history')
+        return reply({message:'Operação não autorizada.'},403);
       if(['reserve','quote'].includes(b.action)){
         if(b.rate_override===true&&!['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role))
           return reply({message:'Diária manual não autorizada.'},403);
