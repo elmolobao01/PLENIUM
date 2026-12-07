@@ -286,3 +286,10 @@
 .hotel-cancellation-panel label{display:grid;gap:.35rem}
 .hotel-cancellation-panel textarea{width:100%;box-sizing:border-box;min-height:5rem;resize:vertical;padding:.65rem;border:1px solid #cbd5e1;border-radius:.45rem;background:white;color:inherit;font:inherit}
 .hotel-cancellation-panel .hotel-actions{justify-content:flex-end;margin:0}
+
+.hotel-occupied-actions{display:grid;gap:.65rem;margin-top:1rem}
+.hotel-occupied-actions>.ghost-button{justify-self:start}
+.hotel-occupied-actions .hotel-stay-disclosure{margin:0}
+.hotel-occupied-actions .hotel-modal-heading{position:static}
+.hotel-occupied-actions .hotel-stay-disclosure-body>label{display:grid;gap:.35rem;margin-bottom:.65rem}
+.hotel-occupied-actions .hotel-stay-disclosure-body>button{margin-top:.65rem}
