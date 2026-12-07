@@ -60,7 +60,7 @@ export default function HotelMapBoard({data,states,selected,onRoom,filter,onFilt
   ['exit-tomorrow','Saídas amanhã',r=>r.stays.some(b=>b.departure===tomorrow)],
   ['overdue','Saídas atrasadas',r=>r.overdue]
  ];
- const filters=[['all','Total',()=>true],...Object.entries(states).map(([key,[name]])=>[key,name,r=>r.room.display_state===key]),...eventFilters];
+ const filters=[['all','Todos',()=>true],...Object.entries(states).map(([key,[name]])=>[key,name,r=>r.room.display_state===key]),...eventFilters];
  const match=filters.find(x=>x[0]===filter)?.[2]||(()=>true);
  const view=rows.filter(r=>match(r)&&fields.every(([key])=>!criteria[key]||r.room[key]===criteria[key])&&
   (!criteria.name||r.room.name.toLocaleLowerCase('pt-BR').includes(criteria.name.toLocaleLowerCase('pt-BR'))));
@@ -71,21 +71,25 @@ export default function HotelMapBoard({data,states,selected,onRoom,filter,onFilt
     {states[key]&&<i style={{background:states[key][1]}}/>}{label} <strong>{rows.filter(test).length}</strong>
    </button>)}
   </div>
-  <div className="hotel-map-criteria">
+  <details className="hotel-map-extra-filters">
+   <summary>Filtros de acomodação{Object.values(criteria).some(Boolean)&&' · ativos'}</summary>
+   <div className="hotel-map-criteria">
    <label>Acomodação<input type="search" value={criteria.name||''} onChange={e=>C({...criteria,name:e.target.value})}/></label>
    {fields.map(([key,label])=><label key={key}>{label}<select value={criteria[key]||''} onChange={e=>C({...criteria,[key]:e.target.value})}>
     <option value="">Todos</option>{[...new Set(rows.map(r=>r.room[key]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true}))
      .map(x=><option key={x}>{x}</option>)}
    </select></label>)}
-  </div>
+   </div>
+  </details>
   {data&&!view.length&&<p>Nenhuma acomodação corresponde aos filtros.</p>}
   {floors.map(floor=><section className="hotel-map-floor" key={floor}><h3>{floor}</h3>
    <div className="hotel-map-card-grid">{view.filter(r=>(r.room.floor||'Sem pavimento')===floor).map(({room,active,labels})=>{
     const status=states[room.display_state]||states.unverified;
-    return <button key={room.id} className="hotel-map-room-card" style={{'--room-color':status[1]}} type="button" aria-haspopup="dialog"
+    return <button key={room.id} className="hotel-map-room-card" style={{'--room-color':status[1]}} type="button" data-room-state={room.display_state} aria-haspopup="dialog"
      aria-expanded={selected===room.id} onClick={()=>onRoom(room.id)}>
-     <span className="hotel-map-room-title"><strong>{room.name}</strong><small>{status[0]}</small></span>
-     <span>{[room.category,room.occupancy_type,room.accommodation_type].filter(Boolean).join(' · ')}</span>
+     <span className="hotel-map-room-title"><i className="hotel-map-bed" aria-hidden="true"/><strong>{room.name}</strong></span>
+     <span className="hotel-map-room-status">{status[0]}</span>
+     <span className="hotel-map-room-description">{[room.category,room.occupancy_type,room.accommodation_type].filter(Boolean).join(' · ')}</span>
      {active&&<span className="hotel-map-guest">{guestNames.get(active.guest_id)||'Hóspede titular'}</span>}
      {labels.length>0&&<span className="hotel-map-alerts">{labels.map(([kind,label])=><small key={label} data-kind={kind}>{label}</small>)}</span>}
     </button>;
