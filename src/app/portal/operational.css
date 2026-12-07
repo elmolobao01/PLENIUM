@@ -73,3 +73,23 @@
 }
 .hotel-folio button:disabled,.hotel-reservation-modal button:disabled{opacity:.6;cursor:default}
 .hotel-folio .hotel-guest-fields input,.hotel-folio .hotel-guest-fields select,.hotel-reservation-modal input,.hotel-reservation-modal select{min-width:0;max-width:100%}
+
+.hotel-reservation-modal[open]{inset:1rem 0 auto;max-height:calc(100dvh - 2rem);padding:0;overflow:hidden}
+.hotel-reservation-modal>form{display:flex;flex-direction:column;max-height:calc(100dvh - 2rem);min-height:0;margin:0}
+.hotel-reservation-modal .hotel-modal-heading,.hotel-reservation-modal .hotel-modal-footer{position:static;flex:none;margin:0;padding:.7rem 1rem;background:#fff}
+.hotel-reservation-modal .hotel-modal-heading h3{margin:0}
+.hotel-reservation-body{min-height:0;overflow:auto;padding:.3rem 1rem .6rem;overscroll-behavior:contain}
+.hotel-reservation-body section{margin:.45rem 0;padding:.65rem}
+.hotel-reservation-modal .hotel-modal-footer strong{margin-inline-end:auto}
+.hotel-guest-picker{display:block;position:relative;min-width:0;margin-block:.25rem}
+.hotel-guest-picker input{width:100%;box-sizing:border-box}
+.hotel-guest-results{position:absolute;inset:100% 0 auto;z-index:3;max-height:14rem;overflow:auto;border:1px solid #aebdcb;border-radius:.45rem;background:#fff;box-shadow:0 .4rem 1rem #24364d26}
+.hotel-guest-results [role=option]{display:block;text-align:left;width:100%;border:0!important;border-radius:0!important;background:#fff!important}
+.hotel-guest-results [role=option]:hover,.hotel-guest-results [aria-selected=true]{background:#fff1e8!important}
+.hotel-guest-results p{padding:.35rem .65rem;margin:0}
+.hotel-rate-issues{padding:.55rem .8rem .55rem 1.65rem;margin:.4rem 0;background:#fff4ec;border-radius:.4rem;color:#713411}
+@media(max-width:640px){
+ .hotel-reservation-modal[open]{inset:.45rem 0 auto;width:calc(100vw - .9rem);max-width:none;max-height:calc(100dvh - .9rem)}
+ .hotel-reservation-modal>form{max-height:calc(100dvh - .9rem)}
+ .hotel-reservation-body,.hotel-reservation-modal .hotel-modal-heading,.hotel-reservation-modal .hotel-modal-footer{padding-inline:.7rem}
+}

@@ -46,7 +46,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   async function load(){
    if(pending)return;pending=true;
    try{
-    const r=await fetch(`/api/portal/hotelaria?kind=operations&unit=${encodeURIComponent(unit)}&history=${['Consumos','Check-out','Fechamento financeiro'].includes(mode)?'1':'0'}`,{cache:'no-store'});
+    const r=await fetch(`/api/portal/hotelaria?kind=operations&unit=${encodeURIComponent(unit)}&history=${['Consumos','Check-out','Fechamento financeiro'].includes(mode)?'1':'0'}&compactGuests=1`,{cache:'no-store'});
     const d=await r.json();
     if(!r.ok){cache?.clear();throw Error(d.message||'Consulta indisponível.');}
     if(!live)return;
@@ -105,7 +105,8 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
      body:JSON.stringify({action:'quote_options',room:roomId,arrival,departure,adults,children})
     });
     const result=await response.json();
-    if(!controller.signal.aborted)setCommercial({key:optionsKey,...result,error:response.ok?null:result.message});
+    if(!controller.signal.aborted)setCommercial({key:optionsKey,...result,
+     error:response.ok&&Array.isArray(result.options)?null:(result.message||'Falha ao consultar as diárias no servidor.')});
    }catch{if(!controller.signal.aborted)setCommercial({key:optionsKey,error:'Consulta de diárias indisponível.'});}
   },300);
   return()=>{clearTimeout(timer);controller.abort();};
@@ -113,9 +114,12 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  function openNewGuest(after,guest){
   setQuickGuest({guest,after});
  }
- function saveQuickGuest(guest){
+ function rememberGuest(guest){
   D(current=>({...current,guests:[...(current.guests||[]).filter(g=>g.id!==guest.id),guest]
     .sort((x,y)=>x.name.localeCompare(y.name,'pt-BR'))}));
+ }
+ function saveQuickGuest(guest){
+  rememberGuest(guest);
   cache?.clear();
   quickGuest.after(guest);
   setQuickGuest(null);
@@ -137,7 +141,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
     });
     const result=await response.json();
     if(!controller.signal.aborted)setReserveResult({key:reserveKey,room:selected,
-     data:response.ok?result:null,error:response.ok?null:result.message});
+     data:response.ok?result:null,error:response.ok?null:(result.message||'Falha ao consultar a cotação no servidor.')});
    } catch {
     if(!controller.signal.aborted)setReserveResult({key:reserveKey,room:selected,error:'Consulta tarifária indisponível.'});
    }
@@ -168,13 +172,14 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   <div className="hotel-modal-heading"><h3>Nova reserva · {room.name}</h3>
    <button type="button" disabled={busy} onClick={()=>{E('');setReservationOpen(false)}} aria-label="Fechar reserva">×</button>
   </div>
+  <div className="hotel-reservation-body">
   {error&&<p role="alert">{error}</p>}
   <section><h4>Acomodação</h4><dl className="hotel-folio-totals">
-   {[['Identificação',room.name],['Tipo',room.accommodation_type],['Categoria',room.category],['Ocupação',room.occupancy_type],
+   {[['Identificação',room.name],['Tipo',room.accommodation_type],['Categoria',room.category],['Tipo de ocupação da acomodação',room.occupancy_type],
      ['Capacidade',room.capacity],['Pavimento',room.floor]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value??'—'}</dd></div>)}
   </dl></section>
   <section><h4>Dados da hospedagem</h4>
-   <GuestPicker guests={guests} value={form.guest} onChange={guest=>{F(f=>({...f,guest}));setPayer('');}}/>
+   <GuestPicker unit={unit} guests={guests} onSelect={rememberGuest} excluded={companions.map(g=>g.id)} value={form.guest} onChange={guest=>{F(f=>({...f,guest}));setPayer('');}}/>
    <div className="hotel-actions">
     <button type="button" onClick={()=>openNewGuest(g=>F(f=>({...f,guest:g.id})))}>Cadastrar novo hóspede</button>
     {form.guest&&<button type="button" onClick={()=>openNewGuest(g=>F(f=>({...f,guest:g.id})),guests.find(g=>g.id===form.guest))}>Atualizar hóspede</button>}
@@ -184,22 +189,27 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
      value={form[key]} onChange={e=>F(f=>({...f,[key]:e.target.value}))}/></label>)}
     {[['adults','Adultos',1],['children','Crianças',0]].map(([key,label,min])=><label key={key}>{label}<input required
      type="number" min={min} max={room.capacity} value={form[key]} onChange={e=>F(f=>({...f,[key]:e.target.value}))}/></label>)}
-    <p>{nights} noite(s)</p>
+    <p>{nights} noite(s) · {(Number(form.adults)||0)+(Number(form.children)||0)} hóspede(s)</p>
    </div>
-   {!capacityOk&&<p role="alert">A ocupação precisa respeitar a capacidade de {room.capacity} pessoa(s).</p>}
+   {!capacityOk&&<p role="alert">A acomodação admite até {room.capacity} pessoa(s), somando adultos e crianças.</p>}
    <details><summary>Acompanhantes e responsável financeiro</summary>
-    <Companions guests={guests.filter(g=>g.id!==form.guest)} value={companions} onChange={setCompanions}
+    <Companions unit={unit} excluded={[form.guest]} guests={guests.filter(g=>g.id!==form.guest)} value={companions} onChange={setCompanions}
      onNew={openNewGuest} max={Number(form.adults)+Number(form.children)-1}/>
-    <label>Responsável financeiro<select value={payer} onChange={e=>setPayer(e.target.value)}>
-     <option value="">Hóspede titular</option>{companions.filter(g=>g.id).map(g=><option key={g.id} value={g.id}>{guests.find(x=>x.id===g.id)?.name}</option>)}
-    </select></label>
-   </details>
+    <GuestPicker label="Responsável financeiro" unit={unit} restricted
+     guests={[...guests.filter(g=>g.id===form.guest),...companions.filter(g=>g.id).map(g=>({id:g.id,name:g.name||guests.find(x=>x.id===g.id)?.name||'Acompanhante'}))]}
+     value={payer} onChange={setPayer}/>
+    {!payer&&<small>Na ausência de seleção, o responsável é o titular.</small>}
+  </details>
   </section>
   <section><h4>Diárias disponíveis</h4>
    {!optionReady&&<p>Informe entrada, saída e ocupação para consultar.</p>}
    {optionReady&&!offers&&<p role="status">Consultando diárias…</p>}
    {optionReady&&offers?.error&&<p role="alert">{offers.error}</p>}
-   {optionReady&&offers&&!offers.error&&!variants.length&&<p role="alert">Nenhuma diária compatível com {room.category} · {room.occupancy_type} no período informado.</p>}
+   {optionReady&&offers?.occupancy&&<small>Ocupação tarifária: {offers.occupancy}</small>}
+   {optionReady&&offers&&!offers.error&&!variants.length&&<ul role="status" className="hotel-rate-issues">
+      {(offers.issues?.length?offers.issues:['Nenhuma modalidade com preço válido foi retornada.']).map(issue=><li key={issue}>{issue}</li>)}
+   </ul>}
+   {optionReady&&offers?.error&&<button type="button" className="ghost-button" onClick={()=>{setCommercial(null);setRefreshQuote(v=>v+1)}}>Consultar novamente</button>}
    {!override&&variants.map(o=>{
     const included=[...new Set(o.nights.flatMap(n=>[...(n.services||[]),...(n.package_services||[])].map(i=>i.name)))];
     return <label className="hotel-rate-option" key={o.id}>
@@ -210,7 +220,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
      <strong>{money(o.total)}</strong>
     </label>;
    })}
-   {!!offers?.issues?.length&&<details><summary>Detalhes da disponibilidade</summary><ul>{offers.issues.map(issue=><li key={issue}>{issue}</li>)}</ul></details>}
+   {variants.length>0&&!!offers?.issues?.length&&<details><summary>Detalhes da disponibilidade</summary><ul>{offers.issues.map(issue=><li key={issue}>{issue}</li>)}</ul></details>}
    {data.rateOverride&&<label className="hotel-inline-check"><input type="checkbox" checked={override} onChange={e=>O(e.target.checked)}/> Alteração manual excepcional</label>}
    {override&&<div className="hotel-guest-fields">
     <label>Valor por diária<input required type="number" min="0" step=".01" value={form.nightly} onChange={e=>F(f=>({...f,nightly:e.target.value}))}/></label>
@@ -221,10 +231,15 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   {quoteReady&&!currentQuote&&!error&&<p role="status">Calculando cotação…</p>}
  {quoteReady&&currentQuote?.error&&<p role="alert">{currentQuote.error}</p>}
  {quoteReady&&currentQuote?.data&&<QuoteDetails quote={currentQuote.data}/>}
+ {selectedOffer&&!form.guest&&!override&&<details><summary>Composição das diárias selecionadas</summary><QuoteDetails quote={selectedOffer}/></details>}
  {quoteReady&&(currentQuote?.error||error)&&<button type="button" disabled={busy} onClick={()=>{
   E('');setReserveResult(null);setRefreshQuote(v=>v+1);
  }}>Recalcular cotação</button>}
- <button disabled={busy||!quoteReady||!currentQuote?.data}>Confirmar reserva</button></form></dialog>}</section>}</>}
+ </div>
+ <div className="hotel-modal-footer">
+  {currentQuote?.data&&<strong>Total {money(currentQuote.data.grand_total??currentQuote.data.total)}</strong>}
+  <button className="primary-button" disabled={busy||!quoteReady||!currentQuote?.data}>Confirmar reserva</button>
+ </div></form></dialog>}</section>}</>}
  {quickGuest&&<QuickGuest unit={unit} guest={quickGuest.guest} onClose={()=>setQuickGuest(null)} onSaved={saveQuickGuest}/>}
  </section>;
 }

@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from 'react';
 import {hotelMoney as money} from './hotel-tariff-fields';
-import {Companions} from './hotel-guest-quick';
+import {Companions,GuestPicker} from './hotel-guest-quick';
 
 async function finance(unit,action,data={}){
  const response=await fetch(`/api/portal/hotelaria?kind=finance&unit=${encodeURIComponent(unit)}`,{
@@ -102,7 +102,7 @@ export function StayAccount({unit,reservation,guests,writable,manage,onCheckout,
     <label>Valor do pagamento<input required step=".01" min=".01" type="number" value={amount} onChange={e=>V(e.target.value)}/></label>
     <label>Forma de pagamento<select value={method} onChange={e=>F(e.target.value)}>{Object.entries(methods).map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label>
     <label>Data de pagamento<input type="date" value={payDate} onChange={e=>PD(e.target.value)}/></label>
-    <label>Pagador<select value={payer} onChange={e=>P(e.target.value)}><option value="">Responsável financeiro</option>{roster.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
+    <GuestPicker label="Pagador" unit={unit} restricted guests={roster} value={payer} onChange={P}/>
     <label>Identificação da transação<input maxLength={150} value={reference} onChange={e=>R(e.target.value)}/></label>
     <label>Observações<input maxLength={1000} value={notes} onChange={e=>N(e.target.value)}/></label>
     <button className="primary-button" disabled={busy}>Registrar pagamento</button>
@@ -118,12 +118,11 @@ export function StayAccount({unit,reservation,guests,writable,manage,onCheckout,
      <label>Adultos<input type="number" min="1" value={occupancy.adults} onChange={e=>O({...occupancy,adults:Number(e.target.value)})}/></label>
      <label>Crianças<input type="number" min="0" value={occupancy.children} onChange={e=>O({...occupancy,children:Number(e.target.value)})}/></label>
     </div>}
-    <Companions value={occupancy.companions} guests={guests.filter(g=>g.id!==reservation.guest_id)}
+    <Companions unit={unit} excluded={[reservation.guest_id]} value={occupancy.companions} guests={guests.filter(g=>g.id!==reservation.guest_id)}
      max={occupancy.adults+occupancy.children-1} onChange={companions=>O({...occupancy,companions})} onNew={onNewGuest}/>
-    <label>Responsável financeiro<select value={occupancy.payer} onChange={e=>O({...occupancy,payer:e.target.value})}>
-     <option value={reservation.guest_id}>{roster[0].name}</option>
-     {occupancy.companions.filter(g=>g.id).map(g=><option key={g.id} value={g.id}>{guests.find(x=>x.id===g.id)?.name||g.name}</option>)}
-    </select></label>
+    <GuestPicker label="Responsável financeiro" unit={unit} restricted
+     guests={[roster[0],...occupancy.companions.filter(g=>g.id).map(g=>({id:g.id,name:g.name||guests.find(x=>x.id===g.id)?.name||'Acompanhante'}))]}
+     value={occupancy.payer} onChange={payer=>O({...occupancy,payer})}/>
     <button type="button" className="ghost-button" disabled={busy} onClick={()=>act('occupants',occupancy)}>Salvar acompanhantes</button>
    </details>}
    {editable&&reservation.status==='occupied'&&<div className="hotel-actions">
