@@ -95,6 +95,8 @@
 }
 
 .hotel-rate-matrix{margin:0 0 1rem;padding:1rem;border:1px solid #dbe2e9;border-radius:.75rem}
+.hotel-rate-matrix-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.75rem;margin-bottom:.5rem}
+.hotel-rate-matrix-heading h3{margin:0}
 .hotel-rate-matrix table{width:100%;border-collapse:collapse;text-align:left}
 .hotel-rate-matrix th,.hotel-rate-matrix td{padding:.4rem .55rem;border-bottom:1px solid #e5eaf0}
 .hotel-rate-matrix th[scope=row]{white-space:nowrap}
