@@ -28,10 +28,10 @@ export function ServiceLines({lines}) {
   </tr>)}</tbody></table></div></div>;
 }
 
-export function StayServices({url,room,reservation,services,writable,canReverse}) {
+export function StayServices({url,room,reservation,services,writable,canReverse,initiallyOpen=false}) {
  const [statement,setStatement]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [item,setItem]=useState({service_id:'',quantity:1,date:'',guest_id:''});
- const [open,setOpen]=useState(false),[reversal,setReversal]=useState(null),[reason,setReason]=useState('');
+ const [open,setOpen]=useState(initiallyOpen),[reversal,setReversal]=useState(null),[reason,setReason]=useState('');
  const requestId=useRef(null);
  const post=async(action,body)=>{
   const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},
@@ -59,7 +59,7 @@ export function StayServices({url,room,reservation,services,writable,canReverse}
  const lines=entries.map(r=>({...r.snapshot,id:r.id,cancellation:r.cancellation}));
  const totals=statement?.summary;
  function change(key,value){requestId.current=null;setItem(i=>({...i,[key]:value}));}
- return <details onToggle={e=>setOpen(e.currentTarget.open)}><summary>Consumos e demonstrativo</summary>
+ return <details open={open} onToggle={e=>setOpen(e.currentTarget.open)}><summary>Consumos e demonstrativo</summary>
   {error&&<p role="alert">{error}</p>}
   <ServiceLines lines={lines}/>
   {totals&&<p>Hospedagem {money(totals.lodging)} · Serviços {money(totals.services)} · Descontos sobre serviços {money(totals.service_discount)}
