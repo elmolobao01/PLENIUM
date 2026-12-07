@@ -1,0 +1,95 @@
+"use client";
+import {useEffect,useState} from 'react';
+
+const dayMs=86400000;
+const offset=(day,n)=>new Date(Date.parse(day)+n*dayMs).toISOString().slice(0,10);
+export const localDate=value=>value?.split('-').reverse().join('/')||'—';
+export const stayStatus={reserved:'Reservada',occupied:'Ocupada',checkout:'Check-out realizado',cancelled:'Cancelada'};
+export function localTime(value,timezone,fallback){
+ if(!value)return fallback||'—';
+ return new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:timezone}).format(new Date(value));
+}
+const fields=[['floor','Pavimento'],['category','Categoria'],['occupancy_type','Ocupação'],['accommodation_type','Tipo']];
+function localDay(zone,now){
+ return new Intl.DateTimeFormat('sv-SE',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
+}
+export default function HotelMapBoard({data,states,selected,onRoom,filter,onFilter}){
+ const [criteria,C]=useState({});
+ const [clock,NC]=useState(()=>new Date());
+ useEffect(()=>{const timer=setInterval(()=>NC(new Date()),30000);return()=>clearInterval(timer);},[]);
+ const zone=data?.policy?.timezone||'America/Bahia';
+ const today=localDay(zone,clock),tomorrow=offset(today,1),horizon=offset(today,Number(data?.policy?.notice_days||7));
+ const byRoom=new Map();
+ for(const booking of data?.reservations||[]){
+  if(!['reserved','occupied'].includes(booking.status))continue;
+  const list=byRoom.get(booking.room_id)||[];
+  list.push(booking);byRoom.set(booking.room_id,list);
+ }
+ const guestNames=new Map((data?.guests||[]).map(g=>[g.id,g.name]));
+ const rows=(data?.rooms||[]).map(room=>{
+  const stays=byRoom.get(room.id)||[];
+  const active=stays.find(b=>b.status==='occupied');
+  const next=stays.filter(b=>b.status==='reserved').sort((a,b)=>a.arrival.localeCompare(b.arrival))[0];
+  const actualMinute=new Intl.DateTimeFormat('sv-SE',{timeZone:zone,hour:'2-digit',minute:'2-digit'}).format(clock);
+  const overdue=active&&(active.planned_checkout_at?Date.parse(active.planned_checkout_at)<clock:
+   (active.departure<today||active.departure===today&&actualMinute>(data?.policy?.checkout||'12:00')));
+  const noShow=next&&next.arrival<=today&&(next.planned_checkin_at?Date.parse(next.planned_checkin_at)<clock:
+   (next.arrival<today||actualMinute>(data?.policy?.checkin||'14:00')));
+  const cleaningLate=room.state==='cleaning'&&room.operations?.expected_at&&!room.operations?.completed_at
+   &&Date.parse(room.operations.expected_at)<clock;
+  const labels=[];
+  if(next?.arrival===today)labels.push(['entry','Check-in hoje']);
+  else if(next?.arrival===tomorrow)labels.push(['entry','Reserva amanhã']);
+  else if(next?.arrival>tomorrow&&next.arrival<=horizon)labels.push(['entry',`Reserva em ${(Date.parse(next.arrival)-Date.parse(today))/dayMs} dias`]);
+  if(overdue)labels.push(['risk','Check-out atrasado']);
+  else if(active?.departure===today)labels.push(['exit','Saída hoje']);
+  else if(active?.departure===tomorrow)labels.push(['exit','Saída amanhã']);
+  if(next&&active?.departure===next.arrival)labels.push(['entry','Nova entrada após saída']);
+  if(noShow)labels.push(['risk','Check-in pendente']);
+  if(room.state==='maintenance'&&next?.arrival<=horizon)labels.push(['risk','Manutenção com reserva']);
+  if(cleaningLate)labels.push(['risk','Limpeza atrasada']);
+  if(next&&next.arrival<=tomorrow&&(overdue||cleaningLate||room.operations?.blocked||
+   room.operations?.expected_at&&next.planned_checkin_at&&Date.parse(room.operations.expected_at)>Date.parse(next.planned_checkin_at)))
+   labels.push(['risk','Risco na liberação']);
+  return {room,active,next,labels,overdue,stays};
+ });
+ const eventFilters=[
+  ['entry-today','Entradas hoje',r=>r.stays.some(b=>b.status==='reserved'&&b.arrival===today)],
+  ['exit-today','Saídas hoje',r=>r.active?.departure===today],
+  ['entry-tomorrow','Entradas amanhã',r=>r.stays.some(b=>b.status==='reserved'&&b.arrival===tomorrow)],
+  ['exit-tomorrow','Saídas amanhã',r=>r.stays.some(b=>b.departure===tomorrow)],
+  ['overdue','Saídas atrasadas',r=>r.overdue]
+ ];
+ const filters=[['all','Total',()=>true],...Object.entries(states).map(([key,[name]])=>[key,name,r=>r.room.display_state===key]),...eventFilters];
+ const match=filters.find(x=>x[0]===filter)?.[2]||(()=>true);
+ const view=rows.filter(r=>match(r)&&fields.every(([key])=>!criteria[key]||r.room[key]===criteria[key])&&
+  (!criteria.name||r.room.name.toLocaleLowerCase('pt-BR').includes(criteria.name.toLocaleLowerCase('pt-BR'))));
+ const floors=[...new Set(view.map(r=>r.room.floor||'Sem pavimento'))].sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true}));
+ return <>
+  <div className="hotel-map-filters" aria-label="Indicadores e filtros do mapa">
+   {filters.map(([key,label,test])=><button key={key} type="button" aria-pressed={filter===key} onClick={()=>onFilter(filter===key?'all':key)}>
+    {states[key]&&<i style={{background:states[key][1]}}/>}{label} <strong>{rows.filter(test).length}</strong>
+   </button>)}
+  </div>
+  <div className="hotel-map-criteria">
+   <label>Acomodação<input type="search" value={criteria.name||''} onChange={e=>C({...criteria,name:e.target.value})}/></label>
+   {fields.map(([key,label])=><label key={key}>{label}<select value={criteria[key]||''} onChange={e=>C({...criteria,[key]:e.target.value})}>
+    <option value="">Todos</option>{[...new Set(rows.map(r=>r.room[key]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true}))
+     .map(x=><option key={x}>{x}</option>)}
+   </select></label>)}
+  </div>
+  {data&&!view.length&&<p>Nenhuma acomodação corresponde aos filtros.</p>}
+  {floors.map(floor=><section className="hotel-map-floor" key={floor}><h3>{floor}</h3>
+   <div className="hotel-map-card-grid">{view.filter(r=>(r.room.floor||'Sem pavimento')===floor).map(({room,active,labels})=>{
+    const status=states[room.display_state]||states.unverified;
+    return <button key={room.id} className="hotel-map-room-card" style={{'--room-color':status[1]}} type="button" aria-haspopup="dialog"
+     aria-expanded={selected===room.id} onClick={()=>onRoom(room.id)}>
+     <span className="hotel-map-room-title"><strong>{room.name}</strong><small>{status[0]}</small></span>
+     <span>{[room.category,room.occupancy_type,room.accommodation_type].filter(Boolean).join(' · ')}</span>
+     {active&&<span className="hotel-map-guest">{guestNames.get(active.guest_id)||'Hóspede titular'}</span>}
+     {labels.length>0&&<span className="hotel-map-alerts">{labels.map(([kind,label])=><small key={label} data-kind={kind}>{label}</small>)}</span>}
+    </button>;
+   })}</div>
+  </section>)}
+ </>;
+}
