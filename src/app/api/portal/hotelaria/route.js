@@ -45,6 +45,21 @@ async function execute(request, mark) {
       const r=await fetch(`${base}/rest/v1/rpc/nexus_hotel_catalog`,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_org:profiles[0].organization_id,p_unit:unit,p_actor:user.id,p_action:action,p_data:data}),cache:'no-store'});
       const d=await r.json(); if(!r.ok) throw Error(d.code==='23505'?'Registro duplicado.':d.code==='P0001'?d.message:'Operação cadastral não concluída.'); return d;
     }
+    if(kind==='guests'&&request.method==='GET'&&q.has('lookup')){
+      const r=await fetch(`${base}/rest/v1/rpc/nexus_hotel_guest_search`,{
+        method:'POST',headers:{...headers,'Content-Type':'application/json'},cache:'no-store',
+        body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,p_query:q.get('lookup').slice(0,120)})
+      });
+      if(!r.ok)return reply({message:'Não foi possível pesquisar hóspedes.'},503);
+      return reply({items:await r.json()});
+    }
+    if(kind==='guests'&&request.method==='GET'&&q.has('guestId')){
+      const id=q.get('guestId');
+      if(!writable)return reply({message:'Perfil sem permissão de edição.'},403);
+      if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))return reply({message:'Hóspede inválido.'},400);
+      const [guest]=await rows(`${table}?${filter}&id=eq.${encodeURIComponent(id)}&select=id,name,cpf,rg,phone,email&limit=1`);
+      return guest?reply({guest}):reply({message:'Hóspede não encontrado.'},404);
+    }
     if(kind==='finance'){
       if(request.method!=='POST'||request.headers.get('origin')!==new URL(request.url).origin)
         return reply({message:'Operação não autorizada.'},403);
@@ -108,7 +123,7 @@ async function execute(request, mark) {
     }
     if(kind==='operations') {
       if(request.method!=='GET' && (request.headers.get('origin')!==new URL(request.url).origin)) return reply({message:'Operação não autorizada.'},403);
-      const b=request.method==='GET'?{include_checkout:q.get('history')==='1'}:await request.json();
+      const b=request.method==='GET'?{include_checkout:q.get('history')==='1',compact_guests:q.get('compactGuests')==='1'}:await request.json();
       if(request.method!=='GET'&&!writable&&b.action!=='service_history')
         return reply({message:'Operação não autorizada.'},403);
       if(['reserve','quote'].includes(b.action)){
@@ -119,7 +134,7 @@ async function execute(request, mark) {
           return reply({message:'Modalidade de diária inválida.'},400);
       }
       const [r,travel]=await Promise.all([fetch(`${base}/rest/v1/rpc/nexus_hotel_operate`,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_org:profiles[0].organization_id,p_unit:unit,p_actor:user.id,p_action:request.method==='GET'?'list':b.action,p_data:b}),cache:'no-store'}),request.method==='GET'?catalog('list'):null]);
-      const d=await r.json(); if(!r.ok)return reply({message:d.code==='23P01'?'Período indisponível.':d.code==='P0001'?d.message:['22P02','22007','22008','22003'].includes(d.code)?'Informe datas e valores válidos.':'Operação não concluída.'},400);
+      const d=await r.json(); if(!r.ok)return reply({message:d.code==='23P01'?'Período indisponível.':d.code==='P0001'?d.message:['22P02','22007','22008','22003'].includes(d.code)?'Informe datas e valores válidos.':'Falha ao consultar o servidor de hospedagem.'},r.status>=500?503:400);
       return reply({...d,...(request.method==='GET'?{travelOptions:travel.items.filter(c=>['travel_reason','channel'].includes(c.kind)&&c.active)}:{}),units,writable,unit,rateOverride:manageCatalog,canReverseService:['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role)});
     }
     if(request.method==='GET') {
