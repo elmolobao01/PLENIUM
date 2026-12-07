@@ -87,8 +87,8 @@ export default function HotelMapBoard({data,states,selected,onRoom,filter,onFilt
   {floors.map(floor=><section className="hotel-map-floor" key={floor}>{(!reference||floors.length>1)&&<h3>{floor}</h3>}
    <div className="hotel-map-card-grid">{view.filter(r=>(r.room.floor||'Sem pavimento')===floor).map(({room,active,labels})=>{
     const status=states[room.display_state]||states.unverified;
-    return <button key={room.id} className="hotel-map-room-card" style={{'--room-color':status[1]}} type="button" data-room-state={room.display_state} aria-haspopup={reference?undefined:"dialog"}
-     aria-expanded={reference?undefined:selected===room.id} aria-pressed={reference?selected===room.id:undefined} onClick={()=>onRoom(room.id)}>
+    return <button key={room.id} className="hotel-map-room-card" style={{'--room-color':status[1]}} type="button" data-room-state={room.display_state} aria-haspopup="dialog"
+     aria-expanded={selected===room.id} onClick={()=>onRoom(room.id)}>
      <span className="hotel-map-room-title"><i className="hotel-map-bed" aria-hidden="true"/><strong>{room.name}</strong></span>
      <span className="hotel-map-room-status">{status[0]}</span>
      {!reference&&<span className="hotel-map-room-description">{[room.category,room.occupancy_type,room.accommodation_type].filter(Boolean).join(' · ')}</span>}
