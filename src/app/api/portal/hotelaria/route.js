@@ -42,7 +42,11 @@ async function execute(request, mark) {
     if(!units.some(u=>u.id===unit)) return reply({message:'Unidade não autorizada.'},403);
     const filter=`organization_id=eq.${org}&unit_id=eq.${encodeURIComponent(unit)}`;
     async function catalog(action,data={}) {
-      const r=await fetch(`${base}/rest/v1/rpc/nexus_hotel_catalog`,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_org:profiles[0].organization_id,p_unit:unit,p_actor:user.id,p_action:action,p_data:data}),cache:'no-store'});
+      const editCategory=action==='edit'&&data.kind==='category';
+      const rpc=editCategory?'nexus_hotel_edit_category':'nexus_hotel_catalog';
+      const args={p_org:profiles[0].organization_id,p_unit:unit,p_actor:user.id,p_data:data};
+      if(!editCategory)args.p_action=action;
+      const r=await fetch(`${base}/rest/v1/rpc/${rpc}`,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(args),cache:'no-store'});
       const d=await r.json(); if(!r.ok) throw Error(d.code==='23505'?'Registro duplicado.':d.code==='P0001'?d.message:'Operação cadastral não concluída.'); return d;
     }
     if(kind==='guests'&&request.method==='GET'&&q.has('lookup')){
