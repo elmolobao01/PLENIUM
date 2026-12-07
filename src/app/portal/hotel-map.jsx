@@ -1,4 +1,5 @@
 "use client";
+import {RoomFeatureIcons} from './hotel-room-features';
 import {useEffect,useRef,useState} from 'react';
 const CACHE_TTL=30000;
 import {ServiceItems,ServiceLines,StayServices} from './hotel-services';
@@ -203,6 +204,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  <div className="hotel-modal-heading"><h3>Acomodação {room.name} · {states[room.display_state]?.[0]}</h3>
   <button type="button" aria-label="Fechar acomodação" onClick={()=>{R('');E('')}} disabled={busy}>×</button></div>
  <section className="hotel-room-content"><p className="hotel-room-meta">{[room.category,room.occupancy_type,room.accommodation_type,room.floor].filter(Boolean).join(' · ')} · capacidade {room.capacity}</p>
+ <RoomFeatureIcons items={room.room_features} details/>
  {error&&<p role="alert">{error}</p>}
  {room.operations?.expected_at&&<p>Liberação estimada às {localTime(room.operations.expected_at,zone)}.</p>}
  {data.writable&&<div className="hotel-actions">

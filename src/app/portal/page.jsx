@@ -11,10 +11,11 @@ const ChatbotSettings = dynamic(() => import("./chatbot-settings"), { loading: (
 const Financeiro = dynamic(() => import("./financeiro"), { loading: () => <section className="client-panel">Carregando…</section> });
 import Hotelaria from "./hotelaria";
 import HotelCatalog from "./hotel-catalog";
-const accommodationTabs = ["Acomodações","Tipos de acomodações","Tipos de ocupação","Categorias de acomodações","Pavimentos"];
+import RoomFeatureCatalog from "./hotel-room-features";
+const accommodationTabs = ["Acomodações","Tipos de acomodações","Tipos de ocupação","Categorias de acomodações","Itens do quarto","Pavimentos"];
 function AccommodationWorkspace({onSaved,readCache}) {
  const [tab,setTab]=useState(accommodationTabs[0]);
- return <div className="hotel-accommodation-workspace"><nav className="hotel-inner-tabs" aria-label="Cadastros de acomodações">{accommodationTabs.map(t=><button type="button" key={t} aria-pressed={tab===t} onClick={()=>{setTab(t);window.scrollTo(0,0);}}>{t}</button>)}</nav>{tab===accommodationTabs[0]?<Hotelaria kind="rooms" onSaved={onSaved} readCache={readCache}/>:<HotelCatalog mode={tab} onSaved={onSaved} readCache={readCache}/>}</div>;
+ return <div className="hotel-accommodation-workspace"><nav className="hotel-inner-tabs" aria-label="Cadastros de acomodações">{accommodationTabs.map(t=><button type="button" key={t} aria-pressed={tab===t} onClick={()=>{setTab(t);window.scrollTo(0,0);}}>{t}</button>)}</nav>{tab===accommodationTabs[0]?<Hotelaria kind="rooms" onSaved={onSaved} readCache={readCache}/>:tab==="Itens do quarto"?<RoomFeatureCatalog onSaved={onSaved} readCache={readCache}/>:<HotelCatalog mode={tab} onSaved={onSaved} readCache={readCache}/>}</div>;
 }
 function GuestWorkspace({onSaved,readCache}) { return <Hotelaria kind="guests" onSaved={onSaved} readCache={readCache}/>; }
 import HotelRates from "./hotel-rates";

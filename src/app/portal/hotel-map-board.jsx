@@ -1,4 +1,5 @@
 "use client";
+import {RoomFeatureIcons} from './hotel-room-features';
 import {useEffect,useState} from 'react';
 
 const dayMs=86400000;
@@ -92,6 +93,7 @@ export default function HotelMapBoard({data,states,selected,onRoom,filter,onFilt
      <span className="hotel-map-room-title"><i className="hotel-map-bed" aria-hidden="true"/><strong>{room.name}</strong></span>
      <span className="hotel-map-room-status">{status[0]}</span>
      {!reference&&<span className="hotel-map-room-description">{[room.category,room.occupancy_type,room.accommodation_type].filter(Boolean).join(' · ')}</span>}
+     <RoomFeatureIcons items={room.room_features}/>
      {!reference&&active&&<span className="hotel-map-guest">{guestNames.get(active.guest_id)||'Hóspede titular'}</span>}
      {labels.length>0&&<span className="hotel-map-alerts">{labels.map(([kind,label])=><small key={label} data-kind={kind}>{label}</small>)}</span>}
     </button>;
