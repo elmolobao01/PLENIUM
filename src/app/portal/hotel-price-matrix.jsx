@@ -5,7 +5,7 @@ const keyOf=value=>String(value||'').normalize('NFD').replace(/\p{M}/gu,'').toLo
 const order=['individual','duplo','triplo','quadruplo','quintuplo','familiar','coletivo'];
 const rank=row=>{const index=order.indexOf(keyOf(row.name));return index<0?order.length:index;};
 
-export default function HotelPriceMatrix({url,classes,settings,plans,services,editable,onSaved,onManageOccupancy}){
+export default function HotelPriceMatrix({url,classes,settings,plans,services,editable,onSaved,onManageOccupancy,onManageCategories}){
  const [tariff,T]=useState(''),[modality,M]=useState(''),[draft,D]=useState({});
  const [included,I]=useState([]),[busy,B]=useState(false),[feedback,F]=useState('');
  const [categoryFilter,setCategoryFilter]=useState('');
@@ -53,7 +53,10 @@ export default function HotelPriceMatrix({url,classes,settings,plans,services,ed
  }
  return <form className="hotel-rate-matrix" onSubmit={save}>
   <div className="hotel-rate-matrix-heading"><h3>Valores das diárias</h3>
-   {editable&&<button type="button" className="ghost-button" disabled={busy} onClick={onManageOccupancy}>Gerenciar ocupações</button>}
+   {editable&&<div className="hotel-actions">
+    <button type="button" className="ghost-button" disabled={busy} onClick={onManageCategories}>Editar categorias</button>
+    <button type="button" className="ghost-button" disabled={busy} onClick={onManageOccupancy}>Gerenciar ocupações</button>
+   </div>}
   </div>
   <div className="hotel-guest-toolbar">
    <label>Tarifa<select value={planId} disabled={busy} onChange={e=>change(T,e.target.value)}>
