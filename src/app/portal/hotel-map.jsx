@@ -195,7 +195,9 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   return()=>{clearTimeout(timer);controller.abort()};
  },[quoteReady,reserveKey,selected,unit,refreshQuote]);
  useEffect(()=>{O(false);SV('');setOverrideReason('');F(f=>({...f,nightly:rate?String(rate.nightly):''}));},[selected,unit,rate?.nightly]);
- async function act(action,extra={}){if(busy)return;if(['reserve','quote'].includes(action)&&(!extra.arrival||!extra.departure||extra.departure<=extra.arrival||(extra.rate_override&&(extra.nightly===''||!Number.isFinite(Number(extra.nightly))||Number(extra.nightly)<0)))){E('Informe um período válido e uma diária válida.');return;}B(true);E('');const previousAt=cache?.get(unit)?.at||0;if(!action.startsWith('quote'))cache?.clear();try{const r=await fetch(`/api/portal/hotelaria?kind=operations&unit=${encodeURIComponent(unit)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...extra,action,room:selected})});const d=await r.json();if(!r.ok)throw Error(d.message);if(action.startsWith('quote')){QQ({...d,key:signature(action,extra)});return;}QQ(null);if(d.events)setEvents(d.events);J(null);NI(null);if(action==='extend'){setExtensionServices(items=>({...items,[extra.reservation]:[]}));}if(action==='reserve'){setReservationOpen(false);setReserveResult(null);setServiceItems([]);setCompanions([]);setPayer('');}if(d.room?.id===selected&&Array.isArray(d.reservations)&&data?.unit===unit){const next={...data,rooms:data.rooms.map(x=>x.id===selected?d.room:x),reservations:[...data.reservations.filter(x=>x.room_id!==selected),...d.reservations]};D(next);cache?.set(unit,{data:next,at:previousAt});}else V(v=>v+1);}catch(e){QQ(null);if(action==='reserve')setReserveResult(null);E(e.message)}finally{B(false)}}
+ const [cancellation,setCancellation]=useState(null);
+ useEffect(()=>setCancellation(null),[selected,unit]);
+ async function act(action,extra={}){if(busy)return;if(['reserve','quote'].includes(action)&&(!extra.arrival||!extra.departure||extra.departure<=extra.arrival||(extra.rate_override&&(extra.nightly===''||!Number.isFinite(Number(extra.nightly))||Number(extra.nightly)<0)))){E('Informe um período válido e uma diária válida.');return;}B(true);E('');const previousAt=cache?.get(unit)?.at||0;if(!action.startsWith('quote'))cache?.clear();try{const r=await fetch(`/api/portal/hotelaria?kind=operations&unit=${encodeURIComponent(unit)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...extra,action,room:selected})});const d=await r.json();if(!r.ok)throw Error(d.message);if(action.startsWith('quote')){QQ({...d,key:signature(action,extra)});return;}QQ(null);if(action==='cancel')setCancellation(null);if(d.events)setEvents(d.events);J(null);NI(null);if(action==='extend'){setExtensionServices(items=>({...items,[extra.reservation]:[]}));}if(action==='reserve'){setReservationOpen(false);setReserveResult(null);setServiceItems([]);setCompanions([]);setPayer('');}if(d.room?.id===selected&&Array.isArray(d.reservations)&&data?.unit===unit){const next={...data,rooms:data.rooms.map(x=>x.id===selected?d.room:x),reservations:[...data.reservations.filter(x=>x.room_id!==selected),...d.reservations]};D(next);cache?.set(unit,{data:next,at:previousAt});}else V(v=>v+1);}catch(e){QQ(null);if(action==='reserve')setReserveResult(null);E(e.message)}finally{B(false)}}
  const button=(label,action,extra)=> <button type="button" disabled={busy} onClick={()=>act(action,extra)}>{label}</button>;
  return <section className={`client-panel hotel-map-panel${referenceMap?' hotel-map-reference':''}`}>
  {dashboard&&<h2>Dashboard do negócio</h2>}<label className="hotel-map-unit">Unidade <select disabled={busy} value={unit} onChange={e=>{QQ(null);onUnitChange(e.target.value);R('');setFilter('all')}}><option value="">Selecione a unidade</option>{units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label>{error&&<p role="alert">{error}</p>}{!data&&!error&&<p>Carregando…</p>}{dashboard?<><div className="client-metrics">{Object.entries(states).map(([k,[label,color]])=><article key={k}><span>{label}</span><strong style={{color}}>{rooms.filter(r=>r.display_state===k).length}</strong></article>)}</div><button className="primary-button" onClick={onOpen}>Abrir Mapa de Hospedagem</button></>:<><HotelMapBoard data={data} states={states} selected={selected} onRoom={id=>{E('');QQ(null);R(id)}} reference={referenceMap}
@@ -259,7 +261,18 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
      <button className="primary-button" disabled={busy}>Autorizar horário</button></>}
    </form>
   </details>}
- {data.writable&&<>{b.status==='reserved'&&<><button type="button" onClick={()=>openReservation(false,b)}>Editar reserva</button>{button('Check-in','checkin',{reservation:b.id})}{button('Cancelar reserva','cancel',{reservation:b.id})}</>}{b.status==='occupied'&&<><label>Nova saída <input type="date" value={extensions[b.id]||''} onChange={e=>X(x=>({...x,[b.id]:e.target.value}))}/></label><ServiceItems items={extensionServices[b.id]||[]} services={data.services||[]} onChange={items=>setExtensionServices(values=>({...values,[b.id]:items}))}/>
+ {data.writable&&<>{b.status==='reserved'&&<><button type="button" onClick={()=>openReservation(false,b)}>Editar reserva</button>{button('Check-in','checkin',{reservation:b.id})}{cancellation?.reservation===b.id?<form onSubmit={e=>{
+  e.preventDefault();
+  if(cancellation.reason.trim())act('cancel',{reservation:b.id,confirmed:true,reason:cancellation.reason.trim()});
+ }}>
+  <p>Confirma o cancelamento desta reserva?</p>
+  <label>Justificativa do cancelamento<textarea required maxLength={500} rows={3} disabled={busy}
+   value={cancellation.reason} onChange={e=>setCancellation({...cancellation,reason:e.target.value})}/></label>
+  <div className="hotel-actions">
+   <button type="button" disabled={busy} onClick={()=>setCancellation(null)}>Manter reserva</button>
+   <button type="submit" className="primary-button" disabled={busy||!cancellation.reason.trim()}>Confirmar cancelamento</button>
+  </div>
+ </form>:<button type="button" disabled={busy} onClick={()=>setCancellation({reservation:b.id,reason:''})}>Cancelar reserva</button>}</>}{b.status==='occupied'&&<><label>Nova saída <input type="date" value={extensions[b.id]||''} onChange={e=>X(x=>({...x,[b.id]:e.target.value}))}/></label><ServiceItems items={extensionServices[b.id]||[]} services={data.services||[]} onChange={items=>setExtensionServices(values=>({...values,[b.id]:items}))}/>
  <button type="button" disabled={busy||(extensionServices[b.id]||[]).some(i=>!i.service_id||Number(i.quantity)<=0)||!extensions[b.id]||extensions[b.id]<=b.departure} onClick={()=>act('quote_extension',{reservation:b.id,departure:extensions[b.id],service_items:extensionServices[b.id]||[]})}>Cotar prorrogação</button>{quotation?.key===signature('quote_extension',{reservation:b.id,departure:extensions[b.id],service_items:extensionServices[b.id]||[]})&&<>{<QuoteDetails quote={quotation}/>}{button('Confirmar prorrogação','extend',{reservation:b.id,departure:extensions[b.id],service_items:extensionServices[b.id]||[],quote:quotation.quote})}</>}</>}</>}</article>)}{data.writable&&['available','occupied','checkout','cleaning'].includes(room.state)&&
  <button type="button" disabled={busy} onClick={()=>openReservation(false)}>Nova reserva</button>}
  </section></dialog>}{room&&reservationOpen&&<dialog className="hotel-guest-modal hotel-reservation-modal" ref={reservationDialog} onCancel={e=>{
@@ -307,18 +320,22 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
    {!optionReady&&<p>Informe entrada, saída e ocupação para consultar.</p>}
    {optionReady&&!offers&&<p role="status">Consultando diárias…</p>}
    {optionReady&&offers?.error&&<p role="alert">{offers.error}</p>}
-   {optionReady&&offers?.occupancy&&<small>Ocupação tarifária: {offers.occupancy}</small>}
+   {optionReady&&<p><small>Categoria da acomodação: {room.category||'Não informada'}
+    {offers?.occupancy&&` · Ocupação tarifária: ${offers.occupancy}`}</small></p>}
    {optionReady&&offers&&!offers.error&&!variants.length&&<ul role="status" className="hotel-rate-issues">
       {(offers.issues?.length?[...new Set(offers.issues)]:['Nenhuma modalidade com preço válido foi retornada.']).map(issue=><li key={issue}>{issue}</li>)}
    </ul>}
    {optionReady&&offers?.error&&<button type="button" className="ghost-button" onClick={()=>{setCommercial(null);setRefreshQuote(v=>v+1)}}>Consultar novamente</button>}
    {!override&&variants.map(o=>{
     const included=[...new Set(o.nights.flatMap(n=>[...(n.services||[]),...(n.package_services||[])].map(i=>i.name)))];
+    const nightlyPrices=[...new Set(o.nights.map(n=>`${n.tariff_name||'Diária'}: ${money(n.base??n.amount)}`))];
+    const warnings=[...new Set((o.warnings||[]).map(w=>w.message))];
     return <label className="hotel-rate-option" key={o.id}>
      <input type="radio" name="hotel-variant" value={o.id} checked={variant===o.id} onChange={()=>SV(o.id)}/>
      <span><strong>{o.name}</strong><small>{o.nights.length} noite(s){o.package_name&&` · ${o.package_name}`}</small>
       {included.length>0&&<small>Inclusos: {included.join(', ')}</small>}
-      {o.warnings?.length>0&&<small>{o.warnings.map(w=>w.message).join(' · ')}</small>}</span>
+      {nightlyPrices.length>0&&<small>Valores por noite · {nightlyPrices.join(' · ')}</small>}
+      {warnings.length>0&&<small>{warnings.join(' · ')}</small>}</span>
      <strong>{money(o.total)}</strong>
     </label>;
    })}
