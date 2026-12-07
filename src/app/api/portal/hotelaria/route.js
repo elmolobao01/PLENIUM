@@ -24,15 +24,20 @@ async function execute(request, mark) {
     if(!context?.organization_id||!['CLIENT_ADMIN','MANAGER','SUPERVISOR','OPERATOR','VIEWER'].includes(context.role)) return reply({message:'Acesso não autorizado.'},403);
     const profiles=[{organization_id:context.organization_id}];
     const org=encodeURIComponent(context.organization_id),role=context.role;
-    const license=commercialScope(context.products).find(p=>p.family==='HOTELARIA');
+    const products=commercialScope(context.products);
+    const license=products.find(p=>p.family==='HOTELARIA');
     if(!license) return reply({message:'Hotelaria não contratada.'},403);
     const units=context.units;
     const q=new URL(request.url).searchParams;
     const kind=q.get('kind'); let unit=q.get('unit');
     if(request.method==='GET' && !unit && units.length===1) unit=units[0].id;
     const table={guests:'nexus_hotel_guests',rooms:'nexus_hotel_rooms'}[kind];
-    if(!['guests','rooms','operations','rates','catalog'].includes(kind)) return reply({message:'Cadastro inválido.'},400);
+    if(!['guests','rooms','operations','rates','catalog','finance'].includes(kind)) return reply({message:'Cadastro inválido.'},400);
     const writable=['CLIENT_ADMIN','MANAGER','SUPERVISOR','OPERATOR'].includes(role);
+    const manageCatalog=['CLIENT_ADMIN','MANAGER'].includes(role);
+    if(['rooms','rates','catalog'].includes(kind)&&!manageCatalog)
+      return reply({message:'Cadastros disponíveis somente para Administrador ou Gestor.'},403);
+    if(kind==='finance'&&request.method==='GET'&&q.get('unitsOnly')==='1') return reply({units});
     if(request.method==='GET'&&!unit) return reply({units,writable,limit:license.limits.quartos});
     if(!units.some(u=>u.id===unit)) return reply({message:'Unidade não autorizada.'},403);
     const filter=`organization_id=eq.${org}&unit_id=eq.${encodeURIComponent(unit)}`;
@@ -40,19 +45,36 @@ async function execute(request, mark) {
       const r=await fetch(`${base}/rest/v1/rpc/nexus_hotel_catalog`,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_org:profiles[0].organization_id,p_unit:unit,p_actor:user.id,p_action:action,p_data:data}),cache:'no-store'});
       const d=await r.json(); if(!r.ok) throw Error(d.code==='23505'?'Registro duplicado.':d.code==='P0001'?d.message:'Operação cadastral não concluída.'); return d;
     }
-    const manageCatalog=['CLIENT_ADMIN','MANAGER'].includes(role);
+    if(kind==='finance'){
+      if(request.method!=='POST'||request.headers.get('origin')!==new URL(request.url).origin)
+        return reply({message:'Operação não autorizada.'},403);
+      const b=await request.json();
+      const actions=['account','cash_list','cash_detail','cash_open','cash_close','payment','reverse_payment','supply','withdrawal','split','occupants','report'];
+      if(!actions.includes(b.action)||(!writable&&!['account','cash_list'].includes(b.action))||
+        (b.action==='report'&&(!manageCatalog||!products.some(p=>p.family==='GESTAO'))))
+        return reply({message:'Operação não autorizada.'},403);
+      const response=await fetch(`${base}/rest/v1/rpc/nexus_hotel_finance`,{
+        method:'POST',headers:{...headers,'Content-Type':'application/json'},
+        body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,p_action:b.action,p_data:b}),
+        cache:'no-store'
+      });
+      const result=await response.json();
+      if(!response.ok)return reply({message:result.code==='P0001'?result.message:
+        result.code==='23505'?'Operação já registrada. Atualize a conta.':'Operação financeira indisponível.'},400);
+      return reply({...result,writable,manage:manageCatalog});
+    }
     if(kind==='catalog') {
       try {
-        if(request.method==='GET') return reply({...await catalog('list'),units,writable:manageCatalog,canDelete:role==='CLIENT_ADMIN'});
+        if(request.method==='GET') return reply({...await catalog('list'),units,writable:manageCatalog,canDelete:manageCatalog});
         const b=await request.json();
-        if(!manageCatalog||request.headers.get('origin')!==new URL(request.url).origin||!['create','edit','disable','enable','delete'].includes(b.action)||(b.action==='delete'&&role!=='CLIENT_ADMIN')||['guests','rooms','rates'].includes(b.kind)) return reply({message:'Operação não autorizada.'},403);
+        if(!manageCatalog||request.headers.get('origin')!==new URL(request.url).origin||!['create','edit','disable','enable','delete'].includes(b.action)||['guests','rooms','rates'].includes(b.kind)) return reply({message:'Operação não autorizada.'},403);
         return reply(await catalog(b.action,b));
       } catch(e){return reply({message:e.message},400);}
     }
     if(request.method==='PATCH' && ['guests','rooms','rates'].includes(kind)) {
       const b=await request.clone().json();
       if(['disable','enable','delete'].includes(b.action)) {
-        if(!manageCatalog||request.headers.get('origin')!==new URL(request.url).origin||(b.action==='delete'&&role!=='CLIENT_ADMIN'))return reply({message:'Operação não autorizada.'},403);
+        if(!manageCatalog||request.headers.get('origin')!==new URL(request.url).origin)return reply({message:'Operação não autorizada.'},403);
         try{return reply(await catalog(b.action,{kind,id:b.id}));}catch(e){return reply({message:e.message},400);}
       }
     }
@@ -64,15 +86,15 @@ async function execute(request, mark) {
       if(request.method==='POST') {
         const b=await request.clone().json();
         if(b.tariffAction){
-          if(!manageCatalog||request.headers.get('origin')!==new URL(request.url).origin||!['create','edit','enable','disable','delete'].includes(b.tariffAction)||(b.tariffAction==='delete'&&role!=='CLIENT_ADMIN'))return reply({message:'Operação não autorizada.'},403);
+          if(!manageCatalog||request.headers.get('origin')!==new URL(request.url).origin||!['create','edit','enable','disable','delete'].includes(b.tariffAction))return reply({message:'Operação não autorizada.'},403);
           try{return reply(await plans(b.tariffAction,b));}catch(e){return reply({message:e.message},400);}
         }
       }
-      const manage=['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role);
+      const manage=manageCatalog;
       if(request.method==='GET') {
         const r=await fetch(`${base}/rest/v1/rpc/nexus_hotel_rates_bundle`,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id}),cache:'no-store'});
         const d=await r.json(); if(!r.ok)return reply({message:'Consulta tarifária indisponível.'},503);
-        return reply({...d,units,writable:manage,manageCatalog,canDelete:role==='CLIENT_ADMIN'});
+        return reply({...d,units,writable:manage,manageCatalog,canDelete:manageCatalog});
       }
       if(request.method!=='POST'||!manage||request.headers.get('origin')!==new URL(request.url).origin) return reply({message:'Operação não autorizada.'},403);
       const b=await request.json();
@@ -90,7 +112,7 @@ async function execute(request, mark) {
       if(request.method!=='GET'&&!writable&&b.action!=='service_history')
         return reply({message:'Operação não autorizada.'},403);
       if(['reserve','quote'].includes(b.action)){
-        if(b.rate_override===true&&!['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role))
+        if(b.rate_override===true&&!manageCatalog)
           return reply({message:'Diária manual não autorizada.'},403);
         b.rate_override=b.rate_override===true;
         if(b.daily_variant!=null&&(typeof b.daily_variant!=='string'||b.daily_variant.length>100))
@@ -98,7 +120,7 @@ async function execute(request, mark) {
       }
       const [r,travel]=await Promise.all([fetch(`${base}/rest/v1/rpc/nexus_hotel_operate`,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_org:profiles[0].organization_id,p_unit:unit,p_actor:user.id,p_action:request.method==='GET'?'list':b.action,p_data:b}),cache:'no-store'}),request.method==='GET'?catalog('list'):null]);
       const d=await r.json(); if(!r.ok)return reply({message:d.code==='23P01'?'Período indisponível.':d.code==='P0001'?d.message:['22P02','22007','22008','22003'].includes(d.code)?'Informe datas e valores válidos.':'Operação não concluída.'},400);
-      return reply({...d,...(request.method==='GET'?{travelOptions:travel.items.filter(c=>['travel_reason','channel'].includes(c.kind)&&c.active)}:{}),units,writable,unit,rateOverride:['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role)});
+      return reply({...d,...(request.method==='GET'?{travelOptions:travel.items.filter(c=>['travel_reason','channel'].includes(c.kind)&&c.active)}:{}),units,writable,unit,rateOverride:manageCatalog,canReverseService:['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role)});
     }
     if(request.method==='GET') {
       const page=Number(q.get('page')||0); if(!Number.isSafeInteger(page)||page<0||page>100000) return reply({message:'Página inválida.'},400);
@@ -106,7 +128,7 @@ async function execute(request, mark) {
       const search=kind==='guests'&&term?`&or=(name.ilike.*${encodeURIComponent(term)}*${doc?`,cpf.ilike.*${doc}*,rg.ilike.*${doc}*,document.ilike.*${doc}*`:''})`:'';
       const state=kind==='guests'&&q.get('status')!=='all'?`&active=eq.${q.get('status')!=='inactive'}`:'';
       const [data,classification]=await Promise.all([rows(`${table}?${filter}${state}${search}&select=*&order=name.asc,id.asc&limit=101&offset=${page*100}`),catalog('list')]);
-      return reply({items:data.slice(0,100),more:data.length>100,units,writable,manageCatalog,canDelete:role==='CLIENT_ADMIN',classifications:classification.items,limit:license.limits.quartos});
+      return reply({items:data.slice(0,100),more:data.length>100,units,writable,manageCatalog,canDelete:manageCatalog,classifications:classification.items,limit:license.limits.quartos});
     }
     if(!writable) return reply({message:'Perfil sem permissão de edição.'},403);
     if(request.headers.get('origin')!==new URL(request.url).origin) return reply({message:'Origem inválida.'},403);
@@ -117,15 +139,18 @@ async function execute(request, mark) {
     if(kind==='guests') {const email=clean(b.email,254); if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply({message:'E-mail inválido.'},400); const cpf=clean(b.cpf,30).replace(/\D/g,'');if(cpf&&(!/^\d{11}$/.test(cpf)||/^(\d)\1{10}$/.test(cpf)||[9,10].some(n=>{let sum=0;for(let i=0;i<n;i++)sum+=Number(cpf[i])*(n+1-i);return ((sum*10)%11)%10!==Number(cpf[n])})))return reply({message:'CPF inválido.'},400);
       payload={...payload,email:email||null,phone:clean(b.phone,40)||null,cpf:cpf||null,rg:clean(b.rg,60).replace(/[.\s/-]/g,'').toUpperCase()||null,document:cpf||clean(b.document,60)||null,birth_date:b.birth_date||null,capture_channel_id:b.capture_channel_id||null};for(const k of ['cep','street','address_number','complement','district','city','uf','country','nationality','passport'])payload[k]=clean(b[k],160)||null;}
     else {const capacity=Number(b.capacity),category=clean(b.category,100); if(!category||!Number.isInteger(capacity)||capacity<1||capacity>100) return reply({message:'Informe categoria e capacidade válida.'},400);payload={...payload,category,capacity,accommodation_type:clean(b.accommodation_type,100),occupancy_type:clean(b.occupancy_type,100),floor:clean(b.floor,100)}; if(!payload.accommodation_type||!payload.occupancy_type||!payload.floor)return reply({message:"Selecione todas as classificações."},400);}
+    if(kind==='guests'&&request.method==='PATCH'){
+      for(const field of Object.keys(payload))if(field!=='name'&&!(field in b)&&!(field==='document'&&'cpf' in b))delete payload[field];
+    }
     let path=table, method=request.method;
     if(method==='PATCH'){if(!/^[0-9a-f-]{36}$/i.test(b.id||''))return reply({message:'Registro inválido.'},400);path+=`?${filter}&id=eq.${encodeURIComponent(b.id)}`;payload.updated_at=new Date().toISOString();}
-    else if(kind==='rooms'){path='rpc/nexus_hotel_create_classified_room';payload={p_org:profiles[0].organization_id,p_unit:unit,p_name:name,p_category:payload.category,p_capacity:payload.capacity,p_limit:license.limits.quartos,p_type:payload.accommodation_type,p_occupancy:payload.occupancy_type,p_floor:payload.floor};}
+    else if(kind==='rooms'){path='rpc/nexus_hotel_room_create_scoped';payload={p_org:profiles[0].organization_id,p_unit:unit,p_actor:user.id,p_name:name,p_category:payload.category,p_capacity:payload.capacity,p_limit:license.limits.quartos,p_type:payload.accommodation_type,p_occupancy:payload.occupancy_type,p_floor:payload.floor};}
     else payload={...payload,organization_id:profiles[0].organization_id,unit_id:unit};
     const r=await fetch(`${base}/rest/v1/${path}`,{method,headers:{...headers,'Content-Type':'application/json',Prefer:'return=representation'},body:JSON.stringify(payload),cache:'no-store'});
     const data=await r.json();
     if(!r.ok)return reply({message:data.code==='23505'?'Registro duplicado nesta unidade.':data.code==='P0001'?'Limite de acomodações atingido.':'Não foi possível salvar o cadastro.'},r.status===409?409:400);
     if(method==='PATCH'&&(!Array.isArray(data)||data.length!==1))return reply({message:'Registro não encontrado.'},404);
-    return reply({ok:true});
+    return reply({ok:true,...(kind==='guests'?{guest:Array.isArray(data)?data[0]:data}: {})});
   } catch {return reply({message:"Não foi possível consultar a contratação."},503);}
 }
 
