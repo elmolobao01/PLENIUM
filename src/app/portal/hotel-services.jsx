@@ -59,11 +59,18 @@ export function StayServices({url,room,reservation,services,writable,canReverse,
  const lines=entries.map(r=>({...r.snapshot,id:r.id,cancellation:r.cancellation}));
  const totals=statement?.summary;
  function change(key,value){requestId.current=null;setItem(i=>({...i,[key]:value}));}
- return <details open={open} onToggle={e=>setOpen(e.currentTarget.open)}><summary>Consumos e demonstrativo</summary>
+ return <details className="hotel-stay-disclosure" open={open} onToggle={e=>setOpen(e.currentTarget.open)}><summary>Consumos e demonstrativo</summary>
+  <div className="hotel-stay-disclosure-body">
   {error&&<p role="alert">{error}</p>}
+  {open&&!statement&&!error&&<p role="status">Carregando consumos…</p>}
+  {totals&&<dl className="hotel-stay-statement">
+   {[['Hospedagem',totals.lodging],['Serviços',totals.services],['Descontos',totals.service_discount],
+    ['Acréscimos',totals.service_surcharge],['Total',totals.total]].map(([label,value])=><div key={label}>
+    <dt>{label}</dt><dd>{money(value)}</dd>
+   </div>)}
+  </dl>}
   <ServiceLines lines={lines}/>
-  {totals&&<p>Hospedagem {money(totals.lodging)} · Serviços {money(totals.services)} · Descontos sobre serviços {money(totals.service_discount)}
-   {' · '}Acréscimos sobre serviços {money(totals.service_surcharge)} · Total {money(totals.total)}</p>}
+  {statement&&entries.length===0&&<p>Nenhum consumo registrado.</p>}
   {entries.length>0&&<ul>{entries.map(entry=><li key={entry.id}>
    {entry.snapshot.name} · {entry.origin==='reservation'?'Contratado':'Consumido'} · {new Date(entry.created_at).toLocaleString('pt-BR')}
    {entry.cancellation?` · Estorno: ${entry.cancellation.reason}`:canReverse&&['reserved','occupied'].includes(reservation.status)&&
@@ -87,5 +94,6 @@ export function StayServices({url,room,reservation,services,writable,canReverse,
    </select></label>
    <button disabled={busy}>Registrar consumo</button>
   </form>}
+  </div>
  </details>;
 }

@@ -100,7 +100,7 @@
 .hotel-rate-matrix table{width:100%;border-collapse:collapse;text-align:left}
 .hotel-rate-matrix th,.hotel-rate-matrix td{padding:.4rem .55rem;border-bottom:1px solid #e5eaf0}
 .hotel-rate-matrix th[scope=row]{white-space:nowrap}
-.hotel-rate-matrix input[type=number]{min-width:7rem;min-height:2rem;width:100%;padding:.3rem .5rem}
+.hotel-rate-matrix .hotel-rate-price{min-width:7rem;min-height:2rem;width:100%;padding:.3rem .5rem}
 .hotel-rate-matrix td small{display:block;color:#526175}
 .hotel-rate-matrix .hotel-actions{justify-content:flex-end}
 .hotel-map-criteria{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr));gap:.6rem;margin-bottom:.75rem}
@@ -258,3 +258,31 @@
 .hotel-room-feature-options .hotel-inline-check{flex-direction:row;font:inherit}
 .hotel-room-feature-options input[type=checkbox]{width:1rem;min-height:0}
 .hotel-room-feature-options input[type=number]{width:4.5rem}
+
+.hotel-room-dialog[open]{display:flex;flex-direction:column;padding:0;overflow:hidden}
+.hotel-room-dialog>.hotel-modal-heading{position:static;flex:none;margin:0;padding:.85rem 1.15rem}
+.hotel-room-dialog>.hotel-modal-heading h3{margin:0}
+.hotel-room-dialog>.hotel-room-content{min-height:0;overflow:auto;overscroll-behavior:contain;padding:.9rem 1.15rem 1.15rem}
+.hotel-room-dialog .hotel-room-meta{margin:0 0 .65rem}
+.hotel-room-dialog article.hotel-stay-card{padding:1rem;margin:.75rem 0;border-radius:.75rem}
+.hotel-stay-header{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:.55rem .9rem}
+.hotel-stay-header h5,.hotel-cancellation-panel h5{margin:0;font-size:1rem}
+.hotel-stay-header span,.hotel-stay-header small,.hotel-stay-dates dt,.hotel-stay-statement dt{color:#475569}
+.hotel-stay-header>div:last-child{display:grid;gap:.15rem}
+.hotel-stay-header strong{font-size:1.1rem}
+.hotel-stay-dates,.hotel-stay-statement{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.75rem),1fr));gap:.55rem;margin:.75rem 0}
+.hotel-stay-dates>div,.hotel-stay-statement>div{padding:.55rem .7rem;border-radius:.5rem;background:#f1f5f9}
+.hotel-stay-dates dt,.hotel-stay-statement dt{font-size:.8rem}
+.hotel-stay-dates dd,.hotel-stay-statement dd{margin:.2rem 0 0;font-weight:600}
+.hotel-stay-statement>div:last-child{background:#fff2e8;color:#7c2d12}
+.hotel-stay-disclosure{margin:.55rem 0;border:1px solid #dbe4ef;border-radius:.55rem;min-width:0}
+.hotel-stay-disclosure>summary{padding:.7rem .8rem;font-weight:650;cursor:pointer;background:#f8fafc;border-radius:.55rem}
+.hotel-stay-disclosure[open]>summary{border-bottom:1px solid #dbe4ef;border-radius:.55rem .55rem 0 0}
+.hotel-stay-disclosure-body{padding:.65rem .8rem;min-width:0}
+.hotel-stay-disclosure-body .hotel-table-scroll table{width:100%;border-collapse:collapse;font-size:.875rem}
+.hotel-stay-disclosure-body .hotel-table-scroll th{background:#eef2f7}
+.hotel-stay-disclosure-body .hotel-table-scroll td{border-bottom:1px solid #e2e8f0}
+.hotel-cancellation-panel{display:grid;gap:.75rem;margin:.85rem 0 0;padding:.85rem;border:1px solid #fed7aa;border-radius:.6rem;background:#fff7ed}
+.hotel-cancellation-panel label{display:grid;gap:.35rem}
+.hotel-cancellation-panel textarea{width:100%;box-sizing:border-box;min-height:5rem;resize:vertical;padding:.65rem;border:1px solid #cbd5e1;border-radius:.45rem;background:white;color:inherit;font:inherit}
+.hotel-cancellation-panel .hotel-actions{justify-content:flex-end;margin:0}
