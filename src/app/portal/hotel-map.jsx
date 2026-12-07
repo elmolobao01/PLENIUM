@@ -199,8 +199,9 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  useEffect(()=>setCancellation(null),[selected,unit]);
  async function act(action,extra={}){if(busy)return;if(['reserve','quote'].includes(action)&&(!extra.arrival||!extra.departure||extra.departure<=extra.arrival||(extra.rate_override&&(extra.nightly===''||!Number.isFinite(Number(extra.nightly))||Number(extra.nightly)<0)))){E('Informe um período válido e uma diária válida.');return;}B(true);E('');const previousAt=cache?.get(unit)?.at||0;if(!action.startsWith('quote'))cache?.clear();try{const r=await fetch(`/api/portal/hotelaria?kind=operations&unit=${encodeURIComponent(unit)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...extra,action,room:selected})});const d=await r.json();if(!r.ok)throw Error(d.message);if(action.startsWith('quote')){QQ({...d,key:signature(action,extra)});return;}QQ(null);if(action==='cancel')setCancellation(null);if(d.events)setEvents(d.events);J(null);NI(null);if(action==='extend'){setExtensionServices(items=>({...items,[extra.reservation]:[]}));}if(action==='reserve'){setReservationOpen(false);setReserveResult(null);setServiceItems([]);setCompanions([]);setPayer('');}if(d.room?.id===selected&&Array.isArray(d.reservations)&&data?.unit===unit){const next={...data,rooms:data.rooms.map(x=>x.id===selected?d.room:x),reservations:[...data.reservations.filter(x=>x.room_id!==selected),...d.reservations]};D(next);cache?.set(unit,{data:next,at:previousAt});}else V(v=>v+1);}catch(e){QQ(null);if(action==='reserve')setReserveResult(null);E(e.message)}finally{B(false)}}
  const button=(label,action,extra)=> <button type="button" disabled={busy} onClick={()=>act(action,extra)}>{label}</button>;
+ const [accountFooter,setAccountFooter]=useState(null);
  const activeStay=room?reservations.find(booking=>booking.room_id===room.id&&booking.status==='occupied'):null;
- const stayAccount=b=><StayAccount key={b.id+'account'} unit={unit} reservation={b} guests={guests} writable={data.writable}
+ const stayAccount=(b,fixedActions=false)=><StayAccount fixedActions={fixedActions} footerTarget={accountFooter} roomBusy={busy} key={b.id+'account'} unit={unit} reservation={b} guests={guests} writable={data.writable}
  manage={data.rateOverride} opened={['Check-out','Fechamento financeiro'].includes(mode)}
  onCheckout={notes=>act('checkout',{reservation:b.id,notes})} onNewGuest={openNewGuest}
  onOccupancy={occupancy_snapshot=>{
@@ -308,16 +309,18 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
    <button type="submit" className="primary-button" disabled={busy||!cancellation.reason.trim()}>Confirmar cancelamento</button>
   </div>
  </form>:<button type="button" disabled={busy} onClick={()=>setCancellation({reservation:b.id,reason:''})}>Cancelar reserva</button>}</>}</>}</article>})}{activeStay&&<div className="hotel-occupied-actions" key={activeStay.id}>
-  {stayAccount(activeStay)}
   {data.writable&&<details className="hotel-stay-disclosure">
    <summary>Consultar renovação</summary>
    <div className="hotel-stay-disclosure-body">{renewalForm(activeStay)}</div>
   </details>}
+  {stayAccount(activeStay,true)}
  </div>}
  {data.writable&&room.state!=='occupied'&&!activeStay&&['available','checkout','cleaning'].includes(room.state)&&
  <button type="button" disabled={busy} onClick={()=>openReservation(false)}>Nova reserva</button>}
 
- </section></dialog>}{room&&reservationOpen&&<dialog className="hotel-guest-modal hotel-reservation-modal" ref={reservationDialog} onCancel={e=>{
+ </section>
+ {activeStay&&data.writable&&<footer ref={setAccountFooter} className="hotel-room-payment-footer" aria-label="Ações da conta da hospedagem"/>}
+ </dialog>}{room&&reservationOpen&&<dialog className="hotel-guest-modal hotel-reservation-modal" ref={reservationDialog} onCancel={e=>{
   e.preventDefault();if(!busy&&!quickGuest){E('');setReservationOpen(false);}
  }}>
  <form onSubmit={e=>{e.preventDefault();if(quoteReady&&currentQuote?.data)act('reserve',{...quoteInput,quote:currentQuote.data.quote})}}>
