@@ -30,7 +30,7 @@ const financeRows=a=>[
  ['Total',a.total],['Pago',a.paid],['Saldo devedor',a.balance],['Saldo credor',a.credit]
 ];
 
-export function StayAccount({unit,reservation,guests,writable,manage,onCheckout,onNewGuest,onOccupancy,opened=false,fixedActions=false,footerTarget,roomBusy=false}) {
+export function StayAccount({unit,reservation,guests,writable,manage,onCheckout,onNewGuest,onOccupancy,opened=false,fixedActions=false,footerTarget,roomBusy=false,refreshAccount=0}) {
  const [open,setOpen]=useState(opened),[account,A]=useState(null),[methods,M]=useState({});
  const [busy,B]=useState(false),[error,E]=useState(''),[amount,V]=useState(''),[method,F]=useState('cash');
  const [reference,R]=useState(''),[notes,N]=useState(''),[reason,J]=useState(''),[payer,P]=useState(''),[payDate,PD]=useState('');
@@ -39,7 +39,7 @@ export function StayAccount({unit,reservation,guests,writable,manage,onCheckout,
  const pending=useRef(null);
  const reservationId=reservation.id;
  const paymentFormId=useId();
- const accountScope=JSON.stringify([unit,reservationId,reservation.departure,reservation.status]);
+ const accountScope=JSON.stringify([unit,reservationId,reservation.departure,reservation.status,refreshAccount]);
  const [loadedScope,setLoadedScope]=useState(null);
  useEffect(()=>{
   if(!open&&!fixedActions)return;
@@ -74,16 +74,16 @@ export function StayAccount({unit,reservation,guests,writable,manage,onCheckout,
  const accountReady=account!=null&&loadedScope===accountScope;
  const canCheckout=accountReady&&account.balance!=null&&Number(account.balance)===0;
  const actions=fixedActions&&footerTarget&&editable?createPortal(<>
-  <button type="submit" form={paymentFormId} className="primary-button" disabled={busy||roomBusy||!accountReady}>Registrar pagamento</button>
-  <button type="button" className="primary-button" disabled={busy||roomBusy||!canCheckout}
+  <button type="submit" className="primary-button hotel-footer-pay" form={paymentFormId} disabled={busy||roomBusy||!accountReady}>Registrar pagamento</button>
+  <button type="button" className="primary-button hotel-footer-checkout" disabled={busy||roomBusy||!canCheckout}
    onClick={()=>{if(canCheckout)onCheckout('');}}>Realizar check-out</button>
  </>,footerTarget):null;
  return <section className="hotel-folio"><div className="hotel-modal-heading"><h4>Conta da hospedagem</h4>
   {!fixedActions&&<button type="button" className="ghost-button" onClick={()=>setOpen(false)}>Recolher</button>}</div>
   {actions}
   {error&&<p role="alert">{error}</p>}
-  {!account&&!error&&<p role="status">Consultando conta…</p>}
-  {account&&<>
+  {(!account||(fixedActions&&!accountReady))&&!error&&<p role="status">Consultando conta…</p>}
+  {account&&(!fixedActions||accountReady)&&<>
    <dl className="hotel-folio-totals">{financeRows(account).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{money(value)}</dd></div>)}</dl>
    <div className="hotel-actions">
     <button type="button" onClick={()=>printDocument('Demonstrativo da hospedagem',[

@@ -28,11 +28,17 @@ export function ServiceLines({lines}) {
   </tr>)}</tbody></table></div></div>;
 }
 
-export function StayServices({url,room,reservation,services,writable,canReverse,initiallyOpen=false}) {
+export function StayServices({url,room,reservation,services,writable,canReverse,initiallyOpen=false,consumeRequest,onMutation,onBusyChange,roomBusy=false}) {
  const [statement,setStatement]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [item,setItem]=useState({service_id:'',quantity:1,date:'',guest_id:''});
  const [open,setOpen]=useState(initiallyOpen),[reversal,setReversal]=useState(null),[reason,setReason]=useState('');
- const requestId=useRef(null);
+ const requestId=useRef(null), consumeField=useRef(null), version=useRef(0);
+ useEffect(()=>{
+  if(!consumeRequest)return;
+  setOpen(true);
+  const frame=requestAnimationFrame(()=>consumeField.current?.focus());
+  return()=>cancelAnimationFrame(frame);
+ },[consumeRequest]);
  const post=async(action,body)=>{
   const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({action,room,reservation:reservation.id,...body})});
@@ -43,17 +49,20 @@ export function StayServices({url,room,reservation,services,writable,canReverse,
  useEffect(()=>{
   if(!open)return;
   let live=true;
-  post('service_history',{}).then(data=>{if(live)setStatement(data)}).catch(e=>{if(live)setError(e.message)});
+  const readVersion=version.current;
+  post('service_history',{}).then(data=>{if(live&&readVersion===version.current)setStatement(data)}).catch(e=>{if(live&&readVersion===version.current)setError(e.message)});
   return()=>{live=false};
  },[open,url,room,reservation.id,reservation.departure]);
  async function commit(action,payload){
-  if(busy)return;
-  setBusy(true);setError('');
+  if(busy||roomBusy)return;
+  version.current++;
+  onBusyChange?.(true);setBusy(true);setError('');
   try{
    setStatement(await post(action,payload));
+   onMutation?.();
    if(action==='consume'){requestId.current=null;setItem({service_id:'',quantity:1,date:item.date,guest_id:''});}
    setReversal(null);setReason('');
-  }catch(e){setError(e.message)}finally{setBusy(false)}
+  }catch(e){setError(e.message)}finally{setBusy(false);onBusyChange?.(false)}
  }
  const entries=statement?.entries||[];
  const lines=entries.map(r=>({...r.snapshot,id:r.id,cancellation:r.cancellation}));
@@ -83,7 +92,7 @@ export function StayServices({url,room,reservation,services,writable,canReverse,
   {writable&&reservation.status==='occupied'&&<form className="hotel-guest-fields" onSubmit={e=>{
    e.preventDefault();requestId.current??=crypto.randomUUID();commit('consume',{request_id:requestId.current,service:item});
   }}>
-   <label>Serviço consumido<select required value={item.service_id} onChange={e=>change('service_id',e.target.value)}>
+   <label>Serviço consumido<select ref={consumeField} required value={item.service_id} onChange={e=>change('service_id',e.target.value)}>
     <option value="">Selecione</option>{services.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
    </select></label>
    <label>Quantidade<input required type="number" min="1" max="999" value={item.quantity} onChange={e=>change('quantity',e.target.value)}/></label>
@@ -92,7 +101,7 @@ export function StayServices({url,room,reservation,services,writable,canReverse,
     <option value="">Acomodação</option><option value={reservation.guest_id}>Hóspede titular</option>
     {(reservation.occupancy_snapshot?.companions||[]).map(g=><option key={g.id} value={g.id}>{g.name}</option>)}
    </select></label>
-   <button disabled={busy}>Registrar consumo</button>
+   <button className="primary-button" disabled={busy||roomBusy}>Confirmar consumo</button>
   </form>}
   </div>
  </details>;

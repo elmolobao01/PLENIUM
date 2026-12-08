@@ -299,3 +299,6 @@
  .hotel-room-payment-footer{padding:.65rem .75rem}
  .hotel-room-payment-footer>button{flex:1 1 auto}
 }
+
+.hotel-room-payment-footer .hotel-footer-pay{order:1}
+.hotel-room-payment-footer .hotel-footer-checkout{order:2}
