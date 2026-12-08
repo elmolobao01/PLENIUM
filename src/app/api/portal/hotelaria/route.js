@@ -91,8 +91,11 @@ async function execute(request, mark) {
       });
       const result=await response.json();
       if(!response.ok)return reply({message:result.code==='P0001'?result.message:
-        result.code==='23505'?'Operação já registrada. Atualize a conta.':'Operação financeira indisponível.'},400);
-      return reply({...result,writable,manage:manageCatalog});
+        result.code==='23505'?'Operação já registrada. Atualize a conta.':
+        result.code==='22P02'?'Informe um valor monetário válido.':
+        result.code==='42P10'&&b.action==='cash_open'?'A abertura do caixa está indisponível por uma inconsistência na configuração do banco.':
+        'Operação financeira indisponível.'},400);
+      return reply({...result,writable,manage:manageCatalog, ...(result.sessions?{operatorId:user.id}:{})});
     }
     if(kind==='catalog') {
       try {
