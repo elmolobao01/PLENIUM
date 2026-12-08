@@ -310,3 +310,9 @@
 .hotel-action-dialog>.hotel-modal-heading h3{margin:0}
 .hotel-action-body{min-height:0;overflow:auto;padding:1rem;overscroll-behavior:contain}
 .hotel-action-body .hotel-guest-fields{margin-bottom:.4rem}
+
+.hotel-cash-page>label{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-bottom:.75rem}
+.hotel-cash-current{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem;padding:.75rem 1rem;margin:.75rem 0;background:#eef2f7;color:#172033;border-radius:.55rem}
+.hotel-cash-page .hotel-cash-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));align-items:end;gap:.75rem;margin:.75rem 0 1.25rem}
+.hotel-cash-form label{display:grid;gap:.35rem}
+.hotel-cash-page :is(input,select){min-height:2.45rem;padding:.45rem .65rem;border:1px solid #cbd5e1;border-radius:.5rem;font:inherit}

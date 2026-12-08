@@ -161,8 +161,14 @@ export function StayAccount({unit,reservation,guests,writable,manage,onCheckout,
 
 export function HotelCash({unit,onUnitChange,management=false}){
  const [units,U]=useState([]),[data,D]=useState(null),[error,E]=useState(''),[busy,B]=useState(false);
- const [amount,A]=useState(''),[notes,N]=useState(''),[action,S]=useState('cash_open'),[since,F]=useState(''),[entryDetails,T]=useState(null);
+ const [amount,A]=useState(''),[notes,N]=useState(''),[action,S]=useState('supply'),[since,F]=useState(''),[entryDetails,T]=useState(null);
  const pending=useRef(null);
+ const openSession=data?.sessions?.find(session=>session.actor===data.operatorId&&!session.closed_at);
+ const operation=openSession?action:'cash_open';
+ const needsReason=['supply','withdrawal'].includes(operation);
+ const [loadedUnit,setLoadedUnit]=useState(null);
+ const ready=loadedUnit===unit&&!!data;
+
  useEffect(()=>{
   let live=true;
   fetch('/api/portal/hotelaria?kind=finance&unitsOnly=1',{cache:'no-store'}).then(r=>r.json()).then(d=>{
@@ -171,23 +177,30 @@ export function HotelCash({unit,onUnitChange,management=false}){
   return()=>{live=false};
  },[]);
  useEffect(()=>{
-  if(!unit)return;let live=true;D(null);E('');
-  finance(unit,management?'report':'cash_list',{from:since}).then(d=>{if(live)D(d)}).catch(e=>{if(live)E(e.message)});
+  if(!unit)return;let live=true;D(null);E('');T(null);A('');N('');S('supply');
+  finance(unit,management?'report':'cash_list',{from:since}).then(d=>{if(live){D(d);setLoadedUnit(unit);}}).catch(e=>{if(live)E(e.message)});
   return()=>{live=false};
  },[unit,management,since]);
  async function detail(id){
   try{T((await finance(unit,'cash_detail',{session:id})).entries);}catch(e){E(e.message)}
  }
  async function post(next){
+  if(busy||!ready)return;
+  const normalized=amount.trim().replace(',','.');
+  if(!/^\d+(?:\.\d{1,2})?$/.test(normalized)||Number(normalized)>999999999999.99||
+   (['supply','withdrawal'].includes(next)&&Number(normalized)<=0)){
+   E('Informe um valor válido com até duas casas decimais.');return;
+  }
+  if(needsReason&&!notes.trim()){E('Informe o motivo da movimentação.');return;}
   B(true);E('');
   try{
-   const key=JSON.stringify([unit,next,amount,notes]);
+   const key=JSON.stringify([unit,next,normalized,notes]);
    if(pending.current?.key!==key)pending.current={key,id:crypto.randomUUID()};
-   D(await finance(unit,next,{amount,notes,request_id:pending.current.id}));pending.current=null;A('');N('');
+   D(await finance(unit,next,{amount:normalized,notes,request_id:pending.current.id}));pending.current=null;A('');N('');S('supply');
   }catch(e){E(e.message)}finally{B(false)}
  }
- return <section className="client-panel hotel-folio"><h2>{management?'Receitas da Hotelaria':'Caixa da recepção'}</h2>
-  <label>Unidade<select value={unit} onChange={e=>onUnitChange(e.target.value)}>
+ return <section className="client-panel hotel-folio hotel-cash-page"><h2>{management?'Receitas da Hotelaria':'Caixa da recepção'}</h2>
+  <label>Unidade<select value={unit} disabled={busy} onChange={e=>onUnitChange(e.target.value)}>
    <option value="">Selecione</option>{units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}
   </select></label>
   {error&&<p role="alert">{error}</p>}
@@ -200,15 +213,21 @@ export function HotelCash({unit,onUnitChange,management=false}){
     {({cash:'Dinheiro',pix:'PIX',debit:'Débito',credit:'Crédito',transfer:'Transferência'})[row.method]||row.method}
     {' · '}{money(row.net)} · {row.referenced} de {row.entries} com identificação
    </li>)}</ul></>:data&&<>
-   {data.writable&&<form className="hotel-guest-fields" onSubmit={e=>{e.preventDefault();post(action)}}>
-    <label>Movimentação<select value={action} onChange={e=>S(e.target.value)}>
-     <option value="cash_open">Abrir caixa</option><option value="supply">Suprimento</option>
-     <option value="withdrawal">Sangria</option><option value="cash_close">Fechar caixa</option></select></label>
-    <label>{action==='cash_close'?'Dinheiro contado':action==='cash_open'?'Saldo inicial':'Valor'}
-     <input required type="number" min="0" step=".01" value={amount} onChange={e=>A(e.target.value)}/></label>
-    <label>Observação<input maxLength={1000} value={notes} onChange={e=>N(e.target.value)}/></label>
-    <button className="primary-button" disabled={busy}>Registrar</button>
+   {ready&&<div className="hotel-cash-current">
+    <strong>{openSession?'Meu caixa está aberto':'Meu caixa está fechado'}</strong>
+    {openSession&&<span>Dinheiro esperado · {money(openSession.expected_cash)}</span>}
+   </div>}
+   {ready&&data.writable&&<form className="hotel-guest-fields hotel-cash-form" onSubmit={e=>{e.preventDefault();post(operation)}}>
+    {openSession&&<label>Movimentação<select value={action} disabled={busy} onChange={e=>{S(e.target.value);A('');E('');}}>
+     <option value="supply">Suprimento</option><option value="withdrawal">Sangria</option>
+     <option value="cash_close">Fechar caixa</option></select></label>}
+    <label>{operation==='cash_close'?'Dinheiro contado':operation==='cash_open'?'Saldo inicial':'Valor'}
+     <input required inputMode="decimal" placeholder="0,00" disabled={busy} value={amount} onChange={e=>A(e.target.value)}/></label>
+    <label>{needsReason?'Motivo da movimentação':'Observação'}<input required={needsReason} maxLength={1000} disabled={busy} value={notes} onChange={e=>N(e.target.value)}/></label>
+    <button className="primary-button" disabled={busy}>{operation==='cash_open'?'Abrir caixa':operation==='cash_close'?'Fechar caixa':'Registrar movimentação'}</button>
    </form>}
+   <h3>Histórico de caixas</h3>
+   {!data.sessions?.length&&<p>Nenhum caixa registrado nesta unidade.</p>}
    <div className="hotel-table-scroll"><table><thead><tr><th>Abertura</th><th>Operador</th><th>Situação</th><th>Dinheiro esperado</th><th>Diferença</th><th>Conferência por forma</th><th>Movimentos</th></tr></thead>
     <tbody>{data.sessions?.map(s=><tr key={s.id}><td>{new Date(s.created_at).toLocaleString('pt-BR')}</td><td>{s.actor}</td>
      <td>{s.closed_at?'Fechado':'Aberto'}</td><td>{money(s.expected_cash)}</td><td>{s.difference==null?'—':money(s.difference)}</td>
