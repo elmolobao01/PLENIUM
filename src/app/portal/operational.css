@@ -348,3 +348,10 @@
 .hotel-reception-rooms>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.75rem;align-items:center;padding:.6rem .8rem;background:#f1f5f9;border-radius:.55rem;margin:.4rem 0}
 .hotel-reception-rooms strong{overflow-wrap:anywhere}
 .hotel-reception-rooms button{width:auto;justify-self:end}
+
+.hotel-financial-review>section+section{margin-top:1.5rem;padding-top:.75rem;border-top:1px solid #dbe4ef}
+.hotel-financial-review .hotel-table-scroll{margin:.65rem 0}
+.hotel-financial-review table{width:100%;border-collapse:collapse}
+.hotel-financial-review th{background:#f1f5f9}
+.hotel-financial-review td{border-bottom:1px solid #dbe4ef}
+.hotel-financial-review select,.hotel-financial-review input{border:1px solid #cbd5e1;border-radius:.45rem;padding:.45rem .6rem;background:#fff;color:#172033;font:inherit}

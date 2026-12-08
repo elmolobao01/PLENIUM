@@ -22,6 +22,7 @@ import HotelRates from "./hotel-rates";
 import HotelMap from "./hotel-map";
 import HotelPolicy from "./hotel-policy";
 import HotelIncidents from "./hotel-incidents";
+import HotelFinancialReview from "./hotel-financial-review";
 import {HotelCash} from "./hotel-finance";
 import {createHotelReadCache} from "./hotel-read-cache.mjs";
 const OperationalProducts = dynamic(() => import("./operational-products"), { loading: () => <section className="client-panel">Carregando…</section> });
@@ -138,6 +139,8 @@ export default function PortalPage() {
   {alert&&<div role="status" className="client-panel">{alert} <button className="ghost-button" onClick={()=>setAlert('')}>Dispensar</button></div>}
   {hotel&&canEdit&&selected==='Configurações'&&option==='Política de Hospedagem'?
    <HotelPolicy unit={hotelUnit} onUnitChange={setHotelUnit} onSaved={()=>hotelCache.current.clear()}/>:
+   hotel&&selected==='Operação'&&option==='Fechamento financeiro'?
+   <HotelFinancialReview key={hotelUnit} unit={hotelUnit} onUnitChange={setHotelUnit}/>:
    hotel&&selected==='Operação'&&option==='Ocorrências'?
    <HotelIncidents key={hotelUnit} unit={hotelUnit} onUnitChange={setHotelUnit} onSaved={()=>hotelCache.current.clear()}/>:
    hotel&&((selected==='Operação'&&option==='Caixa')||(selected==='Gestão'&&option==='Receitas da Hotelaria'&&canEdit&&management))?
