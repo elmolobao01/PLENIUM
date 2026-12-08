@@ -241,15 +241,17 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   </>;
  };
 
- const hasReservation=id=>reservations.some(booking=>booking.room_id===id&&booking.status==='reserved');
+ const pendingCheckin=booking=>booking.status==='reserved'&&data?.today&&
+  booking.arrival<=data.today&&booking.departure>data.today;
  const receptionRooms=receptionAction==='reserve'
-  ?rooms.filter(candidate=>['available','checkout','cleaning'].includes(candidate.state)||hasReservation(candidate.id))
-  :rooms.filter(candidate=>reservations.some(booking=>booking.room_id===candidate.id&&booking.status==='occupied'));
+  ?rooms.filter(candidate=>['available','checkout','cleaning'].includes(candidate.state))
+  :rooms.filter(candidate=>reservations.some(booking=>booking.room_id===candidate.id&&
+   (receptionAction==='checkin'?pendingCheckin(booking):booking.status==='occupied')));
  function selectReceptionRoom(id){
   E('');QQ(null);
   if(receptionAction==='consume')consumeRoom.current=id;
   R(id);
-  if(receptionAction==='reserve'&&!hasReservation(id))openReservation();
+  if(receptionAction==='reserve')openReservation();
  }
 
  return <section className={`client-panel hotel-map-panel${referenceMap?' hotel-map-reference':''}`}>
@@ -260,7 +262,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
     setReceptionMessage('');setReceptionAction('');
     setReceptionRegistration(true);
    }}>Cadastrar cliente</button>
-   {[['consume','Registrar consumo'],['reserve','Abrir reserva'],['checkout','Check-out']].map(([key,label])=>
+   {[['consume','Registrar consumo'],['reserve','Nova reserva'],['checkin','Check-in'],['checkout','Check-out']].map(([key,label])=>
     <button type="button" key={key} className="ghost-button" disabled={busy} aria-pressed={receptionAction===key}
      onClick={()=>{E('');setReceptionMessage('');setReceptionAction(key);}}>{label}</button>)}
   </div>
@@ -269,7 +271,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
    <h3>Selecione a acomodação</h3>
    {!receptionRooms.length&&<p>Nenhuma acomodação para esta ação.</p>}
    {receptionRooms.map(candidate=><div key={candidate.id}>
-    <strong>{candidate.name}{candidate.category&&` · ${candidate.category}`}{receptionAction==='reserve'&&hasReservation(candidate.id)&&' · Reserva existente'}</strong>
+    <strong>{candidate.name}{candidate.category&&` · ${candidate.category}`}{receptionAction==='checkin'&&' · Check-in pendente'}</strong>
     <button type="button" className="ghost-button" disabled={busy} onClick={()=>selectReceptionRoom(candidate.id)}
      aria-label={`Selecionar acomodação ${candidate.name}`}>Selecionar</button>
    </div>)}
@@ -354,7 +356,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
      <button className="primary-button" disabled={busy}>Autorizar horário</button></>}
    </form>
   </details>}
- {data.writable&&<>{b.status==='reserved'&&<><button type="button" onClick={()=>openReservation(b)}>Editar reserva</button>{button('Check-in','checkin',{reservation:b.id})}{cancellation?.reservation===b.id?<form className="hotel-cancellation-panel" onSubmit={e=>{
+ {data.writable&&<>{b.status==='reserved'&&<><button type="button" onClick={()=>openReservation(b)}>Editar reserva</button>{(!reception||receptionAction!=='checkin'||pendingCheckin(b))&&button('Check-in','checkin',{reservation:b.id})}{cancellation?.reservation===b.id?<form className="hotel-cancellation-panel" onSubmit={e=>{
   e.preventDefault();
   if(cancellation.reason.trim())act('cancel',{reservation:b.id,confirmed:true,reason:cancellation.reason.trim()});
  }}>
