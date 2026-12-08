@@ -1,4 +1,5 @@
 "use client";
+import HotelActionDialog from './hotel-action-dialog';
 import {useEffect,useId,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {hotelMoney as money} from './hotel-tariff-fields';
@@ -30,7 +31,7 @@ const financeRows=a=>[
  ['Total',a.total],['Pago',a.paid],['Saldo devedor',a.balance],['Saldo credor',a.credit]
 ];
 
-export function StayAccount({unit,reservation,guests,writable,manage,onCheckout,onNewGuest,onOccupancy,opened=false,fixedActions=false,footerTarget,roomBusy=false,refreshAccount=0}) {
+export function StayAccount({unit,reservation,guests,writable,manage,onCheckout,onNewGuest,onOccupancy,opened=false,fixedActions=false,footerTarget,roomBusy=false,roomError,refreshAccount=0}) {
  const [open,setOpen]=useState(opened),[account,A]=useState(null),[methods,M]=useState({});
  const [busy,B]=useState(false),[error,E]=useState(''),[amount,V]=useState(''),[method,F]=useState('cash');
  const [reference,R]=useState(''),[notes,N]=useState(''),[reason,J]=useState(''),[payer,P]=useState(''),[payDate,PD]=useState('');
@@ -39,6 +40,7 @@ export function StayAccount({unit,reservation,guests,writable,manage,onCheckout,
  const pending=useRef(null);
  const reservationId=reservation.id;
  const paymentFormId=useId();
+ const [actionWindow,setActionWindow]=useState(null);
  const accountScope=JSON.stringify([unit,reservationId,reservation.departure,reservation.status,refreshAccount]);
  const [loadedScope,setLoadedScope]=useState(null);
  useEffect(()=>{
@@ -60,7 +62,7 @@ export function StayAccount({unit,reservation,guests,writable,manage,onCheckout,
    const next=await finance(unit,action,{reservation:reservationId,request_id:pending.current.id,...values});
    pending.current=null;A(next);
    if(action==='occupants')onOccupancy?.(next.occupancy);
-   if(action==='payment'){V('');R('');N('');}
+   if(action==='payment'){setActionWindow(null);V('');R('');N('');}
    if(action==='reverse_payment'){X(null);Y('');}
   }catch(e){E(e.message)}finally{B(false)}
  }
@@ -74,17 +76,27 @@ export function StayAccount({unit,reservation,guests,writable,manage,onCheckout,
  const accountReady=account!=null&&loadedScope===accountScope;
  const canCheckout=accountReady&&account.balance!=null&&Number(account.balance)===0;
  const actions=fixedActions&&footerTarget&&editable?createPortal(<>
-  <button type="submit" className="primary-button hotel-footer-pay" form={paymentFormId} disabled={busy||roomBusy||!accountReady}>Registrar pagamento</button>
+  <button type="button" onClick={()=>{E('');setActionWindow('payment');}} className="primary-button hotel-footer-pay" disabled={busy||roomBusy||!accountReady}>Registrar pagamento</button>
   <button type="button" className="primary-button hotel-footer-checkout" disabled={busy||roomBusy||!canCheckout}
-   onClick={()=>{if(canCheckout)onCheckout('');}}>Realizar check-out</button>
+   onClick={()=>setActionWindow('checkout')}>Realizar check-out</button>
  </>,footerTarget):null;
+ const paymentForm=<form id={paymentFormId} className="hotel-guest-fields" onSubmit={e=>{e.preventDefault();if(!fixedActions||accountReady)act('payment',{amount,method,payer,reference,notes,date:payDate})}}>
+    <label>Valor do pagamento<input required step=".01" min=".01" type="number" value={amount} onChange={e=>V(e.target.value)}/></label>
+    <label>Forma de pagamento<select value={method} onChange={e=>F(e.target.value)}>{Object.entries(methods).map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label>
+    <label>Data de pagamento<input type="date" value={payDate} onChange={e=>PD(e.target.value)}/></label>
+    <GuestPicker label="Pagador" unit={unit} restricted guests={roster} value={payer} onChange={P}/>
+    <label>Identificação da transação<input maxLength={150} value={reference} onChange={e=>R(e.target.value)}/></label>
+    <label>Observações<input maxLength={1000} value={notes} onChange={e=>N(e.target.value)}/></label>
+    <button className="primary-button" disabled={busy||roomBusy}>{fixedActions?'Confirmar pagamento':'Registrar pagamento'}</button>
+   </form>;
  return <section className="hotel-folio"><div className="hotel-modal-heading"><h4>Conta da hospedagem</h4>
   {!fixedActions&&<button type="button" className="ghost-button" onClick={()=>setOpen(false)}>Recolher</button>}</div>
   {actions}
   {error&&<p role="alert">{error}</p>}
   {(!account||(fixedActions&&!accountReady))&&!error&&<p role="status">Consultando conta…</p>}
   {account&&(!fixedActions||accountReady)&&<>
-   <dl className="hotel-folio-totals">{financeRows(account).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{money(value)}</dd></div>)}</dl>
+   {fixedActions&&<div className="hotel-balance-highlight" aria-live="polite"><span>Saldo devedor</span><strong>{money(account.balance)}</strong></div>}
+   <dl className="hotel-folio-totals">{financeRows(account).filter(([label])=>!fixedActions||label!=='Saldo devedor').map(([label,value])=><div key={label}><dt>{label}</dt><dd>{money(value)}</dd></div>)}</dl>
    <div className="hotel-actions">
     <button type="button" onClick={()=>printDocument('Demonstrativo da hospedagem',[
      `Reserva ${reservationId}`,`Titular: ${roster[0].name}`,...financeRows(account).map(([label,v])=>`${label} · ${money(v)}`),
@@ -110,15 +122,16 @@ export function StayAccount({unit,reservation,guests,writable,manage,onCheckout,
     <label>Motivo do estorno<input required maxLength={500} value={reverseReason} onChange={e=>Y(e.target.value)}/></label>
     <button disabled={busy}>Confirmar estorno</button><button type="button" onClick={()=>X(null)}>Voltar</button>
    </form>}
-   {editable&&<form id={paymentFormId} className="hotel-guest-fields" onSubmit={e=>{e.preventDefault();if(!fixedActions||accountReady)act('payment',{amount,method,payer,reference,notes,date:payDate})}}>
-    <label>Valor do pagamento<input required step=".01" min=".01" type="number" value={amount} onChange={e=>V(e.target.value)}/></label>
-    <label>Forma de pagamento<select value={method} onChange={e=>F(e.target.value)}>{Object.entries(methods).map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label>
-    <label>Data de pagamento<input type="date" value={payDate} onChange={e=>PD(e.target.value)}/></label>
-    <GuestPicker label="Pagador" unit={unit} restricted guests={roster} value={payer} onChange={P}/>
-    <label>Identificação da transação<input maxLength={150} value={reference} onChange={e=>R(e.target.value)}/></label>
-    <label>Observações<input maxLength={1000} value={notes} onChange={e=>N(e.target.value)}/></label>
-    {!fixedActions&&<button className="primary-button" disabled={busy}>Registrar pagamento</button>}
-   </form>}
+   {editable&&(fixedActions?actionWindow==='payment'&&<HotelActionDialog title="Registrar pagamento" busy={busy||roomBusy} onClose={()=>setActionWindow(null)}>
+    {error&&<p role="alert">{error}</p>}
+    {paymentForm}
+   </HotelActionDialog>:paymentForm)}
+   {fixedActions&&editable&&actionWindow==='checkout'&&<HotelActionDialog title="Realizar check-out" busy={busy||roomBusy} onClose={()=>setActionWindow(null)}>
+    {roomError&&<p role="alert">{roomError}</p>}
+    <p>Confirme o encerramento da hospedagem com saldo devedor de {money(account.balance)}.</p>
+    <button type="button" className="primary-button" disabled={busy||roomBusy||!canCheckout} onClick={()=>{if(canCheckout)onCheckout('');}}>Confirmar check-out</button>
+   </HotelActionDialog>}
+
    {editable&&showSplit&&<form className="hotel-guest-fields" onSubmit={e=>{e.preventDefault();act('split',{
     split:roster.filter(g=>split[g.id]!==undefined&&split[g.id]!=='').map(g=>({guest:g.id,amount:split[g.id]}))
    })}}>

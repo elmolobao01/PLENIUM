@@ -302,3 +302,11 @@
 
 .hotel-room-payment-footer .hotel-footer-pay{order:1}
 .hotel-room-payment-footer .hotel-footer-checkout{order:2}
+
+.hotel-balance-highlight{display:grid;gap:.25rem;margin:.75rem 0;padding:.85rem 1rem;border:1px solid #fdba74;border-radius:.65rem;background:#fff4e9;color:#7c2d12}
+.hotel-balance-highlight strong{font-size:1.65rem;line-height:1.15}
+.hotel-action-dialog[open]{display:flex;flex-direction:column;width:min(44rem,calc(100% - 2rem));padding:0;overflow:hidden}
+.hotel-action-dialog>.hotel-modal-heading{position:static;margin:0;padding:.85rem 1rem;flex:none}
+.hotel-action-dialog>.hotel-modal-heading h3{margin:0}
+.hotel-action-body{min-height:0;overflow:auto;padding:1rem;overscroll-behavior:contain}
+.hotel-action-body .hotel-guest-fields{margin-bottom:.4rem}

@@ -1,4 +1,5 @@
 "use client";
+import HotelActionDialog from './hotel-action-dialog';
 import {useState,useEffect,useRef} from 'react';
 import {hotelMoney as money} from './hotel-tariff-fields';
 
@@ -32,13 +33,9 @@ export function StayServices({url,room,reservation,services,writable,canReverse,
  const [statement,setStatement]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [item,setItem]=useState({service_id:'',quantity:1,date:'',guest_id:''});
  const [open,setOpen]=useState(initiallyOpen),[reversal,setReversal]=useState(null),[reason,setReason]=useState('');
- const requestId=useRef(null), consumeField=useRef(null), version=useRef(0);
- useEffect(()=>{
-  if(!consumeRequest)return;
-  setOpen(true);
-  const frame=requestAnimationFrame(()=>consumeField.current?.focus());
-  return()=>cancelAnimationFrame(frame);
- },[consumeRequest]);
+ const requestId=useRef(null),version=useRef(0);
+ const [consumeOpen,setConsumeOpen]=useState(false);
+ useEffect(()=>{if(consumeRequest)setConsumeOpen(true);},[consumeRequest]);
  const post=async(action,body)=>{
   const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({action,room,reservation:reservation.id,...body})});
@@ -60,7 +57,7 @@ export function StayServices({url,room,reservation,services,writable,canReverse,
   try{
    setStatement(await post(action,payload));
    onMutation?.();
-   if(action==='consume'){requestId.current=null;setItem({service_id:'',quantity:1,date:item.date,guest_id:''});}
+   if(action==='consume'){setConsumeOpen(false);requestId.current=null;setItem({service_id:'',quantity:1,date:item.date,guest_id:''});}
    setReversal(null);setReason('');
   }catch(e){setError(e.message)}finally{setBusy(false);onBusyChange?.(false)}
  }
@@ -68,7 +65,21 @@ export function StayServices({url,room,reservation,services,writable,canReverse,
  const lines=entries.map(r=>({...r.snapshot,id:r.id,cancellation:r.cancellation}));
  const totals=statement?.summary;
  function change(key,value){requestId.current=null;setItem(i=>({...i,[key]:value}));}
- return <details className="hotel-stay-disclosure" open={open} onToggle={e=>setOpen(e.currentTarget.open)}><summary>Consumos e demonstrativo</summary>
+ const consumptionForm=<form className="hotel-guest-fields" onSubmit={e=>{
+   e.preventDefault();requestId.current??=crypto.randomUUID();commit('consume',{request_id:requestId.current,service:item});
+  }}>
+   <label>Serviço consumido<select required value={item.service_id} onChange={e=>change('service_id',e.target.value)}>
+    <option value="">Selecione</option>{services.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
+   </select></label>
+   <label>Quantidade<input required type="number" min="1" max="999" value={item.quantity} onChange={e=>change('quantity',e.target.value)}/></label>
+   <label>Data de consumo<input required type="date" min={reservation.arrival} value={item.date} onChange={e=>change('date',e.target.value)}/></label>
+   <label>Vínculo<select value={item.guest_id} onChange={e=>change('guest_id',e.target.value)}>
+    <option value="">Acomodação</option><option value={reservation.guest_id}>Hóspede titular</option>
+    {(reservation.occupancy_snapshot?.companions||[]).map(g=><option key={g.id} value={g.id}>{g.name}</option>)}
+   </select></label>
+   <button className="primary-button" disabled={busy||roomBusy}>Confirmar consumo</button>
+  </form>;
+ return <><details className="hotel-stay-disclosure" open={open} onToggle={e=>setOpen(e.currentTarget.open)}><summary>Consumos e demonstrativo</summary>
   <div className="hotel-stay-disclosure-body">
   {error&&<p role="alert">{error}</p>}
   {open&&!statement&&!error&&<p role="status">Carregando consumos…</p>}
@@ -89,20 +100,13 @@ export function StayServices({url,room,reservation,services,writable,canReverse,
    <label>Motivo do estorno<input required maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></label>
    <button disabled={busy}>Confirmar estorno</button><button type="button" onClick={()=>setReversal(null)}>Voltar</button>
   </form>}
-  {writable&&reservation.status==='occupied'&&<form className="hotel-guest-fields" onSubmit={e=>{
-   e.preventDefault();requestId.current??=crypto.randomUUID();commit('consume',{request_id:requestId.current,service:item});
-  }}>
-   <label>Serviço consumido<select ref={consumeField} required value={item.service_id} onChange={e=>change('service_id',e.target.value)}>
-    <option value="">Selecione</option>{services.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
-   </select></label>
-   <label>Quantidade<input required type="number" min="1" max="999" value={item.quantity} onChange={e=>change('quantity',e.target.value)}/></label>
-   <label>Data de consumo<input required type="date" min={reservation.arrival} value={item.date} onChange={e=>change('date',e.target.value)}/></label>
-   <label>Vínculo<select value={item.guest_id} onChange={e=>change('guest_id',e.target.value)}>
-    <option value="">Acomodação</option><option value={reservation.guest_id}>Hóspede titular</option>
-    {(reservation.occupancy_snapshot?.companions||[]).map(g=><option key={g.id} value={g.id}>{g.name}</option>)}
-   </select></label>
-   <button className="primary-button" disabled={busy||roomBusy}>Confirmar consumo</button>
-  </form>}
+
   </div>
- </details>;
+ </details>
+ {writable&&reservation.status==='occupied'&&(consumeRequest===undefined?consumptionForm:consumeOpen&&
+  <HotelActionDialog title="Registrar consumo" busy={busy||roomBusy} onClose={()=>setConsumeOpen(false)}>
+   {error&&<p role="alert">{error}</p>}
+   {consumptionForm}
+  </HotelActionDialog>)}
+ </>;
 }

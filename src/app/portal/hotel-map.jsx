@@ -1,4 +1,5 @@
 "use client";
+import HotelActionDialog from './hotel-action-dialog';
 import {RoomFeatureIcons} from './hotel-room-features';
 import {useEffect,useRef,useState} from 'react';
 const CACHE_TTL=30000;
@@ -201,18 +202,14 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  const [accountRevision,refreshAccount]=useState(0);
  const [serviceBusy,setServiceBusy]=useState(false);
  const [destination,setDestination]=useState('');
- const transferPanel=useRef(null),renewalPanel=useRef(null);
- useEffect(()=>{setDestination('');setConsumeRequest(0);},[selected,unit]);
- function openAction(panel){
-  if(!panel.current)return;
-  panel.current.open=true;
-  panel.current.querySelector('input,select')?.focus();
- }
- async function act(action,extra={}){if(busy||serviceBusy)return;if(['reserve','quote'].includes(action)&&(!extra.arrival||!extra.departure||extra.departure<=extra.arrival||(extra.rate_override&&(extra.nightly===''||!Number.isFinite(Number(extra.nightly))||Number(extra.nightly)<0)))){E('Informe um período válido e uma diária válida.');return;}B(true);E('');const previousAt=cache?.get(unit)?.at||0;if(!action.startsWith('quote'))cache?.clear();try{const r=await fetch(`/api/portal/hotelaria?kind=operations&unit=${encodeURIComponent(unit)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...extra,action,room:selected})});const d=await r.json();if(!r.ok)throw Error(d.message);if(action.startsWith('quote')){QQ({...d,key:signature(action,extra)});return;}QQ(null);if(action==='transfer_room'&&d.destination){R(d.destination);V(v=>v+1);return;}if(action==='cancel')setCancellation(null);if(d.events)setEvents(d.events);J(null);NI(null);if(action==='extend'){setExtensionServices(items=>({...items,[extra.reservation]:[]}));}if(action==='reserve'){setReservationOpen(false);setReserveResult(null);setServiceItems([]);setCompanions([]);setPayer('');}if(d.room?.id===selected&&Array.isArray(d.reservations)&&data?.unit===unit){const next={...data,rooms:data.rooms.map(x=>x.id===selected?d.room:x),reservations:[...data.reservations.filter(x=>x.room_id!==selected),...d.reservations]};D(next);cache?.set(unit,{data:next,at:previousAt});}else V(v=>v+1);}catch(e){QQ(null);if(action==='reserve')setReserveResult(null);E(e.message)}finally{B(false)}}
+ const [roomAction,setRoomAction]=useState(null);
+ useEffect(()=>{setDestination('');setConsumeRequest(0);setRoomAction(null);},[selected,unit]);
+ function openAction(action){E('');setRoomAction(action);}
+ async function act(action,extra={}){if(busy||serviceBusy)return;if(['reserve','quote'].includes(action)&&(!extra.arrival||!extra.departure||extra.departure<=extra.arrival||(extra.rate_override&&(extra.nightly===''||!Number.isFinite(Number(extra.nightly))||Number(extra.nightly)<0)))){E('Informe um período válido e uma diária válida.');return;}B(true);E('');const previousAt=cache?.get(unit)?.at||0;if(!action.startsWith('quote'))cache?.clear();try{const r=await fetch(`/api/portal/hotelaria?kind=operations&unit=${encodeURIComponent(unit)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...extra,action,room:selected})});const d=await r.json();if(!r.ok)throw Error(d.message);if(action.startsWith('quote')){QQ({...d,key:signature(action,extra)});return;}QQ(null);if(action==='transfer_room'&&d.destination){R(d.destination);V(v=>v+1);return;}if(action==='cancel')setCancellation(null);if(d.events)setEvents(d.events);J(null);NI(null);if(action==='extend'){setRoomAction(null);setExtensionServices(items=>({...items,[extra.reservation]:[]}));}if(action==='reserve'){setReservationOpen(false);setReserveResult(null);setServiceItems([]);setCompanions([]);setPayer('');}if(d.room?.id===selected&&Array.isArray(d.reservations)&&data?.unit===unit){const next={...data,rooms:data.rooms.map(x=>x.id===selected?d.room:x),reservations:[...data.reservations.filter(x=>x.room_id!==selected),...d.reservations]};D(next);cache?.set(unit,{data:next,at:previousAt});}else V(v=>v+1);}catch(e){QQ(null);if(action==='reserve')setReserveResult(null);E(e.message)}finally{B(false)}}
  const button=(label,action,extra)=> <button type="button" disabled={busy} onClick={()=>act(action,extra)}>{label}</button>;
  const [accountFooter,setAccountFooter]=useState(null);
  const activeStay=room?reservations.find(booking=>booking.room_id===room.id&&booking.status==='occupied'):null;
- const stayAccount=(b,fixedActions=false)=><StayAccount fixedActions={fixedActions} footerTarget={accountFooter} roomBusy={busy||serviceBusy} refreshAccount={accountRevision} key={b.id+'account'} unit={unit} reservation={b} guests={guests} writable={data.writable}
+ const stayAccount=(b,fixedActions=false)=><StayAccount fixedActions={fixedActions} footerTarget={accountFooter} roomBusy={busy||serviceBusy} roomError={error} refreshAccount={accountRevision} key={b.id+'account'} unit={unit} reservation={b} guests={guests} writable={data.writable}
  manage={data.rateOverride} opened={['Check-out','Fechamento financeiro'].includes(mode)}
  onCheckout={notes=>act('checkout',{reservation:b.id,notes})} onNewGuest={openNewGuest}
  onOccupancy={occupancy_snapshot=>{
@@ -322,8 +319,8 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
    <button type="submit" className="primary-button" disabled={busy||!cancellation.reason.trim()}>Confirmar cancelamento</button>
   </div>
  </form>:<button type="button" disabled={busy} onClick={()=>setCancellation({reservation:b.id,reason:''})}>Cancelar reserva</button>}</>}</>}</article>})}{activeStay&&<div className="hotel-occupied-actions" key={activeStay.id}>
-  {data.writable&&<details ref={transferPanel} className="hotel-stay-disclosure">
-   <summary>Mudar quarto</summary>
+  {data.writable&&roomAction==='transfer'&&<HotelActionDialog title="Mudar quarto" busy={busy||serviceBusy} onClose={()=>setRoomAction(null)}>
+   {error&&<p role="alert">{error}</p>}
    <form className="hotel-stay-disclosure-body hotel-guest-fields" onSubmit={e=>{
     e.preventDefault();if(destination)act('transfer_room',{reservation:activeStay.id,destination});
    }}>
@@ -334,11 +331,11 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
     </select></label>
     <button className="primary-button" disabled={busy||serviceBusy||!destination}>Confirmar mudança</button>
    </form>
-  </details>}
-  {data.writable&&<details ref={renewalPanel} className="hotel-stay-disclosure">
-   <summary>Consultar renovação</summary>
-   <div className="hotel-stay-disclosure-body">{renewalForm(activeStay)}</div>
-  </details>}
+  </HotelActionDialog>}
+  {data.writable&&roomAction==='renewal'&&<HotelActionDialog title="Adicionar diária" busy={busy||serviceBusy} onClose={()=>setRoomAction(null)}>
+   {error&&<p role="alert">{error}</p>}
+   {renewalForm(activeStay)}
+  </HotelActionDialog>}
   {stayAccount(activeStay,true)}
  </div>}
  {data.writable&&room.state!=='occupied'&&!activeStay&&['available','checkout','cleaning'].includes(room.state)&&
@@ -346,8 +343,8 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
 
  </section>
  {activeStay&&data.writable&&<footer ref={setAccountFooter} className="hotel-room-payment-footer" aria-label="Ações da conta da hospedagem">
-  <button type="button" className="ghost-button" disabled={busy||serviceBusy} onClick={()=>openAction(transferPanel)}>Mudar quarto</button>
-  <button type="button" className="ghost-button" disabled={busy||serviceBusy} onClick={()=>openAction(renewalPanel)}>Adicionar diária</button>
+  <button type="button" className="ghost-button" disabled={busy||serviceBusy} onClick={()=>openAction('transfer')}>Mudar quarto</button>
+  <button type="button" className="ghost-button" disabled={busy||serviceBusy} onClick={()=>openAction('renewal')}>Adicionar diária</button>
   <button type="button" className="ghost-button" disabled={busy||serviceBusy} onClick={()=>setConsumeRequest(value=>value+1)}>Registrar consumo</button>
  </footer>}
  </dialog>}{room&&reservationOpen&&<dialog className="hotel-guest-modal hotel-reservation-modal" ref={reservationDialog} onCancel={e=>{

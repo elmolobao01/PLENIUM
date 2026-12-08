@@ -1,0 +1,20 @@
+"use client";
+import {useEffect,useId,useRef} from 'react';
+
+export default function HotelActionDialog({title,onClose,busy,children}){
+ const dialog=useRef(null);
+ const titleId=useId();
+ useEffect(()=>{
+  const node=dialog.current;
+  node.showModal();
+  return()=>{if(node.open)node.close();};
+ },[]);
+ return <dialog ref={dialog} className="hotel-guest-modal hotel-action-dialog" aria-labelledby={titleId}
+  onCancel={event=>{event.preventDefault();event.stopPropagation();if(!busy)onClose();}}>
+  <header className="hotel-modal-heading">
+   <h3 id={titleId}>{title}</h3>
+   <button type="button" disabled={busy} onClick={onClose} aria-label="Fechar janela">×</button>
+  </header>
+  <div className="hotel-action-body">{children}</div>
+ </dialog>;
+}
