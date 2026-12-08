@@ -316,3 +316,15 @@
 .hotel-cash-page .hotel-cash-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));align-items:end;gap:.75rem;margin:.75rem 0 1.25rem}
 .hotel-cash-form label{display:grid;gap:.35rem}
 .hotel-cash-page :is(input,select){min-height:2.45rem;padding:.45rem .65rem;border:1px solid #cbd5e1;border-radius:.5rem;font:inherit}
+
+.hotel-incidents>label{display:inline-flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-bottom:.65rem}
+.hotel-incidents select,.hotel-incident-form textarea{font:inherit;border:1px solid #cbd5e1;border-radius:.5rem;padding:.55rem .65rem;background:white;color:#172033}
+.hotel-incidents-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:.8rem}
+.hotel-incidents-grid article{padding:.85rem 1rem;border:1px solid #dbe4ef;border-radius:.65rem}
+.hotel-incidents-grid h3,.hotel-incidents-grid p{margin:0 0 .45rem}
+.hotel-incidents-grid strong{color:#9a3412}
+.hotel-incidents table{width:100%;border-collapse:collapse}
+.hotel-incidents td{border-top:1px solid #e2e8f0}
+.hotel-incidents td small{display:block;font-weight:600;color:#9a3412}
+.hotel-incident-form>label:first-child{display:grid;gap:.35rem}
+.hotel-incident-form textarea{width:100%;box-sizing:border-box;resize:vertical}
