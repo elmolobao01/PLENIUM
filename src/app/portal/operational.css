@@ -355,3 +355,8 @@
 .hotel-financial-review th{background:#f1f5f9}
 .hotel-financial-review td{border-bottom:1px solid #dbe4ef}
 .hotel-financial-review select,.hotel-financial-review input{border:1px solid #cbd5e1;border-radius:.45rem;padding:.45rem .6rem;background:#fff;color:#172033;font:inherit}
+
+.hotel-conference-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.65rem}
+.hotel-conference-form label{display:grid;gap:.35rem}
+.hotel-conference-form textarea{width:100%;box-sizing:border-box;resize:vertical;padding:.65rem;border:1px solid #cbd5e1;border-radius:.45rem;font:inherit}
+.hotel-conference-notes{white-space:pre-wrap;overflow-wrap:anywhere}
