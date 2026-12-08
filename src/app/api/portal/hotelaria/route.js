@@ -179,6 +179,11 @@ async function execute(request, mark) {
       const d=await r.json(); if(!r.ok)return reply({message:d.code==='23P01'?'Período indisponível.':d.code==='P0001'?d.message:['22P02','22007','22008','22003'].includes(d.code)?'Informe datas e valores válidos.':'Falha ao consultar o servidor de hospedagem.'},r.status>=500?503:400);
       return reply({...d,units,writable,unit,rateOverride:manageCatalog,canReverseService:['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role)});
     }
+    if(kind==='guests'&&request.method==='GET'&&q.get('formOnly')==='1'){
+      if(!writable)return reply({message:'Perfil sem permissão de cadastro.'},403);
+      const classification=manageCatalog?await catalog('list'):null;
+      return reply({units,writable,manageCatalog,classifications:classification?.items||[]});
+    }
     if(request.method==='GET') {
       const page=Number(q.get('page')||0); if(!Number.isSafeInteger(page)||page<0||page>100000) return reply({message:'Página inválida.'},400);
       const term=(q.get('search')||'').trim().slice(0,160).replace(/[*,()%"\\]/g,' '); const doc=term.replace(/[^a-zA-Z0-9]/g,'');
