@@ -159,7 +159,11 @@ async function execute(request, mark) {
         if(b.daily_variant!=null&&(typeof b.daily_variant!=='string'||b.daily_variant.length>100))
           return reply({message:'Modalidade de diária inválida.'},400);
       }
-      const r=await fetch(`${base}/rest/v1/rpc/nexus_hotel_operate`,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_org:profiles[0].organization_id,p_unit:unit,p_actor:user.id,p_action:request.method==='GET'?'list':b.action,p_data:b}),cache:'no-store'});
+      const transfer=b.action==='transfer_room';
+      const rpc=transfer?'nexus_hotel_transfer_room':'nexus_hotel_operate';
+      const args={p_org:profiles[0].organization_id,p_unit:unit,p_actor:user.id,p_data:b};
+      if(!transfer)args.p_action=request.method==='GET'?'list':b.action;
+      const r=await fetch(`${base}/rest/v1/rpc/${rpc}`,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(args),cache:'no-store'});
       const d=await r.json(); if(!r.ok)return reply({message:d.code==='23P01'?'Período indisponível.':d.code==='P0001'?d.message:['22P02','22007','22008','22003'].includes(d.code)?'Informe datas e valores válidos.':'Falha ao consultar o servidor de hospedagem.'},r.status>=500?503:400);
       return reply({...d,units,writable,unit,rateOverride:manageCatalog,canReverseService:['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role)});
     }
