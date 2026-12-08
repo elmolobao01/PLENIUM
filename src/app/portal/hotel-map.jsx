@@ -67,6 +67,11 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  const [period,P]=useState({arrival:'',departure:''});
  const referenceMap=!dashboard&&mode==='Mapa de Hospedagem';
  const periodMode=mode==='Mapa de disponibilidade';
+ const reception=mode==='Recepção';
+ const [availabilityView,setAvailabilityView]=useState('');
+ const [receptionAction,setReceptionAction]=useState('');
+ const [receptionMessage,setReceptionMessage]=useState('');
+ const consumeRoom=useRef(null);
  const rooms=data?.rooms||[], room=rooms.find(r=>r.id===selected), reservations=data?.reservations||[];
  const result=availability(rooms,reservations,period);
  const rate=data?.rates?.find(t=>t.active!==false&&t.category===room?.category);
@@ -199,14 +204,18 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  const [serviceBusy,setServiceBusy]=useState(false);
  const [destination,setDestination]=useState('');
  const [roomAction,setRoomAction]=useState(null);
- useEffect(()=>{setDestination('');setConsumeRequest(0);setRoomAction(null);},[selected,unit]);
+ useEffect(()=>{
+  setDestination('');setRoomAction(null);
+  setConsumeRequest(selected&&consumeRoom.current===selected?1:0);
+  consumeRoom.current=null;
+ },[selected,unit]);
  function openAction(action){E('');setRoomAction(action);}
  async function act(action,extra={}){if(busy||serviceBusy)return;if(['reserve','quote'].includes(action)&&(!extra.arrival||!extra.departure||extra.departure<=extra.arrival||(extra.rate_override&&(extra.nightly===''||!Number.isFinite(Number(extra.nightly))||Number(extra.nightly)<0)))){E('Informe um período válido e uma diária válida.');return;}B(true);E('');const previousAt=cache?.get(unit)?.at||0;if(!action.startsWith('quote'))cache?.clear();try{const r=await fetch(`/api/portal/hotelaria?kind=operations&unit=${encodeURIComponent(unit)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...extra,action,room:selected})});const d=await r.json();if(!r.ok)throw Error(d.message);if(action.startsWith('quote')){QQ({...d,key:signature(action,extra)});return;}QQ(null);if(action==='transfer_room'&&d.destination){R(d.destination);V(v=>v+1);return;}if(action==='cancel')setCancellation(null);if(d.events)setEvents(d.events);J(null);NI(null);if(action==='extend'){setRoomAction(null);setExtensionServices(items=>({...items,[extra.reservation]:[]}));}if(action==='reserve'){setReservationOpen(false);setReserveResult(null);setServiceItems([]);setCompanions([]);setPayer('');}if(d.room?.id===selected&&Array.isArray(d.reservations)&&data?.unit===unit){const next={...data,rooms:data.rooms.map(x=>x.id===selected?d.room:x),reservations:[...data.reservations.filter(x=>x.room_id!==selected),...d.reservations]};D(next);cache?.set(unit,{data:next,at:previousAt});}else V(v=>v+1);}catch(e){QQ(null);if(action==='reserve')setReserveResult(null);E(e.message)}finally{B(false)}}
  const button=(label,action,extra)=> <button type="button" disabled={busy} onClick={()=>act(action,extra)}>{label}</button>;
  const [accountFooter,setAccountFooter]=useState(null);
  const activeStay=room?reservations.find(booking=>booking.room_id===room.id&&booking.status==='occupied'):null;
  const stayAccount=(b,fixedActions=false)=><StayAccount fixedActions={fixedActions} footerTarget={accountFooter} roomBusy={busy||serviceBusy} roomError={error} refreshAccount={accountRevision} key={b.id+'account'} unit={unit} reservation={b} guests={guests} writable={data.writable}
- manage={data.rateOverride} opened={['Check-out','Fechamento financeiro'].includes(mode)}
+ manage={data.rateOverride} opened={['Check-out','Fechamento financeiro'].includes(mode)||(reception&&receptionAction==='checkout')}
  onCheckout={notes=>act('checkout',{reservation:b.id,notes})} onNewGuest={openNewGuest}
  onOccupancy={occupancy_snapshot=>{
   D(current=>({...current,reservations:current.reservations.map(r=>r.id===b.id?{...r,occupancy_snapshot}:r)}));
@@ -230,9 +239,49 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   </>;
  };
 
+ const receptionRooms=receptionAction==='reserve'
+  ?rooms.filter(candidate=>['available','checkout','cleaning'].includes(candidate.state))
+  :rooms.filter(candidate=>reservations.some(booking=>booking.room_id===candidate.id&&booking.status==='occupied'));
+ function selectReceptionRoom(id){
+  E('');QQ(null);
+  if(receptionAction==='consume')consumeRoom.current=id;
+  R(id);
+  if(receptionAction==='reserve')openReservation();
+ }
+
  return <section className={`client-panel hotel-map-panel${referenceMap?' hotel-map-reference':''}`}>
- {dashboard&&<h2>Dashboard do negócio</h2>}<label className="hotel-map-unit">Unidade <select disabled={busy} value={unit} onChange={e=>{QQ(null);onUnitChange(e.target.value);R('');setFilter('all')}}><option value="">Selecione a unidade</option>{units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label>{error&&<p role="alert">{error}</p>}{!data&&!error&&<p>Carregando…</p>}{dashboard?<><div className="client-metrics">{Object.entries(states).map(([k,[label,color]])=><article key={k}><span>{label}</span><strong style={{color}}>{rooms.filter(r=>r.display_state===k).length}</strong></article>)}</div><button className="primary-button" onClick={onOpen}>Abrir Mapa de Hospedagem</button></>:<><HotelMapBoard data={data} states={states} selected={selected} onRoom={id=>{E('');QQ(null);R(id)}} reference={referenceMap}
- filter={filter} onFilter={setFilter} mode={mode}/>{periodMode&&<section className="client-panel"><h3>Consultar disponibilidade por período</h3><div className="inline-unit-form"><label>Entrada <input type="date" value={period.arrival} onChange={e=>P(p=>({...p,arrival:e.target.value}))}/></label><label>Saída <input type="date" min={period.arrival||undefined} value={period.departure} onChange={e=>P(p=>({...p,departure:e.target.value}))}/></label></div>{!result.valid?<p>Informe entrada e saída posteriores à entrada.</p>:<><p>Consulta indicativa dos registros carregados. A confirmação depende da validação no servidor.</p><div className="activity-list">{result.items.map(item=><div key={item.room.id}><div><strong>{item.room.name} · {item.label}</strong><small>{item.room.category}</small></div><button type="button" disabled={busy} onClick={()=>{R(item.room.id);F(f=>({...f,...period}));}}>Consultar apartamento</button></div>)}</div></>}</section>}
+ {dashboard&&<h2>Dashboard do negócio</h2>}<label className="hotel-map-unit">Unidade <select disabled={busy} value={unit} onChange={e=>{QQ(null);onUnitChange(e.target.value);R('');setFilter('all');setReceptionAction('');setReceptionMessage('')}}><option value="">Selecione a unidade</option>{units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label>{error&&<p role="alert">{error}</p>}{!data&&!error&&<p>Carregando…</p>}{dashboard?<><div className="client-metrics">{Object.entries(states).map(([k,[label,color]])=><article key={k}><span>{label}</span><strong style={{color}}>{rooms.filter(r=>r.display_state===k).length}</strong></article>)}</div><button className="primary-button" onClick={onOpen}>Abrir Mapa de Hospedagem</button></>:<>
+ {reception&&data?.writable&&unit&&<section className="hotel-reception-actions" aria-label="Ações da recepção">
+  <div className="hotel-actions">
+   <button type="button" className="primary-button" disabled={busy} onClick={()=>{
+    setReceptionMessage('');setReceptionAction('');
+    openNewGuest(guest=>setReceptionMessage(`Cliente ${guest.name} cadastrado.`));
+   }}>Cadastrar cliente</button>
+   {[['consume','Registrar consumo'],['reserve','Abrir reserva'],['checkout','Check-out']].map(([key,label])=>
+    <button type="button" key={key} className="ghost-button" disabled={busy} aria-pressed={receptionAction===key}
+     onClick={()=>{E('');setReceptionMessage('');setReceptionAction(key);}}>{label}</button>)}
+  </div>
+  {receptionMessage&&<p role="status">{receptionMessage}</p>}
+  {receptionAction&&<div className="activity-list">
+   <h3>Selecione a acomodação</h3>
+   {!receptionRooms.length&&<p>Nenhuma acomodação para esta ação.</p>}
+   {receptionRooms.map(candidate=><div key={candidate.id}>
+    <strong>{candidate.name}{candidate.category&&` · ${candidate.category}`}</strong>
+    <button type="button" className="ghost-button" disabled={busy} onClick={()=>selectReceptionRoom(candidate.id)}
+     aria-label={`Selecionar acomodação ${candidate.name}`}>Selecionar</button>
+   </div>)}
+  </div>}
+ </section>}
+ {reception&&data&&!data.writable&&<p>Seu perfil tem acesso de consulta.</p>}
+ {periodMode&&<div className="hotel-actions" aria-label="Visões por situação">
+  {[['','Todas as acomodações'],['Check-in','Check-ins pendentes'],['Hospedagens em andamento','Em andamento'],['Check-out','Saídas pendentes']].map(([key,label])=>
+   <button key={key} type="button" className="ghost-button" aria-pressed={availabilityView===key}
+    onClick={()=>{setAvailabilityView(key);setFilter('all');}}>{label}</button>)}
+ </div>}
+ {!reception&&<HotelMapBoard key={availabilityView} data={data} states={states} selected={selected}
+  onRoom={id=>{E('');QQ(null);R(id)}} reference={referenceMap}
+  filter={filter} onFilter={setFilter} mode={periodMode?availabilityView:mode}/>}
+{periodMode&&<section className="client-panel"><h3>Consultar disponibilidade por período</h3><div className="inline-unit-form"><label>Entrada <input type="date" value={period.arrival} onChange={e=>P(p=>({...p,arrival:e.target.value}))}/></label><label>Saída <input type="date" min={period.arrival||undefined} value={period.departure} onChange={e=>P(p=>({...p,departure:e.target.value}))}/></label></div>{!result.valid?<p>Informe entrada e saída posteriores à entrada.</p>:<><p>Consulta indicativa dos registros carregados. A confirmação depende da validação no servidor.</p><div className="activity-list">{result.items.map(item=><div key={item.room.id}><div><strong>{item.room.name} · {item.label}</strong><small>{item.room.category}</small></div><button type="button" disabled={busy} onClick={()=>{R(item.room.id);F(f=>({...f,...period}));}}>Consultar apartamento</button></div>)}</div></>}</section>}
  {room&&<dialog className="hotel-guest-modal hotel-room-dialog" ref={roomDialog} onCancel={e=>{e.preventDefault();if(!busy){R('');}}} aria-labelledby="hotel-room-dialog-title">
  <div className="hotel-modal-heading"><h3 id="hotel-room-dialog-title">Acomodação {room.name} · {states[room.display_state]?.[0]}</h3>
   <button type="button" aria-label="Fechar acomodação" onClick={()=>{R('');E('')}} disabled={busy}>×</button></div>

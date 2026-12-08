@@ -328,3 +328,8 @@
 .hotel-incidents td small{display:block;font-weight:600;color:#9a3412}
 .hotel-incident-form>label:first-child{display:grid;gap:.35rem}
 .hotel-incident-form textarea{width:100%;box-sizing:border-box;resize:vertical}
+
+.hotel-reception-actions .hotel-actions{margin:.8rem 0}
+.hotel-reception-actions .activity-list{margin-top:1rem}
+.hotel-reception-actions button[aria-pressed=true],
+.hotel-map-panel [aria-label="Visões por situação"] button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
