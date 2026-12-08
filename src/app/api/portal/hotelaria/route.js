@@ -150,6 +150,15 @@ async function execute(request, mark) {
       if(!r.ok)return reply({message:'Não foi possível salvar a tarifa.'},400);
       return reply({ok:true});
     }
+    if(kind==='operations'&&request.method==='GET'&&q.get('incidents')==='1'){
+      const response=await fetch(`${base}/rest/v1/rpc/nexus_hotel_incidents_list`,{
+        method:'POST',headers:{...headers,'Content-Type':'application/json'},cache:'no-store',
+        body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id})
+      });
+      const result=await response.json();
+      if(!response.ok)return reply({message:'Não foi possível consultar as ocorrências.'},response.status>=500?503:400);
+      return reply({...result,units,unit,writable});
+    }
     if(kind==='operations') {
       if(request.method!=='GET' && (request.headers.get('origin')!==new URL(request.url).origin)) return reply({message:'Operação não autorizada.'},403);
       const b=request.method==='GET'?{include_checkout:q.get('history')==='1',compact_guests:q.get('compactGuests')==='1'}:await request.json();
