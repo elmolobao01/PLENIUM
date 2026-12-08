@@ -343,3 +343,8 @@
 .hotel-map-compact-grid :is(.hotel-map-room-description,.hotel-map-guest,.hotel-map-alerts small){font-size:.68rem;overflow-wrap:anywhere}
 .hotel-map-compact-grid .hotel-room-features{gap:.15rem}
 .hotel-map-compact-grid .hotel-room-features>span{padding:.08rem .15rem;font-size:.7rem}
+
+.hotel-reception-rooms{margin-top:1rem}
+.hotel-reception-rooms>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.75rem;align-items:center;padding:.6rem .8rem;background:#f1f5f9;border-radius:.55rem;margin:.4rem 0}
+.hotel-reception-rooms strong{overflow-wrap:anywhere}
+.hotel-reception-rooms button{width:auto;justify-self:end}

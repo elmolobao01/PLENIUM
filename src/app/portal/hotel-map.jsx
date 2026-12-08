@@ -1,4 +1,5 @@
 "use client";
+import Hotelaria from './hotelaria';
 import HotelActionDialog from './hotel-action-dialog';
 import {RoomFeatureIcons} from './hotel-room-features';
 import {useEffect,useRef,useState} from 'react';
@@ -36,7 +37,7 @@ function QuoteDetails({quote,compact=false}) {
   {quote.warnings?.length>0&&<ul>{quote.warnings.map(w=><li key={w.date}>{w.date} · {w.message}</li>)}</ul>}
  </section>;
 }
-export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedagem',unit='',onUnitChange,cache}){
+export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedagem',unit='',onUnitChange,cache,onGuestSaved}){
  const [units,U]=useState([]),[data,D]=useState(null),[selected,R]=useState(''),[error,E]=useState(''),[busy,B]=useState(false),[version,V]=useState(0),[extensions,X]=useState({}),[form,F]=useState({guest:'',arrival:'',departure:'',nightly:'',adults:1,children:0});
  useEffect(()=>{
   let live=true;
@@ -71,6 +72,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  const [availabilityView,setAvailabilityView]=useState('');
  const [receptionAction,setReceptionAction]=useState('');
  const [receptionMessage,setReceptionMessage]=useState('');
+ const [receptionRegistration,setReceptionRegistration]=useState(false);
  const consumeRoom=useRef(null);
  const rooms=data?.rooms||[], room=rooms.find(r=>r.id===selected), reservations=data?.reservations||[];
  const result=availability(rooms,reservations,period);
@@ -256,14 +258,14 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   <div className="hotel-actions">
    <button type="button" className="primary-button" disabled={busy} onClick={()=>{
     setReceptionMessage('');setReceptionAction('');
-    openNewGuest(guest=>setReceptionMessage(`Cliente ${guest.name} cadastrado.`));
+    setReceptionRegistration(true);
    }}>Cadastrar cliente</button>
    {[['consume','Registrar consumo'],['reserve','Abrir reserva'],['checkout','Check-out']].map(([key,label])=>
     <button type="button" key={key} className="ghost-button" disabled={busy} aria-pressed={receptionAction===key}
      onClick={()=>{E('');setReceptionMessage('');setReceptionAction(key);}}>{label}</button>)}
   </div>
   {receptionMessage&&<p role="status">{receptionMessage}</p>}
-  {receptionAction&&<div className="activity-list">
+  {receptionAction&&<div className="hotel-reception-rooms">
    <h3>Selecione a acomodação</h3>
    {!receptionRooms.length&&<p>Nenhuma acomodação para esta ação.</p>}
    {receptionRooms.map(candidate=><div key={candidate.id}>
@@ -486,6 +488,11 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   {currentQuote?.data&&<strong>Total {money(currentQuote.data.grand_total??currentQuote.data.total)}</strong>}
   <button className="primary-button" disabled={busy||!quoteReady||!currentQuote?.data} >{editing?'Salvar alteração':'Confirmar reserva'}</button>
  </div></form></dialog>}</>}
+ {receptionRegistration&&unit&&<Hotelaria kind="guests" guestModalUnit={unit}
+  onClose={()=>setReceptionRegistration(false)} onSaved={(kind,guest)=>{
+   onGuestSaved?.(kind);
+   if(guest){rememberGuest(guest);setReceptionMessage(`Cliente ${guest.name} cadastrado.`);}
+  }}/>}
  {quickGuest&&<QuickGuest unit={unit} guest={quickGuest.guest} onClose={()=>setQuickGuest(null)} onSaved={saveQuickGuest}/>}
  </section>;
 }
