@@ -80,16 +80,21 @@ async function execute(request, mark) {
       if(request.method!=='POST'||request.headers.get('origin')!==new URL(request.url).origin)
         return reply({message:'Operação não autorizada.'},403);
       const b=await request.json();
-      if(b.action==='financial_review'){
+      if(['financial_review','financial_conference'].includes(b.action)){
+        const recording=b.action==='financial_conference';
+        if(recording&&!manageCatalog)return reply({message:'Conferência disponível para administrador ou gestor.'},403);
         const validDate=value=>value==null||typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value);
         if(!validDate(b.from)||!validDate(b.to))return reply({message:'Informe datas válidas.'},400);
-        const r=await fetch(`${base}/rest/v1/rpc/nexus_hotel_financial_review`,{
+        const r=await fetch(`${base}/rest/v1/rpc/nexus_hotel_financial_conference`,{
           method:'POST',headers:{...headers,'Content-Type':'application/json'},cache:'no-store',
-          body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,p_from:b.from??null,p_to:b.to??null})
+          body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,p_action:recording?'record':'overview',
+            p_data:{from:b.from??null,to:b.to??null,...(recording?{
+              notes:b.notes,request_id:b.request_id,fingerprint:b.fingerprint,actor_name:user.user_metadata?.full_name
+            }:{})}})
         });
         const d=await r.json();
         if(!r.ok)return reply({message:d.code==='P0001'?d.message:
-          ['22007','22008'].includes(d.code)?'Informe datas válidas.':'Não foi possível consultar o fechamento financeiro.'},r.status>=500?503:400);
+          ['22007','22008'].includes(d.code)?'Informe datas válidas.':recording?'Não foi possível registrar a conferência.':'Não foi possível consultar o fechamento financeiro.'},r.status>=500?503:400);
         return reply(d);
       }
       const actions=['account','cash_list','cash_detail','cash_open','cash_close','payment','reverse_payment','supply','withdrawal','split','occupants','report'];
