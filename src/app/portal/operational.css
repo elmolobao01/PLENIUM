@@ -333,3 +333,13 @@
 .hotel-reception-actions .activity-list{margin-top:1rem}
 .hotel-reception-actions button[aria-pressed=true],
 .hotel-map-panel [aria-label="Visões por situação"] button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+
+.hotel-map-panel .hotel-map-compact-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,7rem),1fr));gap:.4rem}
+.hotel-map-panel .hotel-map-compact-grid .hotel-map-room-card{min-height:4.5rem;padding:.4rem .5rem;gap:.2rem;cursor:default}
+.hotel-map-panel .hotel-map-compact-grid .hotel-map-room-card:not([data-room-state=unverified]):hover{border-color:transparent}
+.hotel-map-panel .hotel-map-compact-grid .hotel-map-room-card[data-room-state=unverified]:hover{border-color:#94a3b8}
+.hotel-map-panel .hotel-map-compact-grid .hotel-map-room-title strong{font-size:1rem}
+.hotel-map-panel .hotel-map-compact-grid .hotel-map-room-status{margin:0;font-size:.75rem}
+.hotel-map-compact-grid :is(.hotel-map-room-description,.hotel-map-guest,.hotel-map-alerts small){font-size:.68rem;overflow-wrap:anywhere}
+.hotel-map-compact-grid .hotel-room-features{gap:.15rem}
+.hotel-map-compact-grid .hotel-room-features>span{padding:.08rem .15rem;font-size:.7rem}
