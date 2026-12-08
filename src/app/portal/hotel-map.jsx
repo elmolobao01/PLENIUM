@@ -111,8 +111,8 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   }).catch(e=>{if(!controller.signal.aborted)E(e.message)});
   return()=>controller.abort();
  },[selected,unit]);
- function openReservation(walkIn,booking=null){
-  E('');setReserveResult(null);setImmediate(walkIn);setEditing(booking?.id||null);setServiceItems([]);
+ function openReservation(booking=null){
+  E('');setReserveResult(null);setImmediate(false);setEditing(booking?.id||null);setServiceItems([]);
   if(booking){
    F(f=>({...f,arrival:booking.arrival,departure:booking.departure,guest:booking.guest_id,
     adults:booking.occupancy_snapshot?.adults||1,children:booking.occupancy_snapshot?.children||0}));
@@ -120,10 +120,6 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
    SV(booking.tariff_nights?.[0]?.daily_variant||'');
   }else{setCompanions([]);setPayer('');}
 
-  if(walkIn&&data?.today){
-   F(f=>({...f,arrival:data.today}));
-   ET(localTime(new Date().toISOString(),zone));ER('');
-  }
   setReservationOpen(true);
  }
  const guests=data?.guests||[];
@@ -236,7 +232,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
 
  return <section className={`client-panel hotel-map-panel${referenceMap?' hotel-map-reference':''}`}>
  {dashboard&&<h2>Dashboard do negócio</h2>}<label className="hotel-map-unit">Unidade <select disabled={busy} value={unit} onChange={e=>{QQ(null);onUnitChange(e.target.value);R('');setFilter('all')}}><option value="">Selecione a unidade</option>{units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label>{error&&<p role="alert">{error}</p>}{!data&&!error&&<p>Carregando…</p>}{dashboard?<><div className="client-metrics">{Object.entries(states).map(([k,[label,color]])=><article key={k}><span>{label}</span><strong style={{color}}>{rooms.filter(r=>r.display_state===k).length}</strong></article>)}</div><button className="primary-button" onClick={onOpen}>Abrir Mapa de Hospedagem</button></>:<><HotelMapBoard data={data} states={states} selected={selected} onRoom={id=>{E('');QQ(null);R(id)}} reference={referenceMap}
- filter={filter} onFilter={setFilter}/>{periodMode&&<section className="client-panel"><h3>Consultar disponibilidade por período</h3><div className="inline-unit-form"><label>Entrada <input type="date" value={period.arrival} onChange={e=>P(p=>({...p,arrival:e.target.value}))}/></label><label>Saída <input type="date" min={period.arrival||undefined} value={period.departure} onChange={e=>P(p=>({...p,departure:e.target.value}))}/></label></div>{!result.valid?<p>Informe entrada e saída posteriores à entrada.</p>:<><p>Consulta indicativa dos registros carregados. A confirmação depende da validação no servidor.</p><div className="activity-list">{result.items.map(item=><div key={item.room.id}><div><strong>{item.room.name} · {item.label}</strong><small>{item.room.category}</small></div><button type="button" disabled={busy} onClick={()=>{R(item.room.id);F(f=>({...f,...period}));}}>Consultar apartamento</button></div>)}</div></>}</section>}
+ filter={filter} onFilter={setFilter} mode={mode}/>{periodMode&&<section className="client-panel"><h3>Consultar disponibilidade por período</h3><div className="inline-unit-form"><label>Entrada <input type="date" value={period.arrival} onChange={e=>P(p=>({...p,arrival:e.target.value}))}/></label><label>Saída <input type="date" min={period.arrival||undefined} value={period.departure} onChange={e=>P(p=>({...p,departure:e.target.value}))}/></label></div>{!result.valid?<p>Informe entrada e saída posteriores à entrada.</p>:<><p>Consulta indicativa dos registros carregados. A confirmação depende da validação no servidor.</p><div className="activity-list">{result.items.map(item=><div key={item.room.id}><div><strong>{item.room.name} · {item.label}</strong><small>{item.room.category}</small></div><button type="button" disabled={busy} onClick={()=>{R(item.room.id);F(f=>({...f,...period}));}}>Consultar apartamento</button></div>)}</div></>}</section>}
  {room&&<dialog className="hotel-guest-modal hotel-room-dialog" ref={roomDialog} onCancel={e=>{e.preventDefault();if(!busy){R('');}}} aria-labelledby="hotel-room-dialog-title">
  <div className="hotel-modal-heading"><h3 id="hotel-room-dialog-title">Acomodação {room.name} · {states[room.display_state]?.[0]}</h3>
   <button type="button" aria-label="Fechar acomodação" onClick={()=>{R('');E('')}} disabled={busy}>×</button></div>
@@ -257,8 +253,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
    {room.operations?.blocked&&<button type="button" onClick={()=>NI({action:'resolve_incident',reason:''})}>Resolver ocorrência</button>}
    {room.operations?.completed_at&&!room.operations?.blocked&&button('Liberar acomodação','release')}
   </>}
-  {room.state==='available'&&<><button className="primary-button" type="button" onClick={()=>openReservation(true)}>Hospedagem imediata</button>
-   {button('Bloquear para manutenção','maintenance')}</>}
+  {room.state==='available'&&button('Bloquear para manutenção','maintenance')}
  </div>}
  {incident&&<form className="hotel-guest-fields" onSubmit={e=>{e.preventDefault();act(incident.action,incident)}}>
   <label>Detalhes<input required maxLength={500} value={incident.reason} onChange={e=>NI({...incident,reason:e.target.value})}/></label>
@@ -307,7 +302,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
      <button className="primary-button" disabled={busy}>Autorizar horário</button></>}
    </form>
   </details>}
- {data.writable&&<>{b.status==='reserved'&&<><button type="button" onClick={()=>openReservation(false,b)}>Editar reserva</button>{button('Check-in','checkin',{reservation:b.id})}{cancellation?.reservation===b.id?<form className="hotel-cancellation-panel" onSubmit={e=>{
+ {data.writable&&<>{b.status==='reserved'&&<><button type="button" onClick={()=>openReservation(b)}>Editar reserva</button>{button('Check-in','checkin',{reservation:b.id})}{cancellation?.reservation===b.id?<form className="hotel-cancellation-panel" onSubmit={e=>{
   e.preventDefault();
   if(cancellation.reason.trim())act('cancel',{reservation:b.id,confirmed:true,reason:cancellation.reason.trim()});
  }}>
@@ -339,7 +334,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   {stayAccount(activeStay,true)}
  </div>}
  {data.writable&&room.state!=='occupied'&&!activeStay&&['available','checkout','cleaning'].includes(room.state)&&
- <button type="button" disabled={busy} onClick={()=>openReservation(false)}>Nova reserva</button>}
+ <button type="button" disabled={busy} className="primary-button" onClick={()=>openReservation()}>Reserva</button>}
 
  </section>
  {activeStay&&data.writable&&<footer ref={setAccountFooter} className="hotel-room-payment-footer" aria-label="Ações da conta da hospedagem">
@@ -351,7 +346,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   e.preventDefault();if(!busy&&!quickGuest){E('');setReservationOpen(false);}
  }}>
  <form onSubmit={e=>{e.preventDefault();if(quoteReady&&currentQuote?.data)act('reserve',{...quoteInput,quote:currentQuote.data.quote})}}>
-  <div className="hotel-modal-heading"><h3>{editing?'Editar reserva':immediate?'Hospedagem imediata':'Nova reserva'} · {room.name}</h3>
+  <div className="hotel-modal-heading"><h3>{editing?'Editar reserva':'Reserva'} · {room.name}</h3>
    <button type="button" disabled={busy} onClick={()=>{E('');setReservationOpen(false)}} aria-label="Fechar reserva">×</button>
   </div>
   <div className="hotel-reservation-body">
@@ -367,9 +362,19 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
     <button type="button" onClick={()=>openNewGuest(g=>F(f=>({...f,guest:g.id})))}>Cadastrar novo hóspede</button>
     {form.guest&&<button type="button" onClick={()=>openNewGuest(g=>F(f=>({...f,guest:g.id})),guests.find(g=>g.id===form.guest))}>Atualizar hóspede</button>}
    </div>
+   {!editing&&room.state==='available'&&data?.today&&<label className="hotel-inline-check">
+    <input type="checkbox" checked={immediate} onChange={event=>{
+     setImmediate(event.target.checked);
+     if(event.target.checked){
+      F(current=>({...current,arrival:data.today}));
+      ET(localTime(new Date().toISOString(),zone));
+      ER('');
+     }
+    }}/> Fazer check-in agora
+   </label>}
    <div className="hotel-guest-fields">
     {[['arrival','Entrada'],['departure','Saída']].map(([key,label])=><label key={key}>{label}<input required type="date"
-     value={form[key]} onChange={e=>F(f=>({...f,[key]:e.target.value}))}/></label>)}
+     value={form[key]} readOnly={key==='arrival'&&immediate} onChange={e=>F(f=>({...f,[key]:e.target.value}))}/></label>)}
     {[['adults','Adultos',1],['children','Crianças',0]].map(([key,label,min])=><label key={key}>{label}<input required
      type="number" min={min} max={room.capacity} value={form[key]} onChange={e=>F(f=>({...f,[key]:e.target.value}))}/></label>)}
     <p>{nights} noite(s) · {(Number(form.adults)||0)+(Number(form.children)||0)} hóspede(s)</p>
