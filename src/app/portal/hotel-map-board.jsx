@@ -62,11 +62,27 @@ export default function HotelMapBoard({data,states,selected,onRoom,filter,onFilt
   ['overdue','Saídas atrasadas',r=>r.overdue]
  ];
  const checkin=mode==='Check-in',ongoing=mode==='Hospedagens em andamento',checkout=mode==='Check-out';
+ const governance=mode==='Limpeza e Governança', maintenance=mode==='Manutenção';
  const queue=checkin||ongoing||checkout;
  const dueArrival=booking=>booking.status==='reserved'&&booking.arrival<=today&&booking.departure>today;
  const dueExit=r=>!!r.active&&(r.overdue||r.active.departure<=today);
- const queueRows=checkin?rows.filter(r=>r.stays.some(dueArrival)):queue?rows.filter(r=>r.active):rows;
- const filters=checkin?[
+ const queueRows=governance?rows.filter(r=>['checkout','cleaning'].includes(r.room.state)).sort((a,b)=>(a.next?.arrival||'9999').localeCompare(b.next?.arrival||'9999')):maintenance?rows.filter(r=>r.room.state==='maintenance'||r.room.state==='available'):checkin?rows.filter(r=>r.stays.some(dueArrival)):queue?rows.filter(r=>r.active):rows;
+ const filters=governance?[
+ ['all','Todas as atividades',()=>true],
+ ['checkout','A encaminhar',r=>r.room.state==='checkout'],
+ ['waiting','Aguardando limpeza',r=>r.room.state==='cleaning'&&!r.room.operations?.started_at&&!r.room.operations?.completed_at],
+ ['running','Em limpeza',r=>r.room.state==='cleaning'&&!!r.room.operations?.started_at&&!r.room.operations?.completed_at],
+ ['completed','Aguardando liberação',r=>r.room.state==='cleaning'&&!!r.room.operations?.completed_at],
+ ['blocked','Com impedimento',r=>!!r.room.operations?.blocked],
+ ['urgent','Entrada hoje ou amanhã',r=>!!r.next&&r.next.arrival<=tomorrow],
+ ]:maintenance?[
+ ['all','Todas',()=>true],
+ ['maintenance','Em manutenção',r=>r.room.state==='maintenance'&&!r.room.operations?.completed_at],
+ ['completed','Concluída / a encaminhar',r=>r.room.state==='maintenance'&&!!r.room.operations?.completed_at],
+ ['blocked','Com impedimento',r=>r.room.state==='maintenance'&&!!r.room.operations?.blocked],
+ ['available','Disponíveis para intervenção',r=>r.room.state==='available'],
+ ['urgent','Reserva próxima',r=>r.room.state==='maintenance'&&!!r.next&&r.next.arrival<=horizon],
+ ]:checkin?[
   ['all','Check-ins pendentes',()=>true],
   ['entry-today','Entradas hoje',r=>r.stays.some(b=>dueArrival(b)&&b.arrival===today)],
   ['entry-past','Entradas anteriores',r=>r.stays.some(b=>dueArrival(b)&&b.arrival<today)],
@@ -84,6 +100,15 @@ export default function HotelMapBoard({data,states,selected,onRoom,filter,onFilt
   (!criteria.name||r.room.name.toLocaleLowerCase('pt-BR').includes(criteria.name.toLocaleLowerCase('pt-BR'))));
  const queueEmpty=checkin?'Nenhum check-in pendente.':ongoing?'Nenhuma hospedagem em andamento.':'Nenhuma saída pendente.';
  const floors=[...new Set(view.map(r=>r.room.floor||'Sem pavimento'))].sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true}));
+ if(governance||maintenance)return <>
+  <div className="hotel-map-filters" aria-label="Indicadores operacionais">{filters.map(([id,label,test])=><button key={id} type="button" aria-pressed={filter===id} onClick={()=>onFilter(id)}>{label} <strong>{queueRows.filter(test).length}</strong></button>)}</div>
+  <label>Pesquisar acomodação <input type="search" value={criteria.name||''} onChange={e=>C({...criteria,name:e.target.value})}/></label>
+  <div className="hotel-table-scroll"><table><thead><tr><th>Acomodação</th><th>Atividade</th><th>Próxima entrada</th><th>Previsão de liberação</th><th>Alertas</th><th>Ação</th></tr></thead><tbody>{view.map(({room,next,labels})=>{
+   const op=room.operations||{};
+   const status=room.state==='checkout'?'A encaminhar para limpeza':room.state==='available'?'Disponível para intervenção':op.completed_at?'Concluída — aguarda liberação':room.state==='maintenance'?'Em manutenção':op.started_at?'Em limpeza':'Aguardando limpeza';
+   return <tr key={room.id}><td><strong>{room.name}</strong><small> {room.floor||''}</small></td><td>{status}</td><td>{next?`${localDate(next.arrival)} · ${localTime(next.planned_checkin_at,zone,data?.policy?.checkin)}`:'—'}</td><td>{op.expected_at?localTime(op.expected_at,zone):'—'}</td><td>{op.blocked&&<strong>Liberação bloqueada. </strong>}{labels.map(([kind,label])=><div key={label}>{label}</div>)}</td><td><button type="button" className="ghost-button" onClick={()=>onRoom(room.id)}>Abrir</button></td></tr>;
+  })}</tbody></table></div>{!view.length&&<p>Nenhuma acomodação corresponde aos filtros.</p>}
+ </>;
  return <>
   <div className="hotel-map-filters" aria-label="Indicadores e filtros do mapa">
    {statusFilters.map(([key,label,test])=><button key={key} type="button" aria-pressed={filter===key} onClick={()=>onFilter(filter===key?'all':key)}>
