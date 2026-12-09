@@ -32,7 +32,7 @@ async function execute(request, mark) {
     const kind=q.get('kind'); let unit=q.get('unit');
     if(request.method==='GET' && !unit && units.length===1) unit=units[0].id;
     const table={guests:'nexus_hotel_guests',rooms:'nexus_hotel_rooms'}[kind];
-    if(!['guests','rooms','operations','rates','catalog','finance','policy'].includes(kind)) return reply({message:'Cadastro inválido.'},400);
+    if(!['guests','rooms','operations','rates','catalog','finance','policy','work'].includes(kind)) return reply({message:'Cadastro inválido.'},400);
     const writable=['CLIENT_ADMIN','MANAGER','SUPERVISOR','OPERATOR'].includes(role);
     const manageCatalog=['CLIENT_ADMIN','MANAGER'].includes(role);
     if(['rooms','rates','catalog','policy'].includes(kind)&&!manageCatalog)
@@ -179,6 +179,25 @@ async function execute(request, mark) {
       const r=await fetch(`${base}/rest/v1/nexus_hotel_rates?on_conflict=organization_id,unit_id,category`,{method:'POST',headers:{...headers,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=representation'},body:JSON.stringify({organization_id:profiles[0].organization_id,unit_id:unit,category,nightly:Number(nightly)}),cache:'no-store'});
       if(!r.ok)return reply({message:'Não foi possível salvar a tarifa.'},400);
       return reply({ok:true});
+    }
+    if(kind==='work'){
+      const reading=request.method==='GET';
+      if(!reading&&request.headers.get('origin')!==new URL(request.url).origin)
+        return reply({message:'Origem inválida.'},403);
+      const b=reading?Object.fromEntries(q):await request.json();
+      const action=reading?(b.id?'history':'list'):b.action;
+      if(!reading&&!writable) return reply({message:'Operação não autorizada.'},403);
+      const response=await fetch(`${base}/rest/v1/rpc/nexus_hotel_work_manage`,{
+        method:'POST',headers:{...headers,'Content-Type':'application/json'},cache:'no-store',
+        body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,p_action:action,p_data:b})
+      });
+      const result=await response.json();
+      if(!response.ok) return reply({message:result.code==='P0001'?result.message:
+        result.code==='23505'?'Já existe um registro para este vínculo.':
+        ['23502','23514','22P02','22007'].includes(result.code)?'Confira os campos informados.':
+        'Não foi possível concluir a operação.'},response.status>=500?503:400);
+      return reply({...(Array.isArray(result)?{history:result}:result),units,unit,writable,manageCatalog,
+        supervisor:['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role)});
     }
     if(kind==='operations'&&request.method==='GET'&&q.get('incidents')==='1'){
       const response=await fetch(`${base}/rest/v1/rpc/nexus_hotel_incidents_list`,{
