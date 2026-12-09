@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from 'react';
+import HotelPaymentReferences from './hotel-payment-references';
 import HotelActionDialog from './hotel-action-dialog';
 import {StayAccount} from './hotel-finance';
 import {hotelMoney as money} from './hotel-tariff-fields';
@@ -111,11 +112,10 @@ export default function HotelFinancialReview({unit,onUnitChange}){
       <td>{money(method.net)}</td><td>{method.missing_reference}</td>
      </tr>)}</tbody>
     </table></div>:<p>Nenhum recebimento ou estorno no período.</p>}
-    {result.missing_reference_accounts.length>0&&<details className="hotel-stay-disclosure">
-     <summary>Pagamentos sem identificação ({receipts.missing_reference})</summary>
-     <div className="hotel-stay-disclosure-body"><ul>{result.missing_reference_accounts.map(row=>
-      <li key={row.id}>{row.room_name} · {row.guest_name||'Hóspede titular'} {accountButton(row)}</li>)}</ul></div>
-    </details>}
+    <HotelPaymentReferences unit={unit} report={result} onAccount={setDetail} onIdentify={()=>{
+     setSuccess('Identificação registrada.');
+     setRequested({from:result.from,to:result.to});
+    }}/>
    </section>
    <section aria-labelledby="hotel-review-accounts">
     <h2 id="hotel-review-accounts">Contas das hospedagens com saída no período</h2>
