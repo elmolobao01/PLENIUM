@@ -80,6 +80,19 @@ async function execute(request, mark) {
       if(request.method!=='POST'||request.headers.get('origin')!==new URL(request.url).origin)
         return reply({message:'Operação não autorizada.'},403);
       const b=await request.json();
+      if(['payment_references','identify_payment'].includes(b.action)){
+        const identifying=b.action==='identify_payment';
+        if(identifying&&!manageCatalog)return reply({message:'Identificação disponível para administrador ou gestor.'},403);
+        const response=await fetch(`${base}/rest/v1/rpc/nexus_hotel_payment_reference`,{
+          method:'POST',headers:{...headers,'Content-Type':'application/json'},cache:'no-store',
+          body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,p_action:identifying?'identify':'list',
+            p_data:identifying?{payment:b.payment,reference:b.reference,actor_name:user.user_metadata?.full_name}:{from:b.from,to:b.to}})
+        });
+        const result=await response.json();
+        if(!response.ok)return reply({message:result.code==='P0001'?result.message:
+          'Não foi possível consultar ou registrar a identificação.'},response.status>=500?503:400);
+        return reply(result);
+      }
       if(['financial_review','financial_conference'].includes(b.action)){
         const recording=b.action==='financial_conference';
         if(recording&&!manageCatalog)return reply({message:'Conferência disponível para administrador ou gestor.'},403);
