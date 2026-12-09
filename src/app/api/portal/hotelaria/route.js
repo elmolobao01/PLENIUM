@@ -187,6 +187,12 @@ async function execute(request, mark) {
       const b=reading?Object.fromEntries(q):await request.json();
       const action=reading?(b.id?'history':'list'):b.action;
       if(!reading&&!writable) return reply({message:'Operação não autorizada.'},403);
+      if(!reading&&action==='create'){
+        if(b.area!=='maintenance')return reply({message:'Atividades de limpeza são originadas pelo fluxo operacional.'},400);
+        if(!['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role))return reply({message:'Perfil sem autorização para abrir ordens.'},403);
+        if(b.room&&(!Number.isFinite(Date.parse(b.block_from))||!Number.isFinite(Date.parse(b.block_until))||Date.parse(b.block_until)<=Date.parse(b.block_from)))return reply({message:'Informe o período de bloqueio da acomodação.'},400);
+      }
+      if(!reading&&action==='save_schedule'&&b.room)b.blocking=true;
       const response=await fetch(`${base}/rest/v1/rpc/nexus_hotel_work_manage`,{
         method:'POST',headers:{...headers,'Content-Type':'application/json'},cache:'no-store',
         body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,p_action:action,p_data:b})
