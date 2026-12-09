@@ -39,6 +39,10 @@ export default function HotelMapBoard({data,states,selected,onRoom,filter,onFilt
   const cleaningLate=room.state==='cleaning'&&room.operations?.expected_at&&!room.operations?.completed_at
    &&Date.parse(room.operations.expected_at)<clock;
   const labels=[];
+  if(room.work?.inspection)labels.push(['risk','Inspeção pendente']);
+  if(room.work?.cleaning)labels.push(['risk','Atividade de limpeza']);
+  if(room.work?.blocked)labels.push(['risk','Bloqueio de manutenção']);
+  else if(room.work?.maintenance)labels.push(['risk','Ordem de manutenção']);
   if(next?.arrival===today)labels.push(['entry','Check-in hoje']);
   else if(next?.arrival===tomorrow)labels.push(['entry','Reserva amanhã']);
   else if(next?.arrival>tomorrow&&next.arrival<=horizon)labels.push(['entry',`Reserva em ${(Date.parse(next.arrival)-Date.parse(today))/dayMs} dias`]);
@@ -130,12 +134,13 @@ export default function HotelMapBoard({data,states,selected,onRoom,filter,onFilt
   {floors.map(floor=><section className="hotel-map-floor" key={floor}>{(!reference||floors.length>1)&&<h3>{floor}</h3>}
    <div className={`hotel-map-card-grid${informative?' hotel-map-compact-grid':''}`}>{view.filter(r=>(r.room.floor||'Sem pavimento')===floor).map(({room,active,labels,stays})=>{
     const guestStay=checkin?stays.filter(dueArrival).sort((a,b)=>a.arrival.localeCompare(b.arrival))[0]:active;
-    const status=states[room.display_state]||states.unverified;
+    const displayState=room.work?.blocked&&room.display_state==='available'?'maintenance':room.display_state;
+    const status=states[displayState]||states.unverified;
     const Card=informative?'div':'button';
     const interaction=informative?{}:{type:'button','aria-haspopup':'dialog',
      'aria-expanded':selected===room.id,onClick:()=>onRoom(room.id)};
     return <Card key={room.id} className="hotel-map-room-card" style={{'--room-color':status[1]}}
-     data-room-state={room.display_state} {...interaction}>
+     data-room-state={displayState} {...interaction}>
      <span className="hotel-map-room-title"><i className="hotel-map-bed" aria-hidden="true"/><strong>{room.name}</strong></span>
      <span className="hotel-map-room-status">{status[0]}</span>
      {!reference&&<span className="hotel-map-room-description">{[room.category,room.occupancy_type,room.accommodation_type].filter(Boolean).join(' · ')}</span>}

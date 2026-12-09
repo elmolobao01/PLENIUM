@@ -293,6 +293,9 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  <section className="hotel-room-content"><p className="hotel-room-meta">{[room.category,room.occupancy_type,room.accommodation_type,room.floor].filter(Boolean).join(' · ')} · capacidade {room.capacity}</p>
  <RoomFeatureIcons items={room.room_features} details/>
  {error&&<p role="alert">{error}</p>}
+ {room.work?.cleaning&&<p>Atividade aberta em Limpeza e Governança.</p>}
+ {room.work?.inspection&&<p>Inspeção pendente.</p>}
+ {room.work?.maintenance&&<p>{room.work.blocked?'Bloqueio de manutenção vigente.':'Ordem de manutenção aberta.'}</p>}
  {room.operations?.expected_at&&<p>Liberação estimada às {localTime(room.operations.expected_at,zone)}.</p>}
  {data.writable&&<div className="hotel-actions">
   {room.state==='unverified'&&button('Confirmar livre e limpa','initialize')}

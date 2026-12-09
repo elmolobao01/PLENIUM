@@ -1,5 +1,6 @@
 "use client";
 
+import HotelWork from './hotel-work';
 import { useEffect, useState, useRef } from "react";
 import dynamic from "next/dynamic";
 import {usePortalSession} from "./single-tab";
@@ -87,7 +88,7 @@ export default function PortalPage() {
   const selected=modules.includes(activeModule)?activeModule:"Dashboard";
   const guideLabel = item => item === "Operação" && hotel ? "Hospedagem" : item;
   const featureProduct=selected==='Gestão'?management:current;
-  const options=hotel&&canEdit&&selected==='Gestão'&&management?["Receitas da Hotelaria",...(management.features||[])]:selected==='Configurações'?[...(canEdit?["Dados do negócio","Unidades","Usuários e permissões",...(hotel?["Política de Hospedagem"]:[])]:[]),"Preferências e notificações"]:hotel&&selected==='Cadastros'?["Hóspedes","Acomodações","Tarifas","Produtos e serviços"]:hotel&&selected==='Operação'?["Mapa de Hospedagem","Mapa de disponibilidade","Recepção","Fechamento financeiro","Caixa","Limpeza e Governança","Manutenção","Ocorrências"]:guideOptions[selected]||[...new Set((featureProduct?.features||[]).filter(f=>selected==='Indicadores'?isIndicator(f):selected==='Relatórios'?isReport(f):selected==='Gestão'?true:!isReport(f)&&!isIndicator(f)))];
+  const options=hotel&&canEdit&&selected==='Gestão'&&management?["Receitas da Hotelaria",...(management.features||[])]:selected==='Configurações'?[...(canEdit?["Dados do negócio","Unidades","Usuários e permissões",...(hotel?["Política de Hospedagem","Tipos de limpeza","Tipos de manutenção"]:[])]:[]),"Preferências e notificações"]:hotel&&selected==='Cadastros'?["Hóspedes","Acomodações","Tarifas","Produtos e serviços"]:hotel&&selected==='Operação'?["Mapa de Hospedagem","Mapa de disponibilidade","Recepção","Fechamento financeiro","Caixa","Limpeza e Governança","Manutenção","Ocorrências"]:guideOptions[selected]||[...new Set((featureProduct?.features||[]).filter(f=>selected==='Indicadores'?isIndicator(f):selected==='Relatórios'?isReport(f):selected==='Gestão'?true:!isReport(f)&&!isIndicator(f)))];
   const option=options.includes(activeOption)?activeOption:options[0];
   function invalidateHotel(kind){hotelCache.current.clear();readCache.current.invalidate(kind==='catalog'?['catalog','rooms','guests','rates']:[kind]);}
   function chooseGuide(item){if(selected==="Configurações"){hotelCache.current.clear();readCache.current.clear();}setActiveModule(item);setActiveOption(null);}
@@ -141,6 +142,11 @@ export default function PortalPage() {
    <HotelPolicy unit={hotelUnit} onUnitChange={setHotelUnit} onSaved={()=>hotelCache.current.clear()}/>:
    hotel&&selected==='Operação'&&option==='Fechamento financeiro'?
    <HotelFinancialReview key={hotelUnit} unit={hotelUnit} onUnitChange={setHotelUnit}/>:
+   hotel&&((selected==='Operação'&&['Limpeza e Governança','Manutenção'].includes(option))||
+     (selected==='Configurações'&&canEdit&&['Tipos de limpeza','Tipos de manutenção'].includes(option)))?
+   <HotelWork key={option} area={['Manutenção','Tipos de manutenção'].includes(option)?'maintenance':'cleaning'}
+     settings={selected==='Configurações'}
+     roomPanel={selected==='Operação'?<HotelMap mode={option} cache={hotelCache.current} unit={hotelUnit} onUnitChange={setHotelUnit}/>:null} unit={hotelUnit} onUnitChange={setHotelUnit} onSaved={()=>hotelCache.current.clear()}/>:
    hotel&&selected==='Operação'&&option==='Ocorrências'?
    <HotelIncidents key={hotelUnit} unit={hotelUnit} onUnitChange={setHotelUnit} onSaved={()=>hotelCache.current.clear()}/>:
    hotel&&((selected==='Operação'&&option==='Caixa')||(selected==='Gestão'&&option==='Receitas da Hotelaria'&&canEdit&&management))?
