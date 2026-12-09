@@ -34,14 +34,19 @@ function allowed(order,supervisor){
 }
 
 function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
- const {action,order,type}=dialog;
+ const {action:initialAction,order,type}=dialog;
+ const unified=initialAction==='detail';
  const [history,setHistory]=useState({entries:[],page:0,more:false});
  const [historyError,setHistoryError]=useState('');
  const [loadingHistory,setLoadingHistory]=useState(false);
- const [block,setBlock]=useState(false);
+ const [tab,setTab]=useState('execution');
+ const [operation,setOperation]=useState('');
  const [roomId,setRoomId]=useState('');
  const [procedures,setProcedures]=useState(type?.config?.checklist||[]);
  const [checks,setChecks]=useState((order?.checklist||[]).map(item=>item.result||'pending'));
+ const incomplete=(order?.checklist||[]).some((item,i)=>item.required&&checks[i]!=='done'&&!(item.allow_na&&checks[i]==='na'));
+ const progress=checks.length?Math.round(checks.filter(x=>x!=='pending').length/checks.length*100):0;
+ const action=unified?(operation||'detail'):initialAction;
  const schedule=action==='save_schedule';
  const maintenance=area==='maintenance';
  const creating=action==='create';
@@ -65,10 +70,11 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
     automatic:payload.automatic?'checkout':null,checklist:procedures};
   }
   if(schedule){
-   payload.blocking=payload.blocking==='on';
+   payload.blocking=!!payload.room;
    payload.active=payload.active==='on';
   }
   if(creating){
+   if(roomId&&(!payload.block_from||!payload.block_until||payload.block_until<=payload.block_from)){event.currentTarget.elements.block_until.setCustomValidity('O fim deve ser posterior ao início.');event.currentTarget.elements.block_until.reportValidity();return;}
    payload.inspection=payload.inspection==='on';
    payload.post_cleaning=payload.post_cleaning==='on';
    if(!payload.minutes)delete payload.minutes;
@@ -76,21 +82,16 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
   if(['finish','progress'].includes(action))payload.checks=checks;
   onSave(action,payload);
  }
- return <HotelActionDialog title={action==='detail'?order.title:action==='save_type'?'Tipo operacional':
+ return <HotelActionDialog title={unified?order.title:action==='save_type'?'Tipo operacional':
   action==='delete_type'?'Excluir tipo':schedule?'Programação preventiva':actions[action]} busy={busy} onClose={onClose}>
-  {action==='detail'?<>
-   <p>{order.room_name?`Acomodação ${order.room_name}`:order.location} · {labels[order.status]}</p>
-   {order.details?.description&&<p>{order.details.description}</p>}
-   <p>Próxima entrada · {formatDate(order.next_entry)}</p>
-   {order.block_from&&<p>Bloqueio · {formatDate(order.block_from)} a {formatDate(order.block_until)}</p>}
-   {order.checklist?.length>0&&<ul>{order.checklist.map((item,index)=>
-    <li key={index}>{item.label} · {item.result==='done'?'Concluído':item.result==='na'?'Não aplicável':'Pendente'}</li>)}</ul>}
-   <ul>{history.entries.map(entry=><li key={entry.id}>{formatDate(entry.created_at)} · {actions[entry.action]||'Operação'}
-    {entry.actor_name&&` · ${entry.actor_name}`}{entry.detail.reason&&` · ${entry.detail.reason}`}
-    {entry.detail.solution&&` · ${entry.detail.solution}`}</li>)}</ul>
-   {historyError&&<p role="alert">{historyError}</p>}
-   {(!history.entries.length||history.more)&&<button disabled={loadingHistory} onClick={()=>loadHistory(history.entries.length?history.page+1:0)}>
-    {history.more?'Mais movimentações':'Consultar histórico'}</button>}
+  <div className="hotel-work-dialog">
+  {unified&&<><div className="hotel-work-summary"><strong>{order.room_name?`Acomodação ${order.room_name}`:order.location}</strong><span>{labels[order.status]} · {priorities[(order.effective_priority||order.priority||2)-1]}</span><span>Próxima entrada: {formatDate(order.next_entry)}</span><span>Previsão: {formatDate(order.planned_at)}</span><span>Responsável: {data.people.find(p=>p.id===order.assignee)?.name||'Não atribuído'}</span></div>
+  <nav className="hotel-inner-tabs">{[['details','Detalhes'],['execution','Execução'],['history','Histórico']].map(([key,label])=><button key={key} disabled={busy} aria-pressed={tab===key} onClick={()=>{setTab(key);setOperation('');if(key==='history'&&!history.entries.length&&!loadingHistory)loadHistory(0)}}>{label}</button>)}</nav></>}
+  {unified&&action==='detail'?<>
+   {tab==='details'&&<><p>{order.details?.description||'Sem descrição'}</p><p>Início efetivo: {formatDate(order.started_at)} · Conclusão: {formatDate(order.finished_at)}</p>{order.block_from&&<p>Bloqueio: {formatDate(order.block_from)} a {formatDate(order.block_until)}</p>}</>}
+   {tab==='execution'&&<><h4>Checklist · {progress}%</h4><progress max="100" value={progress}/>{!checks.length&&<p>Não há procedimentos vinculados a esta atividade. Confira o tipo nas configurações.</p>}{(order.checklist||[]).map((item,i)=><p key={i}>{item.label} · {checks[i]==='done'?'Concluído':checks[i]==='na'?'Não aplicável':'Pendente'}</p>)}</>}
+   {tab==='history'&&<><ul>{history.entries.map(entry=><li key={entry.id}>{formatDate(entry.created_at)} · {actions[entry.action]||entry.action}{entry.actor_name&&` · ${entry.actor_name}`}{entry.detail?.reason&&` · ${entry.detail.reason}`}</li>)}</ul>{historyError&&<p role="alert">{historyError}</p>}{(!history.entries.length||history.more)&&<button disabled={loadingHistory} onClick={()=>loadHistory(history.entries.length?history.page+1:0)}>{loadingHistory?'Carregando…':'Consultar histórico'}</button>}</>}
+   {data.writable&&<div className="hotel-action-footer">{allowed(order,data.supervisor).map(key=><button key={key} disabled={busy} className={['start','finish'].includes(key)?'primary-button':''} onClick={()=>{setTab('execution');setOperation(key)}}>{key==='start'?(order.status==='waiting'||order.status==='scheduled'?'Iniciar':'Retomar'):actions[key]}</button>)}</div>}
   </>:<form onSubmit={submit}>
    {(creating||assigning)&&<div className="hotel-work-form-grid">
     {creating&&<>
@@ -100,19 +101,19 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
      {!!roomId&&<label>Vincular ocorrência<select name="incident"><option value="">Sem vínculo</option>
       {data.incidents.filter(item=>item.room_id===roomId).map(item=><option key={item.id} value={item.id}>{item.description||'Ocorrência registrada'}</option>)}
      </select></label>}
-     <label>Local, se aplicável<input name="location" maxLength={160}/></label>
+     {!roomId&&<label>Local<input name="location" required maxLength={160}/></label>}
      <label>Tipo<select name="type"><option value="">Selecione</option>{data.types.filter(type=>type.active).map(type=>
       <option key={type.id} value={type.id}>{type.name}</option>)}</select></label>
      <label>Tempo estimado em minutos<input name="minutes" type="number" min="1" max="10080"/></label>
-     <label>Descrição<input name="description" maxLength={500}/></label>
+     <label>Descrição<textarea name="description" maxLength={500}/></label>
      {maintenance&&<>
       <label>Categoria<input name="category" maxLength={120}/></label>
       <label>Equipamento<input name="equipment" maxLength={160}/></label>
       <label>Prestador externo<input name="provider" maxLength={160}/></label>
       <label><input name="post_cleaning" type="checkbox"/> Exigir limpeza posterior</label>
-      {data.supervisor&&<label><input type="checkbox" checked={block} onChange={e=>setBlock(e.target.checked)}/> Bloquear acomodação</label>}
-      {block&&<><label>Início do bloqueio<input required type="datetime-local" name="block_from"/></label>
-       <label>Fim do bloqueio<input required type="datetime-local" name="block_until"/></label></>}
+      {roomId&&<p>O período informado bloqueará reservas conflitantes.</p>}
+      {roomId&&<><label>Início do bloqueio<input required type="datetime-local" name="block_from" onChange={e=>e.target.form.elements.block_until?.setCustomValidity('')}/></label>
+       <label>Fim do bloqueio<input required type="datetime-local" name="block_until" onChange={e=>e.target.setCustomValidity('')}/></label></>}
      </>}
      <label><input name="inspection" type="checkbox"/> Exigir inspeção</label>
     </>}
@@ -137,7 +138,7 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
     <label>Intervalo personalizado em dias<input type="number" name="custom_days" min="1" max="3650" defaultValue={order?.custom_days||1}/></label>
     <label>Duração em minutos<input type="number" name="minutes" min="1" max="10080" required defaultValue={order?.minutes||60}/></label>
     <label>Antecedência em dias<input type="number" name="lead_days" min="0" max="365" required defaultValue={order?.lead_days||0}/></label>
-    <label><input name="blocking" type="checkbox" defaultChecked={order?.blocking}/> Bloquear acomodação</label>
+    <p>Programações vinculadas a uma acomodação bloqueiam o período de intervenção.</p>
     <label><input name="active" type="checkbox" defaultChecked={order?.active??true}/> Ativa</label>
    </div>}
    {action==='save_type'&&<>
@@ -159,7 +160,9 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
     </fieldset>
    </>}
    {action==='delete_type'&&<p>Confirma a exclusão de {type.name}?</p>}
-   {['finish','progress'].includes(action)&&order.checklist.map((item,index)=>
+   {unified&&<h4>{actions[action]}</h4>}
+   {['finish','progress'].includes(action)&&<><h4>Checklist · {progress}%</h4><progress max="100" value={progress}/>{!checks.length&&<p>Sem procedimentos configurados para esta atividade.</p>}</>}
+   {['finish','progress'].includes(action)&&(order.checklist||[]).map((item,index)=>
     <label key={index}>{item.label}{item.required?' · Obrigatório':''}<select value={checks[index]} onChange={e=>
      setChecks(current=>current.map((result,i)=>i===index?e.target.value:result))}>
      <option value="pending">Pendente</option><option value="done">Concluído</option>
@@ -176,9 +179,10 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
    </label>}
    {action==='release'&&<p>Confirma a liberação desta acomodação?</p>}
    {error&&<p role="alert">{error}</p>}
-   <div className="hotel-action-footer"><button type="button" disabled={busy} onClick={onClose}>Voltar</button>
-    <button className="primary" disabled={busy}>{busy?'Salvando…':'Confirmar'}</button></div>
+   <div className="hotel-action-footer"><button type="button" disabled={busy} onClick={()=>unified?setOperation(''):onClose()}>Voltar</button>
+    <button className="primary-button" disabled={busy||(action==='finish'&&incomplete)}>{busy?'Salvando…':'Confirmar'}</button></div>
   </form>}
+  </div>
  </HotelActionDialog>;
 }
 
@@ -192,6 +196,7 @@ async function request(params,body,signal){
 
 export default function HotelWork({area,unit,onUnitChange,onSaved,settings=false,roomPanel}){
  const [roomView,setRoomView]=useState(false);
+ const [search,setSearch]=useState('');
  const [data,setData]=useState(null);
  const [status,setStatus]=useState('');
  const [page,setPage]=useState(0);
@@ -223,8 +228,8 @@ export default function HotelWork({area,unit,onUnitChange,onSaved,settings=false
   }catch(e){if(action==='generate_preventive')setNotice(e.message);else setFormError(e.message);}finally{setBusy(false);}
  }
  const resolved=!!data?.unit&&(!unit||unit===data.unit);
- if(roomView&&roomPanel)return <><button onClick={()=>setRoomView(false)}>Voltar à fila de atividades</button>{roomPanel}</>;
- return <section className="client-panel">
+ if(roomView&&roomPanel)return <><button className="ghost-button" onClick={()=>setRoomView(false)}>Voltar à fila de atividades</button>{roomPanel}</>;
+ return <section className="client-panel hotel-work-panel">
   <div className="hotel-work-toolbar">
    <label>Unidade <select value={unit||data?.unit||''} disabled={busy} onChange={e=>{
     setDialog(null);setData(null);setPage(0);onUnitChange(e.target.value);}}>
@@ -235,10 +240,10 @@ export default function HotelWork({area,unit,onUnitChange,onSaved,settings=false
     {Object.entries(labels).filter(([k])=>area==='maintenance'||!['materials','provider'].includes(k)).map(([k,label])=>
      <option key={k} value={k}>{label}</option>)}
    </select></label>}
-   {resolved&&(settings?data.manageCatalog:data.writable)&&<button className="primary" disabled={loading}
-    onClick={()=>open(settings?'save_type':'create')}>{settings?'Novo tipo':area==='cleaning'?'Nova atividade':'Nova ordem'}</button>}
+   {resolved&&(settings?data.manageCatalog:area==='maintenance'&&data.supervisor)&&<button className="primary-button" disabled={loading}
+    onClick={()=>open(settings?'save_type':'create')}>{settings?'Novo tipo':'Nova ordem'}</button>}
   </div>
-  {roomPanel&&<button onClick={()=>setRoomView(true)}>Consultar situação dos quartos</button>}
+  {roomPanel&&<button className="ghost-button" onClick={()=>setRoomView(true)}>Consultar situação dos quartos</button>}
   {error&&<p role="alert">{error} <button onClick={()=>refresh(value=>value+1)}>Tentar novamente</button></p>}
   {loading&&<p role="status">Carregando…</p>}
   {resolved&&settings&&data.types.length===0&&!loading&&<p>Nenhum tipo cadastrado.</p>}
@@ -264,14 +269,9 @@ export default function HotelWork({area,unit,onUnitChange,onSaved,settings=false
      onClick={()=>filter(status===key?'':key)}>{labels[key]} · {data.counts[key]||0}</button>)}
    </nav>
    {!loading&&!data.orders.length&&<p>Nenhum registro corresponde ao filtro.</p>}
-   {data.orders.slice(0,30).map(order=><article key={order.id} className="hotel-operational-row">
-    <h3>{order.title}</h3>
-    <p>{order.room_name?'Acomodação '+order.room_name:order.location} · {labels[order.status]} · {priorities[order.effective_priority-1]}</p>
-    {order.planned_at&&<p>Prevista para {formatDate(order.planned_at)}</p>}
-    {order.effective_priority===4&&order.next_entry&&order.status!=='done'&&<p>Próxima entrada em risco · {formatDate(order.next_entry)}</p>}
-    <div className="hotel-inner-tabs"><button onClick={()=>open('detail',order)}>Detalhes</button>
-     {data.writable&&allowed(order,data.supervisor).map(action=><button key={action} onClick={()=>open(action,order)}>{actions[action]}</button>)}
-    </div>
+   <label className="hotel-work-search">Pesquisar nesta página<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Acomodação, atividade ou responsável"/></label>
+   {data.orders.slice(0,30).filter(order=>[order.title,order.room_name,order.location,data.people.find(p=>p.id===order.assignee)?.name].join(' ').toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR'))).map(order=><article key={order.id} className="hotel-operational-row">
+    <button className="hotel-work-row-button" onClick={()=>open('detail',order)}><strong>{order.room_name?'Acomodação '+order.room_name:order.location}</strong><span>{order.title}</span><span>{labels[order.status]}</span><span>{priorities[(order.effective_priority||order.priority||2)-1]}</span><span>{formatDate(order.planned_at)}</span><span>{order.next_entry?'Próxima entrada: '+formatDate(order.next_entry):'Abrir ›'}</span></button>
    </article>)}
    {page>0&&<button disabled={loading} onClick={()=>setPage(value=>value-1)}>Anterior</button>}
    {data.orders.length>30&&<button disabled={loading} onClick={()=>setPage(value=>value+1)}>Próxima</button>}

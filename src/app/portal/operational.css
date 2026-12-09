@@ -389,3 +389,21 @@
 }
 .hotel-operational-row h3 { margin-top: 0; }
 .hotel-operational-row .hotel-inner-tabs { margin-bottom: 0; }
+
+/* Etapa 8.4: governança e manutenção */
+.hotel-work-panel button,.hotel-work-dialog button{font:inherit;cursor:pointer;border:1px solid #d8cfc4;border-radius:8px;padding:.65rem .85rem;background:#fff;color:#392e28}
+.hotel-work-panel button.primary-button,.hotel-work-dialog button.primary-button{background:var(--hotel-accent,#934126);color:white;border-color:transparent;font-weight:600}
+.hotel-work-panel button:disabled,.hotel-work-dialog button:disabled{opacity:.55;cursor:not-allowed}
+.hotel-work-panel :is(input,select),.hotel-work-dialog :is(input:not([type=checkbox]),select,textarea){font:inherit;box-sizing:border-box;min-height:42px;padding:.6rem .75rem;border:1px solid #d8cfc4;border-radius:8px;background:#fff;color:#392e28;max-width:100%}
+.hotel-work-dialog label,.hotel-work-search{display:grid;gap:.35rem;margin:.45rem 0}
+.hotel-work-dialog label:has(input[type=checkbox]){display:flex;align-items:center;gap:.5rem}
+.hotel-work-dialog input[type=checkbox]{width:18px;height:18px;min-height:0;padding:0;flex:none;accent-color:#934126}
+.hotel-work-dialog textarea{width:100%;min-height:90px;resize:vertical}
+.hotel-work-dialog progress{width:100%;accent-color:#934126}
+.hotel-work-dialog .hotel-action-footer{position:sticky;bottom:-1rem;display:flex;justify-content:flex-end;flex-wrap:wrap;gap:.5rem;background:#fffaf5;padding:.8rem 0;border-top:1px solid #e5d9cf;margin-top:1rem;z-index:1}
+.hotel-work-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:.6rem;padding:.75rem;background:#f5eee7;border-radius:8px;margin-bottom:1rem}
+.hotel-work-panel .hotel-operational-row{padding:0;margin:.5rem 0;overflow:hidden}
+.hotel-work-panel .hotel-work-row-button{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:.6rem;text-align:left;align-items:center;border:0;background:transparent}
+.hotel-work-panel .hotel-work-row-button:hover{background:#f4e8dd}
+.hotel-work-panel .hotel-inner-tabs button[aria-pressed=true],.hotel-work-dialog .hotel-inner-tabs button[aria-pressed=true]{border-color:#934126;color:#934126;background:#f9eee5}
+.hotel-work-search input{width:min(100%,480px)}

@@ -74,6 +74,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  const [receptionMessage,setReceptionMessage]=useState('');
  const [receptionRegistration,setReceptionRegistration]=useState(false);
  const consumeRoom=useRef(null);
+ const workMode=['Limpeza e Governança','Manutenção'].includes(mode);
  const rooms=data?.rooms||[], room=rooms.find(r=>r.id===selected), reservations=data?.reservations||[];
  const result=availability(rooms,reservations,period);
  const rate=data?.rates?.find(t=>t.active!==false&&t.category===room?.category);
@@ -297,20 +298,20 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  {room.work?.inspection&&<p>Inspeção pendente.</p>}
  {room.work?.maintenance&&<p>{room.work.blocked?'Bloqueio de manutenção vigente.':'Ordem de manutenção aberta.'}</p>}
  {room.operations?.expected_at&&<p>Liberação estimada às {localTime(room.operations.expected_at,zone)}.</p>}
- {data.writable&&<div className="hotel-actions">
+ {!workMode&&data.writable&&<div className="hotel-actions">
   {room.state==='unverified'&&button('Confirmar livre e limpa','initialize')}
   {room.state==='checkout'&&button('Encaminhar para limpeza','cleaning')}
-  {room.state==='cleaning'&&!room.operations?.started_at&&button('Iniciar limpeza','start_cleaning')}
-  {room.state==='cleaning'&&room.operations?.started_at&&!room.operations?.completed_at&&button('Concluir limpeza','complete_cleaning')}
-  {room.state==='maintenance'&&!room.operations?.completed_at&&button('Concluir manutenção','complete_maintenance')}
+  {room.state==='cleaning'&&<p>Execute a atividade pelo menu Limpeza e Governança.</p>}
+  
+  {room.state==='maintenance'&&<p>Execute a ordem pelo menu Manutenção.</p>}
   {room.state==='maintenance'&&room.operations?.completed_at&&button('Encaminhar para limpeza','cleaning')}
   {['cleaning','maintenance'].includes(room.state)&&<>
    <button type="button" onClick={()=>NI({action:'room_incident',reason:'',blocking:false})}>Registrar ocorrência</button>
    {room.state==='maintenance'&&<button type="button" onClick={()=>NI({action:'maintenance_progress',reason:'',blocking:false})}>Registrar andamento</button>}
    {room.operations?.blocked&&<button type="button" onClick={()=>NI({action:'resolve_incident',reason:''})}>Resolver ocorrência</button>}
-   {room.operations?.completed_at&&!room.operations?.blocked&&button('Liberar acomodação','release')}
+   {room.operations?.completed_at&&!room.operations?.blocked&&!room.work?.cleaning&&!room.work?.inspection&&!room.work?.maintenance&&button('Liberar acomodação','release')}
   </>}
-  {room.state==='available'&&button('Bloquear para manutenção','maintenance')}
+  {room.state==='available'&&<p>Para bloquear a acomodação, abra uma ordem no menu Manutenção.</p>}
  </div>}
  {incident&&<form className="hotel-guest-fields" onSubmit={e=>{e.preventDefault();act(incident.action,incident)}}>
   <label>Detalhes<input required maxLength={500} value={incident.reason} onChange={e=>NI({...incident,reason:e.target.value})}/></label>
@@ -322,7 +323,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   {' · '}{({reserve:'Reserva',checkin:'Check-in',checkout:'Check-out',transfer_room:'Troca de quarto',cancel:'Cancelamento',cleaning:'Encaminhada à limpeza',start_cleaning:'Início da limpeza',complete_cleaning:'Limpeza concluída',maintenance:'Manutenção',complete_maintenance:'Manutenção concluída',room_incident:'Ocorrência',resolve_incident:'Ocorrência resolvida',maintenance_progress:'Andamento',release:'Liberação',adjust_schedule:'Ajuste de horário',initialize:'Situação confirmada',extend:'Prorrogação',consume:'Consumo',reverse_service:'Estorno',occupants:'Ocupantes',account_split:'Divisão da conta'})[event.action]||'Operação'}
   {event.operation_detail?.reason&&` · ${event.operation_detail.reason}`}
  </li>)}</ul></details>}
- <h4>Hospedagem e reservas da acomodação</h4>
+ {workMode?<p>Gerencie as atividades e ordens na fila do respectivo setor.</p>:<><h4>Hospedagem e reservas da acomodação</h4>
 {reservations.filter(b=>b.room_id===room.id).map(b=>{
  const total=b.tariff_total??(Number(b.nightly)*(Date.parse(b.departure)-Date.parse(b.arrival))/86400000);
  const guestName=b.guest_name||data.guests.find(g=>g.id===b.guest_id)?.name||'Hóspede titular';
@@ -359,7 +360,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
      <button className="primary-button" disabled={busy}>Autorizar horário</button></>}
    </form>
   </details>}
- {data.writable&&<>{b.status==='reserved'&&<><button type="button" onClick={()=>openReservation(b)}>Editar reserva</button>{(!reception||receptionAction!=='checkin'||pendingCheckin(b))&&button('Check-in','checkin',{reservation:b.id})}{cancellation?.reservation===b.id?<form className="hotel-cancellation-panel" onSubmit={e=>{
+ {data.writable&&<>{b.status==='reserved'&&<><button type="button" onClick={()=>openReservation(b)}>Editar reserva</button>{(!reception||receptionAction!=='checkin'||pendingCheckin(b))&&(!room.work?.cleaning&&!room.work?.inspection&&!room.work?.blocked?button('Check-in','checkin',{reservation:b.id}):<span>Check-in indisponível: pendência operacional.</span>)}{cancellation?.reservation===b.id?<form className="hotel-cancellation-panel" onSubmit={e=>{
   e.preventDefault();
   if(cancellation.reason.trim())act('cancel',{reservation:b.id,confirmed:true,reason:cancellation.reason.trim()});
  }}>
@@ -393,8 +394,9 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  {data.writable&&room.state!=='occupied'&&!activeStay&&['available','checkout','cleaning'].includes(room.state)&&
  <button type="button" disabled={busy} className="primary-button" onClick={()=>openReservation()}>Reserva</button>}
 
+ </>}
  </section>
- {activeStay&&data.writable&&<footer ref={setAccountFooter} className="hotel-room-payment-footer" aria-label="Ações da conta da hospedagem">
+ {!workMode&&activeStay&&data.writable&&<footer ref={setAccountFooter} className="hotel-room-payment-footer" aria-label="Ações da conta da hospedagem">
   <button type="button" className="ghost-button" disabled={busy||serviceBusy} onClick={()=>openAction('transfer')}>Mudar quarto</button>
   <button type="button" className="ghost-button" disabled={busy||serviceBusy} onClick={()=>openAction('renewal')}>Adicionar diária</button>
   <button type="button" className="ghost-button" disabled={busy||serviceBusy} onClick={()=>setConsumeRequest(value=>value+1)}>Registrar consumo</button>
