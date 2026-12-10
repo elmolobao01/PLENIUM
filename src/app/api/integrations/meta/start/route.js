@@ -15,7 +15,7 @@ export async function POST(request) {
   const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const secret = process.env.META_OAUTH_STATE_SECRET;
   const appId = process.env.META_APP_ID;
-  const configId = process.env.META_EMBEDDED_SIGNUP_CONFIG_ID;
+  const configId = mode === "coexistence" ? (process.env.META_COEXISTENCE_CONFIG_ID || process.env.META_EMBEDDED_SIGNUP_CONFIG_ID) : process.env.META_EMBEDDED_SIGNUP_CONFIG_ID;
   if (![url, anon, service, secret, appId, configId].every(Boolean)) return json("Integração Meta ainda não configurada.", 503);
   const bearer = request.cookies.get(request.headers.get("X-Nexus-Scope") === "admin" ? "nexus_admin_access_token" : "nexus_portal_access_token")?.value;
   if (bearer && bearer === request.cookies.get("nexus_portal_access_token")?.value && !await validLease(bearer).catch(()=>false)) return Response.json({message:"Sessão encerrada."},{status:401});
