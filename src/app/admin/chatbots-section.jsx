@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import MetaSystemTokenValidation from "./meta-system-token-validation";
 import WhatsAppConversations from "./whatsapp-conversations";
+import ChatbotOperations from "./chatbot-operations";
+import WhatsappWalletPanel from "./whatsapp-wallet-panel";
 
 const sections = ["Visão geral", "Conexões Meta", "Chatbots", "Conversas", "Clientes", "Monitoramento", "Configurações"];
 const activeStatuses = new Set(["active", "connected"]);
@@ -163,7 +165,7 @@ export default function ChatbotsSection() {
               </tr>)}</tbody>
             </table>
           </div>}
-        </> : tab === "Conversas" ? <WhatsAppConversations /> : tab === "Visão geral" ? <p>Central administrativa em implantação. As conexões serão gerenciadas na aba Conexões Meta; as demais operações serão habilitadas gradualmente.</p> :
+        </> : tab === "Conversas" ? <WhatsAppConversations /> : ["Visão geral", "Chatbots", "Clientes", "Monitoramento"].includes(tab) ? <ChatbotOperations connections={connections} connectionState={state} onNavigate={setTab} /> : tab === "Configurações" ? <WhatsappWalletPanel /> :
           <p>Área preparada para integração com os dados e as permissões da PLENIUM. As operações ainda não estão habilitadas.</p>}
       </div>
     </section>
