@@ -34,9 +34,10 @@ export async function POST(request) {
   if (request.headers.get("origin") !== new URL(request.url).origin) return reply("Origem inválida.", 403);
   let body; try { body = await request.json(); } catch { return reply("Solicitação inválida.", 400); }
   if (typeof body?.state !== "string" || typeof body?.code !== "string") return reply("Solicitação inválida.", 400);
-  return complete(request, new URLSearchParams({ state: body.state, code: body.code }), true);
+  return complete(request, new URLSearchParams({ state: body.state, code: body.code }), true, body.signup);
 }
-async function complete(request, params, sdk) {
+async function complete(request, params, sdk, signup) {
+  if (process.env.META_OAUTH_CONTROLLED_TEST_ENABLED !== "true") return reply("Autorização desabilitada.", 403);
   const state = params.get("state");
   if (!validState(state, process.env.META_OAUTH_STATE_SECRET)) return reply("Solicitação inválida ou expirada.", 400);
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -115,6 +116,14 @@ async function complete(request, params, sdk) {
       body: JSON.stringify({ oauth_session_id: rows[0].id, organization_id: rows[0].organization_id, initiated_by: rows[0].initiated_by, encrypted_token: encrypted, token_type: typeof token.token_type === "string" ? token.token_type.slice(0, 50) : null, expires_in_seconds: Number.isSafeInteger(token.expires_in) && token.expires_in >= 0 ? token.expires_in : null, status: "pending_verification" })
     });
     if (!stored.ok) return reply("Autorização recebida, mas não foi possível armazenar a credencial com segurança. Reinicie o processo.", 503);
+    if (sdk && signup && /^\d{1,30}$/.test(signup.waba_id) && /^\d{1,30}$/.test(signup.phone_number_id)) {
+      const graph = await fetch(`https://graph.facebook.com/v26.0/${signup.waba_id}/phone_numbers?fields=id&limit=100`, { headers: { Authorization: `Bearer ${token.access_token}` }, cache: "no-store", signal: AbortSignal.timeout(12000) }).catch(() => null);
+      const data = await graph?.json().catch(() => null);
+      if (graph?.ok && Array.isArray(data?.data) && data.data.some(item => String(item.id) === signup.phone_number_id)) {
+        return reply("Credencial armazenada e número confirmado na conta WhatsApp pela Meta. Vínculo e ativação ainda dependem de validação administrativa; nenhum envio ativado.", 200);
+      }
+      return reply("Credencial armazenada, mas não foi possível confirmar o número na conta WhatsApp. Nenhum envio ativado.", 200);
+    }
     return reply("Autorização recebida com segurança. Conexão ainda pendente de validação da conta WhatsApp.", 200);
   } catch {
     return reply("Não foi possível concluir a autorização. Reinicie o processo.", 503);
