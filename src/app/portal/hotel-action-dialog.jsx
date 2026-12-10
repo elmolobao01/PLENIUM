@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useId,useRef} from 'react';
 
-export default function HotelActionDialog({title,onClose,busy,children}){
+export default function HotelActionDialog({title,onClose,busy,children,wide=false}){
  const dialog=useRef(null);
  const titleId=useId();
  useEffect(()=>{
@@ -9,7 +9,7 @@ export default function HotelActionDialog({title,onClose,busy,children}){
   node.showModal();
   return()=>{if(node.open)node.close();};
  },[]);
- return <dialog ref={dialog} className="hotel-guest-modal hotel-action-dialog" aria-labelledby={titleId}
+ return <dialog ref={dialog} className={'hotel-guest-modal hotel-action-dialog'+(wide?' hotel-work-wide':'')} aria-labelledby={titleId}
   onCancel={event=>{event.preventDefault();event.stopPropagation();if(!busy)onClose();}}>
   <header className="hotel-modal-heading">
    <h3 id={titleId}>{title}</h3>

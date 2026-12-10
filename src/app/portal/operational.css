@@ -407,3 +407,19 @@
 .hotel-work-panel .hotel-work-row-button:hover{background:#f4e8dd}
 .hotel-work-panel .hotel-inner-tabs button[aria-pressed=true],.hotel-work-dialog .hotel-inner-tabs button[aria-pressed=true]{border-color:#934126;color:#934126;background:#f9eee5}
 .hotel-work-search input{width:min(100%,480px)}
+
+.hotel-action-dialog.hotel-work-wide { width: min(960px, calc(100vw - 24px)); max-width: none; }
+.hotel-work-dialog .hotel-action-footer {
+ position: sticky; bottom: 0; z-index: 2; background: var(--hotel-surface, #fff);
+ border-top: 1px solid var(--hotel-line, #e2e8f0); padding-block: 10px;
+}
+.hotel-work-dialog [data-work-action=approve] { background: #166534; color: #fff; }
+.hotel-work-dialog [data-work-action=reject] { background: #9a3412; color: #fff; }
+.hotel-work-dialog [data-work-action=cancel] { background: #991b1b; color: #fff; }
+.hotel-work-panel [data-work-status] { background: #e2e8f0; color: #1e293b; border-radius: 6px; padding: 4px 7px; }
+.hotel-work-panel [data-work-status=running] { background: #dbeafe; color: #1e40af; }
+.hotel-work-panel [data-work-status=inspection] { background: #fef3c7; color: #78350f; }
+.hotel-work-panel [data-work-status=rework] { background: #ffedd5; color: #7c2d12; }
+.hotel-work-panel [data-work-status=done] { background: #dcfce7; color: #14532d; }
+.hotel-work-column-head { padding: 8px 14px; }
+@media (max-width: 640px) { .hotel-work-panel .hotel-work-column-head { display: none; } }
