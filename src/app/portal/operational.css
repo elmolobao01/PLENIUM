@@ -442,3 +442,13 @@
 .hotel-type-check-actions{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center}
 .hotel-type-checklist label{overflow-wrap:anywhere}
 .hotel-work-dialog .hotel-action-footer{bottom:0;background:#fffaf5}
+/* 8.5.3: keep the footer outside the scrolling protocol content. */
+.hotel-action-dialog:has(.hotel-type-editor){height:min(740px,calc(100dvh - 32px));}
+.hotel-action-dialog:has(.hotel-type-editor) .hotel-action-body{overflow:hidden;display:flex;flex-direction:column;flex:1;min-height:0}
+.hotel-type-editor{display:flex;flex-direction:column;flex:1;min-height:0}
+.hotel-type-editor>form{display:flex;flex-direction:column;flex:1;min-height:0}
+.hotel-type-editor>form>section{overflow:auto;flex:1;min-height:0;padding:.5rem .5rem 1rem 0}
+.hotel-type-editor>form>.hotel-action-footer{position:static;flex:none;margin-top:auto}
+.hotel-type-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.25rem 1rem}
+.hotel-type-tools{display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0}
+@media(max-width:600px){.hotel-type-options{grid-template-columns:1fr}}
