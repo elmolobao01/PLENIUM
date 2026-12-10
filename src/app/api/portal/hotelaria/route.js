@@ -180,6 +180,22 @@ async function execute(request, mark) {
       if(!r.ok)return reply({message:'Não foi possível salvar a tarifa.'},400);
       return reply({ok:true});
     }
+    if(kind==='work'&&q.get('catalog')==='1'){
+      const reading=request.method==='GET';
+      if(!reading&&(!manageCatalog||request.headers.get('origin')!==new URL(request.url).origin))
+        return reply({message:'Configuração restrita a administradores e gestores.'},403);
+      const b=reading?{}:await request.json();
+      const action=reading?'list':b.action;
+      if(!['list','save','delete','activate','deactivate'].includes(action))return reply({message:'Ação inválida.'},400);
+      const r=await fetch(`${base}/rest/v1/rpc/nexus_hotel_work_catalog_manage`,{
+        method:'POST',headers:{...headers,'Content-Type':'application/json'},cache:'no-store',
+        body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,p_action:action,p_data:b})
+      });
+      const d=await r.json();
+      if(!r.ok)return reply({message:d.code==='P0001'?d.message:d.code==='23505'?'Já existe um registro com esse nome.':
+        d.code==='23503'?'Cadastro vinculado. Desative-o para preservar os vínculos.':'Não foi possível concluir a operação de catálogo.'},400);
+      return reply(reading?{items:d,units,unit,manageCatalog}:d);
+    }
     if(kind==='work'){
       const reading=request.method==='GET';
       if(!reading&&request.headers.get('origin')!==new URL(request.url).origin)
@@ -188,6 +204,7 @@ async function execute(request, mark) {
       const action=reading?(b.id?'history':'list'):b.action;
       if(!reading&&!writable) return reply({message:'Operação não autorizada.'},403);
       if(!reading&&action==='create'){
+        delete b.schedule_id;
         if(b.area!=='maintenance')return reply({message:'Atividades de limpeza são originadas pelo fluxo operacional.'},400);
         if(!['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role))return reply({message:'Perfil sem autorização para abrir ordens.'},403);
         if(b.room&&(!Number.isFinite(Date.parse(b.block_from))||!Number.isFinite(Date.parse(b.block_until))||Date.parse(b.block_until)<=Date.parse(b.block_from)))return reply({message:'Informe o período de bloqueio da acomodação.'},400);
