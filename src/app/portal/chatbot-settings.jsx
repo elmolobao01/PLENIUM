@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { metaOnboardingError } from "@/core/comercial/meta-onboarding-errors.mjs";
 const initial = { assistant_name: "Assistente PLENIUM", welcome_message: "Olá! Como posso ajudar?", closing_message: "Obrigado pelo contato!", tone: "acolhedor", instructions: "", faq: [], active: false };
 export default function ChatbotSettings({ canEdit, institutional = false }) {
@@ -45,9 +45,12 @@ export default function ChatbotSettings({ canEdit, institutional = false }) {
     } catch (e) { setWhatsappStatus(e.message); } finally { setConnecting(false); }
   }
   const [sdkSession, setSdkSession] = useState(null);
+  const signupResult = useRef(null);
+  const signupActive = useRef(false);
   function authorizeCoexistence() {
     const session = sdkSession;
     if (!session || !window.FB) return;
+    signupResult.current = null; signupActive.current = true;
     setSdkSession(null); setConnecting(true);
     try {
       window.FB.login(function (response) {
@@ -55,13 +58,14 @@ export default function ChatbotSettings({ canEdit, institutional = false }) {
         try {
           const code = response?.authResponse?.code;
           if (!code) throw Error(metaOnboardingError(response?.error?.error_subcode, response?.error?.code, response?.error_code) || "Autorização cancelada ou não concluída. Se a Meta exibiu um código, informe-o ao suporte PLENIUM.");
-          const r = await fetch("/api/integrations/meta/callback", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state: session.state, code }) });
+          for (let i = 0; i < 20 && !signupResult.current; i++) await new Promise(resolve => setTimeout(resolve, 250));
+          const r = await fetch("/api/integrations/meta/callback", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state: session.state, code, signup: signupResult.current }) });
           const message = await r.text();
           if (!r.ok) throw Error(message);
           await loadWhatsapp(); setWhatsappStatus(message);
-        } catch (e) { setWhatsappStatus(e.message); } finally { setConnecting(false); }
+        } catch (e) { setWhatsappStatus(e.message); } finally { signupActive.current = false; signupResult.current = null; setConnecting(false); }
         })();
-      }, { config_id: session.configId, response_type: "code", override_default_response_type: true, extras: { setup: {}, featureType: "whatsapp_business_app_onboarding", sessionInfoVersion: "3" } });
+      }, { config_id: session.configId, response_type: "code", override_default_response_type: true, extras: { setup: {}, version: "v4", featureType: "whatsapp_business_app_onboarding", sessionInfoVersion: "3" } });
     } catch (e) { setWhatsappStatus(e.message); setConnecting(false); }
   }
   async function connectWhatsapp(mode = "standard") {
@@ -90,14 +94,20 @@ export default function ChatbotSettings({ canEdit, institutional = false }) {
       if (!["https://www.facebook.com", "https://web.facebook.com"].includes(event.origin)) return;
       let payload;
       try { payload = typeof event.data === "string" ? JSON.parse(event.data) : event.data; } catch { return; }
-      if (payload?.type !== "WA_EMBEDDED_SIGNUP" || !["ERROR", "CANCEL"].includes(payload.event)) return;
+      if (payload?.type !== "WA_EMBEDDED_SIGNUP") return;
+      if (signupActive.current && ["FINISH", "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING"].includes(payload.event)) {
+        const { waba_id, phone_number_id } = payload.data || {};
+        if (/^\d{1,30}$/.test(String(waba_id)) && /^\d{1,30}$/.test(String(phone_number_id))) signupResult.current = { waba_id: String(waba_id), phone_number_id: String(phone_number_id) };
+        return;
+      }
+      if (!["ERROR", "CANCEL"].includes(payload.event)) return;
       const message = metaOnboardingError(payload.data?.error_code, payload.data?.error_subcode, payload.data?.code);
       if (message) setWhatsappStatus(message);
     }
-    if (!connecting || institutional) return;
+    if (institutional) return;
     window.addEventListener("message", onMetaMessage);
     return () => window.removeEventListener("message", onMetaMessage);
-  }, [connecting, institutional]);
+  }, [institutional]);
   useEffect(() => { loadWhatsapp(); }, []);
   async function testChatbot() { setTesting(true); setTestResult(null); try { const r = await fetch("/api/portal/chatbot/preview", { method: "POST", headers: { ...contextHeaders, "Content-Type": "application/json" }, body: JSON.stringify({ message: testMessage, public_preview: institutional && publicPreview }) }); const data = await r.json(); if (!r.ok) throw Error(data.message); setTestResult(data.reply + (institutional ? "\n\nOrigem: " + (data.ai_used ? "Gemini" : data.type === "fallback" ? "Resposta alternativa" : data.type || "Regras") + (data.ai_diagnostic ? "\nDiagnóstico IA: " + data.ai_diagnostic.code + (data.ai_diagnostic.http_status ? " (HTTP " + data.ai_diagnostic.http_status + ")" : "") + (data.ai_diagnostic.finish_reason ? " — " + data.ai_diagnostic.finish_reason : "") : "") : "")); } catch(e) { setTestResult(e.message); } finally { setTesting(false); } }
   useEffect(() => { fetch("/api/portal/chatbot", { cache: "no-store", headers: contextHeaders }).then(async r => { const data = await r.json(); if (!r.ok) throw Error(data.message); setPlan(data.plan || "NONE"); setForm({ ...initial, ...(data.config || {}) }); setStatus(data.plan === "NONE" ? (institutional ? "Produto institucional ainda não ativado. Ative o contrato no ambiente administrativo." : "Produto não contratado ou contrato inativo. Solicite a contratação à PLENIUM.") : (data.config ? "Configuração carregada." : "Nenhum chatbot configurado. Salve para criar.")); }).catch(e => { setPlan("ERROR"); setStatus(e.message); }); }, []);
