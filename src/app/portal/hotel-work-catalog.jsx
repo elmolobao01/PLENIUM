@@ -8,6 +8,8 @@ export const catalogLabels={
  inspection:'Critérios de inspeção',maintenance_category:'Categorias',equipment:'Equipamentos'
 };
 
+const singular={procedure:'procedimento',material:'material ou produto',linen:'item de enxoval',inspection:'critério de inspeção',maintenance_category:'categoria',equipment:'equipamento'};
+
 export async function workRequest(unit,{catalog=false,area,body,signal}={}){
  const query=new URLSearchParams({kind:'work',unit:unit||'',...(catalog?{catalog:'1'}:{area})});
  const response=await fetch('/api/portal/hotelaria?'+query,body?{
@@ -39,19 +41,19 @@ export function CatalogList({unit,kind,items,rooms,onChange}){
    <label>Situação<select value={status} onChange={e=>setStatus(e.target.value)}>
     <option value="active">Ativos</option><option value="inactive">Inativos</option><option value="all">Todos</option>
    </select></label>
-   <button className="primary-button" onClick={()=>edit({})}>Novo cadastro</button>
+   <button className="primary-button" onClick={()=>edit({})}>{kind==='maintenance_category'?'Nova categoria':`Novo ${singular[kind]}`}</button>
   </div>
   {error&&!editing&&<p role="alert">{error}</p>}
   {!rows.length&&<p>Nenhum cadastro corresponde à pesquisa.</p>}
-  <div className="activity-list">{rows.map(row=><div key={row.id}>
+  <div className="hotel-catalog-list">{rows.map(row=><div key={row.id}>
    <div><strong>{row.name}</strong><small>{items.find(i=>i.id===row.parent_id)?.name||row.config?.group||''} {row.active?'· Ativo':'· Inativo'}</small></div>
-   <div><button onClick={()=>edit(row)}>Editar</button>{' '}
+   <div className="hotel-catalog-actions"><button onClick={()=>edit(row)}>Editar</button>{' '}
     <button disabled={busy} onClick={()=>save(row.active?'deactivate':'activate',{id:row.id})}>{row.active?'Desativar':'Reativar'}</button>{' '}
     <button onClick={()=>edit({...row,remove:true})}>Excluir</button></div>
   </div>)}</div>
   {editing&&<HotelActionDialog title={editing.remove?'Excluir cadastro':editing.id?'Editar cadastro':'Novo cadastro'}
-   busy={busy} onClose={()=>setEditing(null)}>
-   <form onSubmit={e=>{
+   busy={busy} wide onClose={()=>setEditing(null)}>
+   <form className="hotel-work-dialog" onSubmit={e=>{
     e.preventDefault();
     const form=Object.fromEntries(new FormData(e.currentTarget));
     const config={...editing.config,description:form.description,group:form.group,position:Number(form.position)||0,
@@ -86,34 +88,33 @@ export function CatalogWorkspace({area,unit,onUnitChange,children}){
  const [tab,setTab]=useState('types');
  const [data,setData]=useState(null);
  const [error,setError]=useState('');
- const [busy,setBusy]=useState(false);
  const [revision,setRevision]=useState(0);
  const keys=area==='cleaning'?['procedure','material','linen','inspection']:['maintenance_category','equipment'];
  useEffect(()=>{
   const controller=new AbortController();
   workRequest(unit,{catalog:true,signal:controller.signal}).then(async result=>{
    const work=result.unit?await workRequest(result.unit,{area,signal:controller.signal}):{};
+   if(result.unit&&result.manageCatalog&&!result.seeded){
+    await workRequest(result.unit,{catalog:true,body:{action:'seed'},signal:controller.signal});
+    result=await workRequest(result.unit,{catalog:true,signal:controller.signal});
+   }
+   if(result.unit&&!unit&&!controller.signal.aborted)onUnitChange(result.unit);
    if(!controller.signal.aborted){setData({...result,rooms:work.rooms||[]});setError('');}
   }).catch(e=>{if(!controller.signal.aborted)setError(e.message);});
   return()=>controller.abort();
  },[unit,area,revision]);
  function reload(){setRevision(n=>n+1);}
- async function seed(){
-  setBusy(true);setError('');
-  try{await workRequest(data.unit,{area,body:{action:'seed_catalog',area}});reload();}
-  catch(e){setError(e.message);}finally{setBusy(false);}
- }
- return <section className="client-panel">
+ return <section className="client-panel hotel-work-panel hotel-catalog-panel">
   <nav className="hotel-inner-tabs" aria-label="Cadastros operacionais">
    {['types',...keys].map(key=><button key={key} aria-pressed={key===tab} onClick={()=>setTab(key)}>
     {key==='types'?(area==='cleaning'?'Tipos de limpeza':'Tipos'):catalogLabels[key]}</button>)}
   </nav>
   {error&&<p role="alert">{error}</p>}
-  {data?.unit&&data.manageCatalog&&<button type="button" disabled={busy} onClick={seed}>Carregar sugestões da unidade</button>}
+  {error&&<button type="button" onClick={reload}>Tentar novamente</button>}
   {tab==='types'?children(data?.items||[],revision):<>
-   <label>Unidade<select value={unit||data?.unit||''} onChange={e=>{setData(null);onUnitChange(e.target.value);}}>
+   <div className="hotel-work-toolbar"><label>Unidade<select value={unit||data?.unit||''} onChange={e=>{setData(null);onUnitChange(e.target.value);}}>
     <option value="">Selecione</option>{data?.units?.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}
-   </select></label>
+   </select></label></div>
    {data?.unit&&data.manageCatalog&&<CatalogList key={tab+data.unit} unit={data.unit} kind={tab}
     items={data.items} rooms={data.rooms} onChange={reload}/>}
   </>}

@@ -322,11 +322,12 @@ export default function HotelWork({area,unit,onUnitChange,onSaved,settings=false
   {error&&<p role="alert">{error} <button onClick={()=>refresh(value=>value+1)}>Tentar novamente</button></p>}
   {loading&&<p role="status">Carregando…</p>}
   {resolved&&settings&&data.types.length===0&&!loading&&<p>Nenhum tipo cadastrado.</p>}
-  {resolved&&settings&&data.types.map(type=><article className="hotel-operational-row" key={type.id}>
-   <h3>{type.name} · {type.active?'Ativo':'Inativo'}</h3>
+  {resolved&&settings&&data.types.map(type=><article className="hotel-catalog-type" key={type.id}>
+   <div><strong>{type.name}</strong><small>{type.active?'Ativo':'Inativo'}</small></div><div className="hotel-catalog-actions">
    <button onClick={()=>open('save_type',type)}>Editar</button>{' '}
    <button onClick={()=>open('save_type',{...type,id:undefined,name:type.name+' (cópia)'})}>Duplicar</button>{' '}
-   <button onClick={()=>open('delete_type',type)}>Excluir</button>
+   <button onClick={()=>open('save_type',{...type,active:!type.active})}>{type.active?'Desativar':'Reativar'}</button>
+   <button onClick={()=>open('delete_type',type)}>Excluir</button></div>
   </article>)}
   {resolved&&settings&&area==='cleaning'&&data.manageCatalog&&<section>
    <button type="button" disabled={busy||loading} onClick={()=>save('generate_cleaning',{})}>Processar limpeza prevista</button>

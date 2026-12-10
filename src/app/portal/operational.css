@@ -423,3 +423,14 @@
 .hotel-work-panel [data-work-status=done] { background: #dcfce7; color: #14532d; }
 .hotel-work-column-head { padding: 8px 14px; }
 @media (max-width: 640px) { .hotel-work-panel .hotel-work-column-head { display: none; } }
+
+/* 8.5.1: listagens de catálogos sem herdar a grade de activity-list */
+.hotel-catalog-list > div,.hotel-catalog-type{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid #e2e8f0;margin:0;}
+.hotel-catalog-list strong,.hotel-catalog-type strong{overflow-wrap:anywhere;display:block;}
+.hotel-catalog-list small,.hotel-catalog-type small{display:block;color:#64748b;margin-top:3px;}
+.hotel-catalog-actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;}
+.hotel-catalog-actions button{padding:.4rem .65rem;}
+.hotel-catalog-panel .hotel-work-toolbar label{display:grid;gap:5px;min-width:0;}
+.hotel-catalog-panel .hotel-work-toolbar input{width:min(320px,100%);}
+.hotel-catalog-panel .hotel-work-toolbar{align-items:end;margin-top:12px;}
+@media(max-width:600px){.hotel-catalog-list > div,.hotel-catalog-type{grid-template-columns:minmax(0,1fr)}.hotel-catalog-actions{justify-content:flex-start;}}
