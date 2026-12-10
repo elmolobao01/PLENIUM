@@ -186,7 +186,7 @@ async function execute(request, mark) {
         return reply({message:'Configuração restrita a administradores e gestores.'},403);
       const b=reading?{}:await request.json();
       const action=reading?'list':b.action;
-      if(!['list','save','delete','activate','deactivate'].includes(action))return reply({message:'Ação inválida.'},400);
+      if(!['list','save','delete','activate','deactivate','seed'].includes(action))return reply({message:'Ação inválida.'},400);
       const r=await fetch(`${base}/rest/v1/rpc/nexus_hotel_work_catalog_manage`,{
         method:'POST',headers:{...headers,'Content-Type':'application/json'},cache:'no-store',
         body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,p_action:action,p_data:b})
@@ -194,6 +194,12 @@ async function execute(request, mark) {
       const d=await r.json();
       if(!r.ok)return reply({message:d.code==='P0001'?d.message:d.code==='23505'?'Já existe um registro com esse nome.':
         d.code==='23503'?'Cadastro vinculado. Desative-o para preservar os vínculos.':'Não foi possível concluir a operação de catálogo.'},400);
+      if(reading&&manageCatalog){
+        const seedResponse=await fetch(`${base}/rest/v1/nexus_hotel_work_catalog_seed?${filter}&select=unit_id&limit=1`,{headers,cache:'no-store'});
+        if(!seedResponse.ok)return reply({message:'Não foi possível verificar a inicialização do catálogo.'},503);
+        const seeded=(await seedResponse.json()).length>0;
+        return reply({items:d,units,unit,manageCatalog,seeded});
+      }
       return reply(reading?{items:d,units,unit,manageCatalog}:d);
     }
     if(kind==='work'){
