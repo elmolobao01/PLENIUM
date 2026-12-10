@@ -60,7 +60,17 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
   const result=await workRequest(data.unit,{catalog:true});setCatalog(result.items);
  }
  useEffect(()=>{setCatalog(data.catalogItems||[]);},[data.catalogItems]);
- const [procedures,setProcedures]=useState(type?.config?.checklist||[]);
+ const [typeTab,setTypeTab]=useState('general');
+ const [links,setLinks]=useState(()=>Object.fromEntries(['criteria','materials','linen'].map(k=>[k,type?.config?.[k]||[]])));
+ const [procedures,setProcedures]=useState(()=>{
+  const old=type?.config?.checklist||[];
+  const rows=old.map(row=>({...row,catalog_id:row.catalog_id||catalog.find(i=>i.kind==='procedure'&&i.name===row.label)?.id}));
+  for(const id of type?.config?.procedures||[]){const item=catalog.find(i=>i.id===id);if(item&&!rows.some(r=>r.catalog_id===id))rows.push({catalog_id:id,label:item.name,required:true,allow_na:false});}
+  return rows;
+ });
+ function toggleProcedure(item,checked){setProcedures(rows=>checked?[...rows,{catalog_id:item.id,label:item.name,required:true,allow_na:false}]:rows.filter(r=>r.catalog_id!==item.id));}
+ function changeProcedure(index,patch){setProcedures(rows=>rows.map((r,i)=>i===index?{...r,...patch}:r));}
+ function moveProcedure(index,delta){setProcedures(rows=>{const next=[...rows];[next[index],next[index+delta]]=[next[index+delta],next[index]];return next;});}
  const [checks,setChecks]=useState((order?.checklist||[]).map(item=>item.result||'pending'));
  const incomplete=(order?.checklist||[]).some((item,i)=>item.required&&checks[i]!=='done'&&!(item.allow_na&&checks[i]==='na'));
  const progress=checks.length?Math.round(checks.filter(x=>x!=='pending').length/checks.length*100):0;
@@ -91,7 +101,7 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
      room_id:payload.schedule_room,location:payload.schedule_location});
    }
    for(const key of ['procedures','criteria','materials','linen']){
-    if(area==='cleaning'&&catalog.length)payload.config[key]=new FormData(event.currentTarget).getAll(key);
+    if(area==='cleaning')payload.config[key]=key==='procedures'?procedures.map(r=>r.catalog_id).filter(Boolean):links[key];
    }
   }
   if(schedule){
@@ -120,8 +130,8 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
   if(['approve','reject'].includes(action))payload.inspection_results=inspectionResults;
   onSave(action,payload);
  }
- return <HotelActionDialog title={unified?order.title:action==='save_type'?'Tipo operacional':
-  action==='delete_type'?'Excluir tipo':schedule?'Programação preventiva':creating?'Nova ordem de manutenção':actions[action]} busy={busy} onClose={onClose} wide={creating}>
+ return <HotelActionDialog title={unified?order.title:action==='save_type'?(maintenance?'Tipo de manutenção':'Tipo de limpeza'):
+  action==='delete_type'?'Excluir tipo':schedule?'Programação preventiva':creating?'Nova ordem de manutenção':actions[action]} busy={busy} onClose={onClose} wide={creating||action==='save_type'}>
   <div className="hotel-work-dialog">
   {unified&&<><div className="hotel-work-summary"><strong>{order.room_name?`Acomodação ${order.room_name}`:order.location}</strong><span>{labels[order.status]} · {priorities[(order.effective_priority||order.priority||2)-1]}</span><span>Próxima entrada: {formatDate(order.next_entry,data.timezone)}</span><span>Previsão: {formatDate(order.planned_at,data.timezone)}</span><span>Responsável: {data.people.find(p=>p.id===order.assignee)?.name||'Não atribuído'}</span></div>
   <nav className="hotel-inner-tabs">{[['details','Detalhes'],['execution','Execução'],['history','Histórico']].map(([key,label])=><button key={key} disabled={busy} aria-pressed={tab===key} onClick={()=>{setTab(key);setOperation('');if(key==='history'&&!history.entries.length&&!loadingHistory)loadHistory(0)}}>{label}</button>)}</nav></>}
@@ -130,7 +140,7 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
    {tab==='execution'&&<><h4>Checklist · {progress}%</h4><progress max="100" value={progress}/>{!checks.length&&<p>Não se aplica</p>}{(order.checklist||[]).map((item,i)=><p key={i}>{item.label} · {checks[i]==='done'?'Concluído':checks[i]==='na'?'Não aplicável':'Pendente'}</p>)}</>}
    {tab==='history'&&<><ul>{history.entries.map(entry=><li key={entry.id}>{formatDate(entry.created_at,data.timezone)} · {actions[entry.action]||entry.action}{entry.actor_name&&` · ${entry.actor_name}`}{entry.detail?.reason&&` · ${entry.detail.reason}`}</li>)}</ul>{historyError&&<p role="alert">{historyError}</p>}{(!history.entries.length||history.more)&&<button disabled={loadingHistory} onClick={()=>loadHistory(history.entries.length?history.page+1:0)}>{loadingHistory?'Carregando…':'Consultar histórico'}</button>}</>}
    {data.writable&&<div className="hotel-action-footer">{allowed(order,data.supervisor).map(key=><button key={key} disabled={busy} className={['start','finish'].includes(key)?'primary-button':''} data-work-action={key} onClick={()=>{setTab('execution');setOperation(key)}}>{key==='start'?(order.status==='waiting'||order.status==='scheduled'?'Iniciar':'Retomar'):actions[key]}</button>)}</div>}
-  </>:<form onSubmit={submit}>
+  </>:<form onSubmit={submit} onInvalidCapture={e=>{if(action==='save_type'){const section=e.target.closest('section');if(section?.hidden){e.preventDefault();setTypeTab(section.classList.contains('hotel-type-checklist')?'procedures':'general');}}}}>
    {(creating||assigning)&&<div className="hotel-work-form-grid">
     {creating&&<>
      <label>Identificação<input name="title" required maxLength={200}/></label>
@@ -186,6 +196,8 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
     <label><input name="active" type="checkbox" defaultChecked={order?.active??true}/> Ativa</label>
    </div>}
    {action==='save_type'&&<>
+    <nav className="hotel-inner-tabs hotel-type-tabs">{(maintenance?[['general','Geral'],['procedures','Procedimentos']]:[['general','Geral'],['procedures','Procedimentos'],['materials','Materiais'],['linen','Enxoval'],['criteria','Inspeção']]).map(([key,label])=><button type="button" key={key} aria-pressed={typeTab===key} onClick={()=>setTypeTab(key)}>{label}</button>)}</nav>
+    <section hidden={typeTab!=='general'}>
     <div className="hotel-work-form-grid">
      <label>Nome<input name="name" defaultValue={type?.name} required maxLength={120}/></label>
      <label>Tempo estimado em minutos<input name="minutes" type="number" required min="1" max="10080" defaultValue={type?.config?.minutes||60}/></label>
@@ -205,19 +217,19 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
        {data.rooms.map(room=><option key={room.id} value={room.id}>{room.name}</option>)}</select></label>
       <label>Local<input name="schedule_location" maxLength={160} defaultValue={type?.config?.location}/></label>
      </>}
-     {catalog.length>0&&[['procedures','procedure','Procedimentos'],['criteria','inspection','Critérios de inspeção'],['materials','material','Materiais'],['linen','linen','Enxoval']].map(([field,kind,label])=><label key={field}>{label}
-      <select multiple name={field} defaultValue={type?.config?.[field]||[]}>{catalog.filter(i=>i.kind===kind&&(i.active||type?.config?.[field]?.includes(i.id))).map(i=><option key={i.id} value={i.id}>{i.name}{i.active?'':' (inativo)'}</option>)}</select></label>)}
     </div>}
-
-    <fieldset><legend>Procedimentos do checklist</legend>
-     {procedures.map((item,index)=><div key={index} className="hotel-work-form-grid">
-      <label>Procedimento<input required maxLength={200} value={item.label} onChange={e=>setProcedures(items=>items.map((row,i)=>i===index?{...row,label:e.target.value}:row))}/></label>
-      <label><input type="checkbox" checked={!!item.required} onChange={e=>setProcedures(items=>items.map((row,i)=>i===index?{...row,required:e.target.checked}:row))}/> Obrigatório</label>
-      <label><input type="checkbox" checked={!!item.allow_na} onChange={e=>setProcedures(items=>items.map((row,i)=>i===index?{...row,allow_na:e.target.checked}:row))}/> Permitir não aplicável</label>
-      <button type="button" onClick={()=>setProcedures(items=>items.filter((_,i)=>i!==index))}>Remover procedimento</button>
+    </section>
+    <section hidden={typeTab!=='procedures'} className="hotel-type-checklist">
+     {!maintenance&&<><h4>Selecionar procedimentos do catálogo</h4>{catalog.filter(i=>i.kind==='procedure'&&i.active).map(item=><label key={item.id}><input type="checkbox" checked={procedures.some(r=>r.catalog_id===item.id)} onChange={e=>toggleProcedure(item,e.target.checked)}/>{item.name}</label>)}</>}
+     <h4>Checklist de execução · {procedures.length} itens</h4>
+     {procedures.map((item,index)=><div key={item.catalog_id||index} className="hotel-type-check-row">
+      {item.catalog_id?<strong>{item.label}</strong>:<label>Procedimento {maintenance?'':'legado'}<input required maxLength={200} value={item.label} onChange={e=>changeProcedure(index,{label:e.target.value})}/></label>}
+      <div className="hotel-type-check-actions"><label><input type="checkbox" checked={!!item.required} onChange={e=>changeProcedure(index,{required:e.target.checked})}/> Obrigatório</label><label><input type="checkbox" checked={!!item.allow_na} onChange={e=>changeProcedure(index,{allow_na:e.target.checked})}/> Permitir não aplicável</label></div>
+      <div className="hotel-type-check-actions"><button type="button" disabled={index===0} onClick={()=>moveProcedure(index,-1)}>Subir</button><button type="button" disabled={index===procedures.length-1} onClick={()=>moveProcedure(index,1)}>Descer</button><button type="button" onClick={()=>setProcedures(rows=>rows.filter((_,i)=>i!==index))}>Remover vínculo</button></div>
      </div>)}
-     <button type="button" onClick={()=>setProcedures(items=>[...items,{label:'',required:true}])}>Adicionar procedimento</button>
-    </fieldset>
+     {maintenance&&<button type="button" onClick={()=>setProcedures(items=>[...items,{label:'',required:true,allow_na:false}])}>Adicionar procedimento</button>}
+    </section>
+    {!maintenance&&[['criteria','inspection','Critérios de inspeção'],['materials','material','Materiais e produtos'],['linen','linen','Enxoval']].map(([field,kind,label])=><section key={field} hidden={typeTab!==field} className="hotel-type-checklist"><h4>{label}</h4>{catalog.filter(i=>i.kind===kind&&(i.active||links[field].includes(i.id))).map(item=><label key={item.id}><input type="checkbox" checked={links[field].includes(item.id)} onChange={e=>{const checked=e.target.checked;setLinks(old=>({...old,[field]:checked?[...old[field],item.id]:old[field].filter(id=>id!==item.id)}));}}/>{item.name}{item.active?'':' (inativo)'}</label>)}</section>)}
    </>}
    {action==='delete_type'&&<p>Confirma a exclusão de {type.name}?</p>}
    {unified&&<h4>{actions[action]}</h4>}

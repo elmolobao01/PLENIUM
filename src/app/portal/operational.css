@@ -434,3 +434,11 @@
 .hotel-catalog-panel .hotel-work-toolbar input{width:min(320px,100%);}
 .hotel-catalog-panel .hotel-work-toolbar{align-items:end;margin-top:12px;}
 @media(max-width:600px){.hotel-catalog-list > div,.hotel-catalog-type{grid-template-columns:minmax(0,1fr)}.hotel-catalog-actions{justify-content:flex-start;}}
+
+.hotel-work-dialog .hotel-type-tabs{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:1rem}
+.hotel-work-dialog section[hidden]{display:none!important}
+.hotel-type-checklist{padding:.25rem 0 1rem}
+.hotel-type-check-row{border-bottom:1px solid #ddd;padding:.65rem 0}
+.hotel-type-check-actions{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center}
+.hotel-type-checklist label{overflow-wrap:anywhere}
+.hotel-work-dialog .hotel-action-footer{bottom:0;background:#fffaf5}
