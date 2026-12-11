@@ -60,6 +60,8 @@ export async function GET(request) {
       if (!(wallet.cycle_start <= today && today < wallet.cycle_end)) alerts.push("wallet_cycle_inactive");
       if ((wallet.included_remaining || 0) + (wallet.prepaid_remaining || 0) <= 0) alerts.push("wallet_empty");
     }
+    if(wallet && (wallet.included_remaining||0)+(wallet.prepaid_remaining||0)>0 && (wallet.included_remaining||0)+(wallet.prepaid_remaining||0)<=100) alerts.push("wallet_low");
+    if ((statusCounts.failed||0)>0) alerts.push("outbound_failed");
     if ((statusCounts.uncertain || 0) > 0) alerts.push("outbound_uncertain_requires_reconciliation");
     if ((statusCounts.reserved || 0) > 0) alerts.push("outbound_reserved_review");
     let contract = { status: "unknown" };
@@ -69,6 +71,8 @@ export async function GET(request) {
         if(check.ok) { const value=await check.json(); if(typeof value==="boolean") contract={status:value?"active":"inactive"}; }
       } catch { /* unavailable is not inactive */ }
     }
+    if(contract.status==="inactive")alerts.push("contract_inactive");
+    if(contract.status==="unknown")alerts.push("contract_unknown");
     return respond({
       contract,
       mode: "root_client_monitor_read_only", organization_id: org,
