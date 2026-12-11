@@ -32,13 +32,21 @@ export async function GET(request) {
     const organizations = await organizationsResponse.json();
     if (!Array.isArray(connections) || !Array.isArray(organizations)) return reply({ message: "Resposta inválida do banco." }, 503);
     const names = new Map(organizations.map((org) => [org.id, org.name]));
-    return reply({ connections: connections.map((c) => ({
-      id: c.id, organization_id: c.organization_id, organization_name: names.get(c.organization_id) || "Organização não encontrada",
-      waba_id: c.waba_id, phone_number_id: c.phone_number_id,
-      display_phone_number: c.display_phone_number, connection_status: c.connection_status,
-      connected_at: c.connected_at, created_at: c.created_at, updated_at: c.updated_at,
-    })) });
-  } catch {
-    return reply({ message: "Não foi possível carregar as conexões." }, 500);
-  }
+    const org = new URL(request.url).searchParams.get("organization_id");
+    if (!org || !/^[0-9a-f-]{36}$/i.test(org)) return reply({message:"Selecione uma organização válida."},400);
+    if (!names.has(org)) return reply({message:"Organização não encontrada."},404);
+    const phones = new Set(connections.filter(c=>c.organization_id===org).map(c=>String(c.phone_number_id)));
+    const r = await fetch(`${base}/rest/v1/nexus_whatsapp_webhook_events?organization_id=eq.${encodeURIComponent(org)}&select=event_payload,received_at,processing_status&order=received_at.desc&limit=100`,{headers:adminHeaders,cache:"no-store"});
+    if(!r.ok)return reply({message:"Falha ao consultar eventos."},503);
+    const rows=await r.json(); if(!Array.isArray(rows))return reply({},503);
+    const messages=new Map();
+    for(const row of rows) for(const entry of row.event_payload?.entry||[]) for(const change of entry.changes||[]){
+      const v=change.value||{}; if(!phones.has(String(v.metadata?.phone_number_id)))continue;
+      for(const [direction,items] of [["inbound",v.messages],["echo",v.message_echoes]]) for(const m of Array.isArray(items)?items:[]){
+        if(!m.id||messages.has(m.id))continue;
+        messages.set(m.id,{id:m.id,direction,from:direction==="echo"?m.to:m.from,name:v.contacts?.find(c=>c.wa_id===m.from)?.profile?.name,timestamp:Number(m.timestamp)||Date.parse(row.received_at)/1000,body:m.type==="text"?String(m.text?.body||"").slice(0,10000):`[${m.type||"mensagem"}]`,processing_status:row.processing_status});
+      }
+    }
+    return reply({organization_id:org,messages:[...messages.values()],event_count:rows.length,limited:rows.length===100});
+  } catch {return reply({message:"Não foi possível consultar mensagens."},503);}
 }
