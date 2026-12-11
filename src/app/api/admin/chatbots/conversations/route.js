@@ -3,6 +3,10 @@ export const dynamic = "force-dynamic";
 
 const reply = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 
+function messageBody(m) {
+  const text = m.type === "text" ? m.text?.body : m.type === "interactive" ? (m.interactive?.list_reply?.title || m.interactive?.button_reply?.title || m.interactive?.list_reply?.id || m.interactive?.button_reply?.id) : m.type === "button" ? m.button?.text : m[m.type]?.caption;
+  return typeof text === "string" && text.trim() ? text.slice(0,10000) : ({unsupported:"Conteúdo não disponibilizado pela Meta",image:"Imagem",audio:"Áudio",video:"Vídeo",document:"Documento",sticker:"Figurinha",location:"Localização",reaction:"Reação"}[m.type] || "Mensagem sem texto disponível");
+}
 export async function GET(request) {
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anon = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -44,7 +48,7 @@ export async function GET(request) {
       const v=change.value||{}; if(!phones.has(String(v.metadata?.phone_number_id)))continue;
       for(const [direction,items] of [["inbound",v.messages],["echo",v.message_echoes]]) for(const m of Array.isArray(items)?items:[]){
         if(!m.id||messages.has(m.id))continue;
-        messages.set(m.id,{id:m.id,direction,from:direction==="echo"?m.to:m.from,name:v.contacts?.find(c=>c.wa_id===m.from)?.profile?.name,timestamp:Number(m.timestamp)||Date.parse(row.received_at)/1000,body:m.type==="text"?String(m.text?.body||"").slice(0,10000):`[${m.type||"mensagem"}]`,processing_status:row.processing_status});
+        messages.set(m.id,{id:m.id,channel:String(v.metadata.phone_number_id),type:m.type||"unknown",direction,from:direction==="echo"?m.to:m.from,name:v.contacts?.find(c=>c.wa_id===m.from)?.profile?.name,timestamp:Number(m.timestamp)||Date.parse(row.received_at)/1000,body:messageBody(m),processing_status:row.processing_status});
       }
     }
     return reply({organization_id:org,messages:[...messages.values()],event_count:rows.length,limited:rows.length===100});
