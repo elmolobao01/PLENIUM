@@ -16,13 +16,15 @@ export async function GET(request){
   const profiles=await profileRes.json();
   if(!["NEXUS_ROOT","NEXUS_ADMIN"].includes(profiles?.[0]?.profile)) return respond({error:"Forbidden"},403);
   const headers={apikey:service,Authorization:`Bearer ${service}`};
-  const [wallets,events]=await Promise.all([
+  const [wallets,events,organizations]=await Promise.all([
    fetch(`${url}/rest/v1/nexus_chatbot_message_wallets?select=organization_id,plan_code,monthly_allowance,cycle_start,cycle_end,included_remaining,prepaid_remaining,updated_at&order=updated_at.desc&limit=500`,{headers,cache:"no-store"}),
-   fetch(`${url}/rest/v1/nexus_whatsapp_webhook_events?select=organization_id,processing_status,received_at&order=received_at.desc&limit=1000`,{headers,cache:"no-store"})
+   fetch(`${url}/rest/v1/nexus_whatsapp_webhook_events?select=organization_id,processing_status,received_at&order=received_at.desc&limit=1000`,{headers,cache:"no-store"}),
+   fetch(`${url}/rest/v1/nexus_organizations?select=id,name&limit=1000`,{headers,cache:"no-store"})
   ]);
-  if(!wallets.ok||!events.ok) return respond({error:"Wallet migration missing or query failed"},503);
+  if(!wallets.ok||!events.ok||!organizations.ok) return respond({error:"Wallet migration missing or query failed"},503);
   const ws=await wallets.json(), es=await events.json();
+  const names=new Map((await organizations.json()).map(o=>[o.id,o.name]));
   const received=new Map();for(const e of es){received.set(e.organization_id,(received.get(e.organization_id)||0)+1);}
-  return respond({wallets:ws.map(w=>({...w,received_events_sample:received.get(w.organization_id)||0})),sample_limit:1000,estimated_cost_note:"Eventos recebidos não são mensagens faturadas; custos Meta exigem classificação e tarifas vigentes."});
+  return respond({wallets:ws.map(w=>({...w,organization_name:names.get(w.organization_id)||null,received_events_sample:received.get(w.organization_id)||0})),sample_limit:1000,estimated_cost_note:"Eventos recebidos não são mensagens faturadas; custos Meta exigem classificação e tarifas vigentes."});
  }catch{return respond({error:"Temporary failure"},503);}
 }
