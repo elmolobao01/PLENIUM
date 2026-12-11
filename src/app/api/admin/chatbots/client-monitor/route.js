@@ -62,7 +62,15 @@ export async function GET(request) {
     }
     if ((statusCounts.uncertain || 0) > 0) alerts.push("outbound_uncertain_requires_reconciliation");
     if ((statusCounts.reserved || 0) > 0) alerts.push("outbound_reserved_review");
+    let contract = { status: "unknown" };
+    if (["CHATBOT_BASIC", "CHATBOT_AI"].includes(wallet?.plan_code)) {
+      try {
+        const check = await fetch(`${base}/rest/v1/rpc/nexus_chatbot_has_active_contract`, {method:"POST",headers:{...admin,"Content-Type":"application/json"},body:JSON.stringify({p_organization_id:org,p_plan_code:wallet.plan_code}),cache:"no-store"});
+        if(check.ok) { const value=await check.json(); if(typeof value==="boolean") contract={status:value?"active":"inactive"}; }
+      } catch { /* unavailable is not inactive */ }
+    }
     return respond({
+      contract,
       mode: "root_client_monitor_read_only", organization_id: org,
       connections: connections.map(x => ({ phone_number_id: x.phone_number_id, status: x.connection_status, credential_linked: Boolean(x.credential_reference) })),
       chatbot: { configured: Boolean(config), active: config?.active === true, faq_entries: faq.length, valid_faq_entries: validFaq.length, faq_ready: validFaq.length > 0 },
@@ -72,7 +80,7 @@ export async function GET(request) {
       recent_webhooks: { sampled: events.length, by_processing_status: eventCounts, last_received_at: events[0]?.received_at || null },
       alerts,
       diagnostics_complete: false,
-      diagnostics_limitations: ["No Meta delivery verification", "Last 100 webhook events only", "Contract entitlement not evaluated", "No automatic remediation"],
+      diagnostics_limitations: ["No Meta delivery verification", "Last 100 webhook events only", "Contract check limited to wallet plan", "No automatic remediation"],
       sending_enabled: false, database_modified: false, credits_debited: false, meta_called: false
     });
   } catch (e) {
