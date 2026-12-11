@@ -41,7 +41,7 @@ export default function AdminDashboard({initialSection="Visão executiva"}={}) {
       <aside className={`root2-sidebar ${menuAberto ? "is-open" : ""}`}>
         <div className="root2-brand">
           <Image
-            src="/branding/plenium-logo.png"
+            src="/branding/plenium-symbol.png"
             width={54}
             height={54}
             alt="PLENIUM"

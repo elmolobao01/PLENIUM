@@ -117,7 +117,7 @@ export default function ChatbotsSection() {
 
   const active = connections.filter((item) => activeStatuses.has(String(item.connection_status || "").toLowerCase())).length;
   return (
-    <section style={{ display: "grid", gap: 18 }}>
+    <section className="root-chatbots" style={{ display: "grid", gap: 18 }}>
       <div className="root2-hero"><div>
         <span>PLENIUM CHATBOTS · CENTRO DE OPERAÇÕES</span>
         <h2>Atendimento conectado ao seu negócio.</h2>
@@ -165,7 +165,7 @@ export default function ChatbotsSection() {
               </tr>)}</tbody>
             </table>
           </div>}
-        </> : tab === "Conversas" ? <WhatsAppConversations /> : ["Visão geral", "Chatbots", "Clientes", "Monitoramento"].includes(tab) ? <ChatbotOperations connections={connections} connectionState={state} onNavigate={setTab} /> : tab === "Configurações" ? <WhatsappWalletPanel /> :
+        </> : tab === "Conversas" ? <WhatsAppConversations /> : ["Visão geral", "Chatbots", "Clientes", "Monitoramento"].includes(tab) ? <ChatbotOperations connections={connections} connectionState={state} onNavigate={setTab} tab={tab} /> : tab === "Configurações" ? <WhatsappWalletPanel /> :
           <p>Área preparada para integração com os dados e as permissões da PLENIUM. As operações ainda não estão habilitadas.</p>}
       </div>
     </section>
