@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 
-export default function WhatsAppConversations() {
+export default function WhatsAppConversations({connections = []}) {
+  const [org,setOrg]=useState("");
   const [items, setItems] = useState([]);
   const [state, setState] = useState("loading");
   const [error, setError] = useState("");
@@ -20,24 +21,28 @@ export default function WhatsAppConversations() {
     finally { setChecking(false); }
   }, []);
   const load = useCallback(async (signal) => {
-    setState("loading"); setError("");
+    setItems([]); setEventCount(0); setError("");
+    if(!org){setState("idle");return;}
+    setState("loading");
     try {
-      const response = await fetch("/api/admin/chatbots/conversations", { credentials: "same-origin", cache: "no-store", signal });
+      const response = await fetch("/api/admin/chatbots/conversations?organization_id="+encodeURIComponent(org), { credentials: "same-origin", cache: "no-store", signal });
       const result = await response.json();
       if (!response.ok) throw new Error(result.message || "Falha ao consultar mensagens.");
+      if(signal?.aborted||result.organization_id!==org)return;
       setItems(Array.isArray(result.messages) ? result.messages : []);
       setEventCount(Number(result.event_count || 0));
       setState("ready");
     } catch (err) {
       if (err.name !== "AbortError") { setError(err.message || "Erro de consulta."); setState("error"); }
     }
-  }, []);
+  }, [org]);
   useEffect(() => { const controller = new AbortController(); load(controller.signal); return () => controller.abort(); }, [load]);
   const fmt = (timestamp) => timestamp ? new Date(timestamp * 1000).toLocaleString("pt-BR") : "Data não informada";
   return <section aria-label="Mensagens recebidas do WhatsApp oficial" style={{ display: "grid", gap: 12 }}>
-    <p>Mensagens registradas pelo webhook do número oficial +55 71 99941-2478. Visualização somente leitura; respostas e envios automáticos permanecem desativados.</p>
+    <p>Mensagens registradas pelo webhook da organização selecionada (últimos 100 eventos). Visualização somente leitura; respostas e envios automáticos permanecem desativados.</p>
+    <label>Organização <select value={org} onChange={e=>{setItems([]);setState("loading");setOrg(e.target.value);}}><option value="">Selecione</option>{[...new Map(connections.map(c=>[c.organization_id,c.organization_name]))].map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
     <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-      <button type="button" onClick={() => load()} disabled={state === "loading"}>{state === "loading" ? "Consultando..." : "Atualizar mensagens"}</button>
+      <button type="button" onClick={() => load()} disabled={!org || state === "loading"}>{state === "loading" ? "Consultando..." : "Atualizar mensagens"}</button>
       <button type="button" onClick={checkReadiness} disabled={checking}>{checking ? "Verificando..." : "Verificar prontidão do chatbot"}</button>
     </div>
     {readinessError && <p role="alert">{readinessError}</p>}
@@ -50,7 +55,7 @@ export default function WhatsAppConversations() {
     </aside>}
     {state === "error" && <p role="alert" style={{ color: "#9f1239" }}>{error}</p>}
     {state === "ready" && <p role="status">{items.length} mensagem(ns) encontrada(s) em {eventCount} evento(s) recentes.</p>}
-    {state === "ready" && items.length === 0 && <p>Nenhuma mensagem registrada para o número oficial. Isso não confirma que o webhook esteja recebendo mensagens; verifique os logs se já enviou um teste real.</p>}
+    {state === "ready" && items.length === 0 && <p>Nenhuma mensagem registrada na amostra desta organização. Isso não confirma que o webhook esteja recebendo mensagens; verifique os logs se já enviou um teste real.</p>}
     {state === "ready" && items.map((item, i) => <article key={`${item.id}-${i}`} style={{ border: "1px solid #dce5f2", borderRadius: 10, padding: 14, background: "#f8fbff" }}>
       <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
         <strong>{item.name || item.from || "Contato sem identificação"}</strong>

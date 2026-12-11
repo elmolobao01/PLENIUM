@@ -161,11 +161,11 @@ export default function ChatbotsSection() {
             <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
               <thead><tr>{["Organização", "Número", "WABA ID", "Phone Number ID", "Status", "Conectado em"].map((title) => <th key={title} scope="col" style={{ padding: 10, borderBottom: "1px solid #dce5f2" }}>{title}</th>)}</tr></thead>
               <tbody>{connections.map((item) => <tr key={item.id}>
-                {[item.organization_name, item.display_phone_number || "—", item.waba_id || "—", item.phone_number_id || "—", item.connection_status || "—", formatDate(item.connected_at)].map((value, index) => <td key={index} style={{ padding: 10, borderBottom: "1px solid #edf1f7" }}>{value}</td>)}
+                {[item.organization_name, item.display_phone_number || "—", item.waba_id || "—", item.phone_number_id || "—", ({active:"Ativa",connected:"Conectada",pending:"Pendente",inactive:"Inativa",disconnected:"Desconectada",error:"Erro"}[item.connection_status] || item.connection_status || "—"), formatDate(item.connected_at)].map((value, index) => <td key={index} style={{ padding: 10, borderBottom: "1px solid #edf1f7" }}>{value}</td>)}
               </tr>)}</tbody>
             </table>
           </div>}
-        </> : tab === "Conversas" ? <WhatsAppConversations /> : ["Visão geral", "Chatbots", "Clientes", "Monitoramento"].includes(tab) ? <ChatbotOperations connections={connections} connectionState={state} onNavigate={setTab} tab={tab} /> : tab === "Configurações" ? <WhatsappWalletPanel /> :
+        </> : tab === "Conversas" ? <WhatsAppConversations connections={connections} /> : ["Visão geral", "Chatbots", "Clientes", "Monitoramento"].includes(tab) ? <ChatbotOperations connections={connections} connectionState={state} onNavigate={setTab} tab={tab} /> : tab === "Configurações" ? <WhatsappWalletPanel /> :
           <p>Área preparada para integração com os dados e as permissões da PLENIUM. As operações ainda não estão habilitadas.</p>}
       </div>
     </section>
