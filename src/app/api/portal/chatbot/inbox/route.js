@@ -1,3 +1,4 @@
+import {readInbox} from "@/lib/chatbot/inbox-api.mjs";
 import {validLease} from '@/lib/auth/portal-lease';
 export const dynamic='force-dynamic';
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
@@ -15,6 +16,10 @@ export async function GET(request){
   const org=profiles[0].organization_id;
   const entitlement=await fetch(`${base}/rest/v1/rpc/nexus_chatbot_entitlement`,{method:'POST',headers,body:JSON.stringify({p_organization_id:org}),cache:'no-store'});
   if(!entitlement.ok)return reply({},503);if(!['CHATBOT_BASIC','CHATBOT_AI'].includes(await entitlement.json()))return reply({},403);
+  if(new URL(request.url).searchParams.get("view")==="center"){
+   const result=await readInbox(request,{base,headers:admin,organizationId:org});
+   return reply(result.data,result.status);
+  }
   const rows=await read(`nexus_whatsapp_webhook_events?organization_id=eq.${encodeURIComponent(org)}&select=received_at,event_payload&order=received_at.desc&limit=100`);
   const latest=rows.find(row=>row.event_payload?.entry?.some(e=>e.changes?.some(c=>Array.isArray(c.value?.messages)&&c.value.messages.length)))?.received_at||null;
   const messages=new Map();
