@@ -1,9 +1,31 @@
 "use client";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import ConversationCenter from "../components/chatbot-conversation-center";
 
-export default function WhatsAppConversations({connections = []}) {
+export default function WhatsAppConversations() {
   const [org,setOrg]=useState("");
+  const [offset,setOffset]=useState(0);
+  const [revision,setRevision]=useState(0);
+  const [directory,setDirectory]=useState({organizations:[],more:false,loading:true,error:""});
+  useEffect(()=>{
+    const controller=new AbortController();
+    setDirectory({organizations:[],more:false,loading:true,error:""});
+    fetch("/api/admin/chatbots/conversations?view=organizations&offset="+offset,{signal:controller.signal,cache:"no-store"})
+      .then(async response=>{
+        const data=await response.json();
+        if(!response.ok)throw Error(data.message||"Lista de organizações indisponível.");
+        if(!controller.signal.aborted)setDirectory({...data,loading:false,error:""});
+      }).catch(error=>{
+        if(!controller.signal.aborted)setDirectory({organizations:[],more:false,loading:false,error:error.message});
+      });
+    return ()=>controller.abort();
+  },[offset,revision]);
+  function changePage(next){
+    setOrg("");
+    setReadiness(null);
+    setReadinessError("");
+    setOffset(next);
+  }
   const [readiness, setReadiness] = useState(null);
   const [readinessError, setReadinessError] = useState("");
   const [checking, setChecking] = useState(false);
@@ -19,7 +41,14 @@ export default function WhatsAppConversations({connections = []}) {
   }, [org]);
   return <section aria-label="Mensagens recebidas do WhatsApp oficial" style={{ display: "grid", gap: 12 }}>
     <p>Histórico de mensagens disponíveis nos eventos do WhatsApp da organização selecionada.</p>
-    <label>Organização <select value={org} onChange={e=>{setReadiness(null);setReadinessError("");setOrg(e.target.value);}}><option value="">Selecione</option>{[...new Map(connections.map(c=>[c.organization_id,c.organization_name]))].map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
+    <label>Organização <select disabled={directory.loading||!directory.organizations.length} value={org} onChange={e=>{setReadiness(null);setReadinessError("");setOrg(e.target.value);}}><option value="">Selecione</option>{directory.organizations.map(({id,name})=><option key={id} value={id}>{name||"Organização sem nome"}</option>)}</select></label>
+    {directory.loading&&<p role="status">Carregando organizações…</p>}
+    {directory.error&&<p role="alert">{directory.error} <button type="button" onClick={()=>setRevision(n=>n+1)}>Tentar novamente</button></p>}
+    {!directory.loading&&!directory.error&&!directory.organizations.length&&<p>Nenhuma organização cadastrada nesta página.</p>}
+    {(offset>0||directory.more)&&<div>
+      <button type="button" disabled={offset===0||directory.loading||checking} onClick={()=>changePage(offset-100)}>Página anterior</button>{" "}
+      <button type="button" disabled={!directory.more||directory.loading||checking} onClick={()=>changePage(offset+100)}>Próxima página</button>
+    </div>}
     <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
       <button type="button" onClick={checkReadiness} disabled={checking||!org}>{checking ? "Verificando..." : "Verificar prontidão do chatbot"}</button>
     </div>
