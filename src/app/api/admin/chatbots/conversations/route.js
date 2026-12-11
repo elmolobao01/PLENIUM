@@ -1,3 +1,4 @@
+import {readInbox} from "@/lib/chatbot/inbox-api.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,25 @@ export async function GET(request) {
     if (!membership.ok) return reply({ message: "Não foi possível validar permissões." }, 503);
     const profiles = await membership.json();
     if (!Array.isArray(profiles) || !profiles.some((p) => p.profile === "NEXUS_ROOT" && p.active === true)) return reply({ message: "Acesso ROOT necessário." }, 403);
+    const query = new URL(request.url).searchParams;
+    if (query.get("view") === "organizations") {
+      const offset = Number(query.get("offset") || 0);
+      if (!Number.isSafeInteger(offset) || offset < 0 || offset > 100000)
+        return reply({message:"Página inválida."},400);
+      const params = new URLSearchParams({select:"id,name",order:"name.asc,id.asc",offset:String(offset),limit:"101"});
+      const response = await fetch(`${base}/rest/v1/nexus_organizations?${params}`,{headers:adminHeaders,cache:"no-store"});
+      if (!response.ok) return reply({message:"Não foi possível carregar as organizações."},503);
+      const rows = await response.json();
+      if (!Array.isArray(rows)) return reply({message:"Lista de organizações indisponível."},503);
+      return reply({organizations:rows.slice(0,100),more:rows.length>100});
+    }
+    if (query.get("view") === "center") {
+      const organizationId = query.get("organization_id");
+      if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(organizationId || ""))
+        return reply({message:"Selecione uma organização válida."},400);
+      const result=await readInbox(request,{base,headers:adminHeaders,organizationId});
+      return reply(result.data,result.status);
+    }
     const [connectionsResponse, organizationsResponse] = await Promise.all([
       fetch(`${base}/rest/v1/nexus_meta_whatsapp_connections?select=id,organization_id,waba_id,phone_number_id,display_phone_number,connection_status,connected_at,created_at,updated_at&order=created_at.desc`, { headers: adminHeaders, cache: "no-store" }),
       fetch(`${base}/rest/v1/nexus_organizations?select=id,name`, { headers: adminHeaders, cache: "no-store" }),
