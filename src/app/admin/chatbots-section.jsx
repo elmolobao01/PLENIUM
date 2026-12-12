@@ -10,8 +10,8 @@ const sections = ["Visão geral", "Conexões Meta", "Chatbots", "Conversas", "Cl
 const activeStatuses = new Set(["active", "connected"]);
 const formatDate = (date) => date ? new Date(date).toLocaleDateString("pt-BR") : "—";
 
-export default function ChatbotsSection() {
-  const [tab, setTab] = useState("Visão geral");
+export default function ChatbotsSection({queueOrganization}={}) {
+  const [tab, setTab] = useState(queueOrganization?"Conversas":"Visão geral");
   const [connections, setConnections] = useState([]);
   const [state, setState] = useState("loading");
   const [error, setError] = useState("");
@@ -165,7 +165,7 @@ export default function ChatbotsSection() {
               </tr>)}</tbody>
             </table>
           </div>}
-        </> : tab === "Conversas" ? <WhatsAppConversations connections={connections} /> : ["Visão geral", "Chatbots", "Clientes", "Monitoramento"].includes(tab) ? <ChatbotOperations connections={connections} connectionState={state} onNavigate={setTab} tab={tab} /> : tab === "Configurações" ? <WhatsappWalletPanel /> :
+        </> : tab === "Conversas" ? <WhatsAppConversations queueOrganization={queueOrganization}/> : ["Visão geral", "Chatbots", "Clientes", "Monitoramento"].includes(tab) ? <ChatbotOperations connections={connections} connectionState={state} onNavigate={setTab} tab={tab} /> : tab === "Configurações" ? <WhatsappWalletPanel /> :
           <p>Área preparada para integração com os dados e as permissões da PLENIUM. As operações ainda não estão habilitadas.</p>}
       </div>
     </section>

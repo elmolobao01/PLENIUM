@@ -2,8 +2,8 @@
 import { useCallback, useEffect, useState } from "react";
 import ConversationCenter from "../components/chatbot-conversation-center";
 
-export default function WhatsAppConversations() {
-  const [org,setOrg]=useState("");
+export default function WhatsAppConversations({queueOrganization}={}) {
+  const [org,setOrg]=useState(queueOrganization||"");
   const [offset,setOffset]=useState(0);
   const [revision,setRevision]=useState(0);
   const [directory,setDirectory]=useState({organizations:[],more:false,loading:true,error:""});
@@ -41,7 +41,7 @@ export default function WhatsAppConversations() {
   }, [org]);
   return <section aria-label="Mensagens recebidas do WhatsApp oficial" style={{ display: "grid", gap: 12 }}>
     <p>Histórico de mensagens disponíveis nos eventos do WhatsApp da organização selecionada.</p>
-    <label>Organização <select disabled={directory.loading||!directory.organizations.length} value={org} onChange={e=>{setReadiness(null);setReadinessError("");setOrg(e.target.value);}}><option value="">Selecione</option>{directory.organizations.map(({id,name})=><option key={id} value={id}>{name||"Organização sem nome"}</option>)}</select></label>
+    <label>Organização <select disabled={directory.loading||!directory.organizations.length} value={org} onChange={e=>{setReadiness(null);setReadinessError("");setOrg(e.target.value);}}><option value="">Selecione</option>{org&&!directory.organizations.some(row=>row.id===org)&&<option value={org}>Organização da fila</option>}{directory.organizations.map(({id,name})=><option key={id} value={id}>{name||"Organização sem nome"}</option>)}</select></label>
     {directory.loading&&<p role="status">Carregando organizações…</p>}
     {directory.error&&<p role="alert">{directory.error} <button type="button" onClick={()=>setRevision(n=>n+1)}>Tentar novamente</button></p>}
     {!directory.loading&&!directory.error&&!directory.organizations.length&&<p>Nenhuma organização cadastrada nesta página.</p>}
@@ -62,6 +62,6 @@ export default function WhatsAppConversations() {
       {Array.isArray(readiness.next_blockers) && readiness.next_blockers.length > 0 && <p>Bloqueios atuais: {readiness.next_blockers.join(", ")}.</p>}
     </aside>}
     </details>
-    {org&&<ConversationCenter key={org} organizationId={org} endpoint="/api/admin/chatbots/conversations"/>}
+    {org&&<ConversationCenter key={org} organizationId={org} initialFilter={org===queueOrganization?"waiting":""} endpoint="/api/admin/chatbots/conversations"/>}
   </section>;
 }

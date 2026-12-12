@@ -11,6 +11,7 @@ import ContractsSection from "./contracts-section";
 import ProductsSection from "./products-section";
 import InfrastructureSection from "./infrastructure-section";
 import AISection from "./ai-section";
+import {useChatbotQueue} from "../components/use-chatbot-queue";
 import ChatbotsSection from "./chatbots-section";
 import AlertsCard from "./components/cards/alerts-card";
 import MetricCard from "./components/cards/metric-card";
@@ -34,6 +35,8 @@ export default function AdminDashboard({initialSection="Visão executiva"}={}) {
   const [menuAberto, setMenuAberto] = useState(false);
   const [novoClienteRequest, setNovoClienteRequest] = useState(0);
 
+  const queue=useChatbotQueue("/api/admin/chatbots/conversations");
+  const [queueRequest,setQueueRequest]=useState(null);
   const [commercialCount,setCommercialCount]=useState(null);
   useEffect(()=>{let active=true;async function refresh(){try{const r=await fetch('/api/admin/commercial-handoffs',{cache:'no-store'});const d=r.ok?await r.json():null;if(active)setCommercialCount(d?.newCount??null);}catch{if(active)setCommercialCount(null);}}refresh();const t=setInterval(refresh,30000);return()=>{active=false;clearInterval(t);};},[]);
   return (
@@ -68,12 +71,16 @@ export default function AdminDashboard({initialSection="Visão executiva"}={}) {
               key={item}
               className={item === secao ? "is-active" : ""}
               onClick={() => {
+                if(item==="PLENIUM Chatbots")setQueueRequest(queue?.waiting>0?{org:queue.first_waiting_org,key:Date.now()}:null);
                 setSecao(item);
                 setMenuAberto(false);
               }}
             >
               <span aria-hidden="true">•</span>
               {item}
+              {item === "PLENIUM Chatbots" && queue?.waiting>0 && (
+                <span className="root2-commercial-count" aria-label={`${queue.waiting} aguardando atendente`}>{queue.waiting}</span>
+              )}
               {item === "Solicitações comerciais" && commercialCount > 0 && (
                 <span className="root2-commercial-count" aria-label={`${commercialCount} novas solicitações`}>{commercialCount}</span>
               )}
@@ -195,7 +202,7 @@ export default function AdminDashboard({initialSection="Visão executiva"}={}) {
           ) : secao === "PLENIUM AI" ? (
             <AISection />
           ) : secao === "PLENIUM Chatbots" ? (
-            <ChatbotsSection />
+            <ChatbotsSection key={queueRequest?.key||"default"} queueOrganization={queueRequest?.org}/>
           ) : (
             <section className="root2-placeholder">
               <span>PLENIUM FOUNDATION 1.7</span>
