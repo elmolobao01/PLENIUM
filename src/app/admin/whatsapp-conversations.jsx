@@ -49,6 +49,7 @@ export default function WhatsAppConversations() {
       <button type="button" disabled={offset===0||directory.loading||checking} onClick={()=>changePage(offset-100)}>Página anterior</button>{" "}
       <button type="button" disabled={!directory.more||directory.loading||checking} onClick={()=>changePage(offset+100)}>Próxima página</button>
     </div>}
+    <details><summary>Diagnóstico operacional</summary>
     <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
       <button type="button" onClick={checkReadiness} disabled={checking||!org}>{checking ? "Verificando..." : "Verificar prontidão do chatbot"}</button>
     </div>
@@ -60,6 +61,7 @@ export default function WhatsAppConversations() {
       <p><strong>Processador: {readiness.processor_configured?"configurado (execução não testada)":"não habilitado neste escopo"}.</strong> A consulta não envia mensagens nem debita créditos.</p>
       {Array.isArray(readiness.next_blockers) && readiness.next_blockers.length > 0 && <p>Bloqueios atuais: {readiness.next_blockers.join(", ")}.</p>}
     </aside>}
+    </details>
     {org&&<ConversationCenter key={org} organizationId={org} endpoint="/api/admin/chatbots/conversations"/>}
   </section>;
 }
