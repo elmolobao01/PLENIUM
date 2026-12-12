@@ -25,3 +25,19 @@
 .composer textarea { min-width: 0; min-height: 3rem; flex: 1 1 180px; }
 .composer input { width: 100%; max-width: 200px; }
 .notice { padding: 8px 12px; }
+.workspace { height: clamp(26rem, 68dvh, 60rem); }
+.workspace aside, .history { max-height: none; min-height: 0; }
+.detail { min-height: 0; overflow: hidden; }
+.history { flex: 1 1 auto; }
+.contactHeader, .composer { flex: 0 0 auto; }
+.contactHeader details[open] { max-height: 7rem; overflow: auto; }
+.attach { cursor: pointer; position: relative; width: 2rem; text-align: center; }
+.attach input { opacity: 0; position: absolute; inset: 0; cursor: pointer; height: 100%; }
+.attach:focus-within { outline: 2px solid #0369a1; }
+.badge { display: inline-block; margin-left: .5rem; border-radius: 1em; padding: .1rem .5rem; background: #064e3b; color: white; }
+.attachment { max-width: 160px; overflow-wrap: anywhere; font-size: .85rem; }
+@media(max-width: 680px) {
+ .workspace { height: max(32rem, 78dvh); grid-template-rows: minmax(6rem, 26%) minmax(0, 1fr); }
+ .workspace aside { max-height: none; }
+}
+.previewMedia { max-width: 100%; max-height: 21rem; object-fit: contain; }
