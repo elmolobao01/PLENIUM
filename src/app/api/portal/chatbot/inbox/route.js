@@ -1,5 +1,5 @@
 import {humanAction,humanMedia} from "@/lib/chatbot/human-api.mjs";
-import {readInbox} from "@/lib/chatbot/inbox-api.mjs";
+import {readInbox,readOperationalCounts} from "@/lib/chatbot/inbox-api.mjs";
 import {validLease} from '@/lib/auth/portal-lease';
 export const dynamic='force-dynamic';
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
@@ -18,6 +18,10 @@ async function handler(request){
   const entitlement=await fetch(`${base}/rest/v1/rpc/nexus_chatbot_entitlement`,{method:'POST',headers,body:JSON.stringify({p_organization_id:org}),cache:'no-store'});
   if(!entitlement.ok)return reply({},503);if(!['CHATBOT_BASIC','CHATBOT_AI'].includes(await entitlement.json()))return reply({},403);
   const context={base,headers:admin,organizationId:org,actor:user.id};
+  if(request.method==="GET"&&new URL(request.url).searchParams.get("view")==="counts"){
+   const result=await readOperationalCounts(context);
+   return reply(result.data,result.status);
+  }
   if(request.method==="POST")return await humanAction(request,context);
   if(new URL(request.url).searchParams.get("view")==="media")return await humanMedia(request,context);
   if(new URL(request.url).searchParams.get("view")==="center"){
