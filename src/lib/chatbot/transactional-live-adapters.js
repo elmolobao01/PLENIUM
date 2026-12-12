@@ -1,3 +1,4 @@
+import {buildWhatsAppAutomaticPayload} from './whatsapp-format.mjs';
 import { randomUUID } from 'node:crypto';
 import { registerCommercialHandoff, commercialHandoffPaused } from './commercial-handoff.js';
 import { saveCommercialMemory } from './commercial-memory.js';
@@ -68,11 +69,8 @@ export function createTransactionalLiveAdapters({
         !allowedPhoneNumberIds.includes(job.phone_number_id) || !DIGITS.test(job.contact_phone) ||
         typeof validated?.selected_reply !== 'string' || !validated.selected_reply.trim() ||
         validated.selected_reply.length > 4096) return { outcome:'rejected', error_code:'invalid_send_payload' };
-    const options = validated.options;
-    const interactive = job.organization_id === '11de735a-4dfb-4b8d-b817-bda83d6df03a' && job.phone_number_id === '1453993444467017' && Array.isArray(options) && options.length>0 && options.length<=10 && validated.selected_reply.length<=1024 && options.every(o=>typeof o.id==='string'&&o.id.startsWith('pl:')&&o.id.length<=200&&typeof o.title==='string'&&o.title.length<=24);
-    const navigation=Array.isArray(options)&&options.length&&validated.selected_reply.length>1024?'\n\nDigite “menu principal” ou “atendimento humano” para continuar.':'';
-    const reply=validated.selected_reply.length+navigation.length<=4096?validated.selected_reply+navigation:validated.selected_reply;
-    const payload = interactive ? {type:'interactive',interactive:{type:'list',body:{text:validated.selected_reply},action:{button:'Selecionar opção',sections:[{title:'PLENIUM',rows:options}]}}} : {type:'text',text:{body:reply,preview_url:false}};
+    const institutional=job.organization_id==='11de735a-4dfb-4b8d-b817-bda83d6df03a'&&job.phone_number_id==='1453993444467017';
+    const payload=buildWhatsAppAutomaticPayload(validated.selected_reply,validated.options,institutional);
     // A timeout or malformed response is uncertain: NEVER retry automatically.
     const response = await fetchImpl(`https://graph.facebook.com/${metaApiVersion}/${job.phone_number_id}/messages`, {
       method:'POST', cache:'no-store', signal:AbortSignal.timeout(12000), headers:{ Authorization:`Bearer ${metaAccessToken}`, 'Content-Type':'application/json' },
@@ -80,7 +78,7 @@ export function createTransactionalLiveAdapters({
     });
     const data = await response.json().catch(()=>null);
     const metaId = data?.messages?.[0]?.id;
-    if (response.ok && typeof metaId === 'string' && metaId) return { outcome:'accepted', meta_message_id:metaId };
+    if (response.ok && typeof metaId === 'string' && metaId) return { outcome:'accepted', meta_message_id:metaId, sent:payload };
     // Meta HTTP errors are not assumed safe to retry or refund automatically.
     return { outcome:'uncertain', error_code:`meta_http_${response.status}` };
   };
@@ -123,7 +121,17 @@ export function createTransactionalLiveAdapters({
       return {...selected,reply:await registerCommercialHandoff({job,proposal:validated.commercialHandoff,base,headers,fetchImpl,originalReply:selected.reply})};
     }, humanPause,
     reserve: async (org,key) => rpc('reserve',{p_organization_id:org,p_idempotency_key:key}),
-    finalize: async (id,outcome,metaId,errorCode) => rpc('finalize',{p_operation_id:id,p_outcome:outcome,p_meta_message_id:metaId,p_error_code:errorCode}),
+    finalize: async (id,outcome,metaId,errorCode,context) => {
+      const args={p_operation_id:id,p_outcome:outcome,p_meta_message_id:metaId,p_error_code:errorCode};
+      if(outcome!=='accepted'||!context?.sent)return rpc('finalize',args);
+      if(!validateChatbotRpcPayload('finalize',args).valid)throw Error('invalid_finalize_rpc_payload');
+      const response=await fetchImpl(`${base}/rest/v1/rpc/nexus_chatbot_finalize_automatic_history`,{
+        method:'POST',headers,cache:'no-store',signal:AbortSignal.timeout(7000),
+        body:JSON.stringify({p_operation_id:id,p_meta_id:metaId,p_job_id:context.jobId,p_payload:context.sent}),
+      });
+      if(!response.ok)throw Error('automatic_history_finalize_unavailable');
+      return response.json();
+    },
     finish: async (id,token,state,reason) => {
       const finished = await rpc('finish',{p_job_id:id,p_claim_token:token,p_state:state,p_reason:reason});
       if (finished !== true) throw new Error('inbound_finish_not_confirmed');

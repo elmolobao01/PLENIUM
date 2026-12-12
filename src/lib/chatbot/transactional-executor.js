@@ -70,9 +70,11 @@ export async function executeClaimedJob(job, adapters) {
     catch { delivery = { outcome: 'uncertain', error_code: 'transport_exception' }; }
     const outcome = delivery?.outcome === 'accepted' && typeof delivery.meta_message_id === 'string' && delivery.meta_message_id
       ? 'accepted' : delivery?.outcome === 'rejected' ? 'rejected' : 'uncertain';
-    await adapters.finalize(operationId, outcome,
-      outcome === 'accepted' ? delivery.meta_message_id : null,
-      outcome === 'accepted' ? null : (delivery?.error_code || 'unconfirmed_meta_outcome'));
+    const finalizeArgs=[operationId,outcome,outcome==='accepted'?delivery.meta_message_id:null,
+      outcome==='accepted'?null:(delivery?.error_code||'unconfirmed_meta_outcome')];
+    if(outcome==='accepted'&&delivery.sent)finalizeArgs.push({jobId:job.id,sent:delivery.sent});
+    const finalized=await adapters.finalize(...finalizeArgs);
+    if(finalized?.ok===false)throw Error('outbound_finalization_not_confirmed');
     let memorySaved;
     if (outcome === 'accepted' && validated.commercialContext && adapters.saveCommercialContext) {
       try { memorySaved = await adapters.saveCommercialContext(job, validated.commercialContext); } catch { memorySaved = false; }
