@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { registerCommercialHandoff, commercialHandoffPaused } from './commercial-handoff.js';
 import { saveCommercialMemory } from './commercial-memory.js';
 // Real transport adapters, deliberately NOT connected to a route or scheduler.
@@ -15,7 +16,7 @@ const enabled = authorization => authorization?.approved === true && authorizati
 
 export function createTransactionalLiveAdapters({
   authorization, supabaseUrl, serviceRoleKey, fetchImpl = fetch,
-  metaAccessToken, metaApiVersion = 'v23.0', allowedPhoneNumberIds = [], organizationId, phoneNumberId, pauseCheck,
+  metaAccessToken, metaApiVersion = 'v23.0', allowedPhoneNumberIds = [], organizationId, phoneNumberId, pauseCheck, serializeSend = false,
 } = {}) {
   // Fail closed at construction: no network or RPC call occurs here.
   if (!enabled(authorization)) throw new Error('explicit_pilot_authorization_required');
@@ -62,7 +63,7 @@ export function createTransactionalLiveAdapters({
     });
     return checked?.allow === true ? { allow:true } : { allow:false, reason:checked?.reason || 'human_pause_unavailable' };
   };
-  const send = async (job, validated) => {
+  const transport = async (job, validated) => {
     if (job.organization_id !== organizationId || job.phone_number_id !== phoneNumberId ||
         !allowedPhoneNumberIds.includes(job.phone_number_id) || !DIGITS.test(job.contact_phone) ||
         typeof validated?.selected_reply !== 'string' || !validated.selected_reply.trim() ||
@@ -72,7 +73,7 @@ export function createTransactionalLiveAdapters({
     const payload = interactive ? {type:'interactive',interactive:{type:'list',body:{text:validated.selected_reply},action:{button:'Selecionar opção',sections:[{title:'PLENIUM',rows:options}]}}} : {type:'text',text:{body:validated.selected_reply,preview_url:false}};
     // A timeout or malformed response is uncertain: NEVER retry automatically.
     const response = await fetchImpl(`https://graph.facebook.com/${metaApiVersion}/${job.phone_number_id}/messages`, {
-      method:'POST', cache:'no-store', headers:{ Authorization:`Bearer ${metaAccessToken}`, 'Content-Type':'application/json' },
+      method:'POST', cache:'no-store', signal:AbortSignal.timeout(12000), headers:{ Authorization:`Bearer ${metaAccessToken}`, 'Content-Type':'application/json' },
       body:JSON.stringify({ messaging_product:'whatsapp', to:job.contact_phone, ...payload }),
     });
     const data = await response.json().catch(()=>null);
@@ -80,6 +81,24 @@ export function createTransactionalLiveAdapters({
     if (response.ok && typeof metaId === 'string' && metaId) return { outcome:'accepted', meta_message_id:metaId };
     // Meta HTTP errors are not assumed safe to retry or refund automatically.
     return { outcome:'uncertain', error_code:`meta_http_${response.status}` };
+  };
+  const send = async (job, validated) => {
+    if (!serializeSend) return transport(job,validated);
+    const lock=randomUUID();
+    const gate=async action=>{
+      const response=await fetchImpl(`${base}/rest/v1/rpc/nexus_chatbot_human_gate`,{
+        method:'POST',headers,cache:'no-store',signal:AbortSignal.timeout(5000),
+        body:JSON.stringify({p_org:organizationId,p_channel:phoneNumberId,p_contact:job.contact_phone,p_lock:lock,p_action:action}),
+      });
+      if(!response.ok)throw Error('automation_gate_unavailable');
+      return await response.json()===true;
+    };
+    let acquired;
+    try { acquired=await gate('automatic'); }
+    catch {return {outcome:'rejected',error_code:'automation_gate_unavailable'};}
+    if(!acquired)return {outcome:'rejected',error_code:'human_attendance_or_send_in_progress'};
+    try {return await transport(job,validated);}
+    finally {await gate('release').catch(()=>false);}
   };
   const jobAdapters = {
     revalidate: async job => {

@@ -1,0 +1,121 @@
+import {resolveWhatsAppToken} from './human-transport.mjs';
+
+const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const channelId=/^[0-9]{5,30}$/;
+const recipientId=/^[0-9]{5,24}$/;
+const mediaTypes={
+ 'image/jpeg':'image','image/png':'image','application/pdf':'document',
+ 'audio/mpeg':'audio','audio/aac':'audio','audio/mp4':'audio','audio/ogg':'audio',
+};
+const respond=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
+const apiVersion=()=>process.env.META_GRAPH_API_VERSION || 'v26.0';
+const headersFor=token=>({Authorization:'Bearer '+token});
+const fail=(message,status)=>respond({message},status);
+
+async function rpc(ctx,name,body){
+ const res=await fetch(`${ctx.base}/rest/v1/rpc/${name}`,{
+  method:'POST',headers:{...ctx.headers,'Content-Type':'application/json'},body:JSON.stringify(body),
+  cache:'no-store',signal:AbortSignal.timeout(7000),
+ });
+ if(!res.ok)throw Error('rpc_unavailable');
+ return res.json();
+}
+
+function manage(ctx,channel,contact,action,data){
+ return rpc(ctx,'nexus_chatbot_human_manage',{p_org:ctx.organizationId,p_channel:channel,p_contact:contact,
+   p_actor:ctx.actor,p_action:action,p_data:data});
+}
+
+export async function humanMedia(request,ctx){
+ const query=new URL(request.url).searchParams;
+ const channel=query.get('channel'),contact=query.get('contact'),message=query.get('message');
+ if(!channelId.test(channel)||!recipientId.test(contact)||!message||message.length>250)return fail('Mídia inválida.',400);
+ try{
+  const id=await rpc(ctx,'nexus_chatbot_human_media',{p_org:ctx.organizationId,p_channel:channel,p_contact:contact,p_message:message});
+  if(!channelId.test(id)||!id)return fail('Mídia indisponível.',404);
+  const token=await resolveWhatsAppToken(ctx.organizationId,channel);
+  const version=apiVersion();if(!/^v\d+\.\d+$/.test(version))return fail('Mídia indisponível.',503);
+  const response=await fetch(`https://graph.facebook.com/${version}/${id}?phone_number_id=${channel}`,{
+   headers:headersFor(token),cache:'no-store',signal:AbortSignal.timeout(8000),redirect:'error',
+  });
+  if(!response.ok)return fail('A mídia não está mais disponível na Meta.',404);
+  const metadata=await response.json();
+  const download=new URL(metadata.url);
+  if(download.protocol!=='https:'||download.hostname!=='lookaside.fbsbx.com'||download.port||download.username||download.password)
+   return fail('Endereço de mídia indisponível.',404);
+  const file=await fetch(download,{headers:headersFor(token),cache:'no-store',signal:AbortSignal.timeout(20000),redirect:'error'});
+  if(!file.ok||!file.body)return fail('A mídia não está mais disponível na Meta.',404);
+  const mime=file.headers.get('content-type')?.split(';')[0];
+  if(!mediaTypes[mime])return fail('Formato de mídia indisponível.',415);
+  return new Response(file.body,{headers:{'Content-Type':mime,'Cache-Control':'private, no-store',
+   'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",
+   ...(mediaTypes[mime]==='document'?{'Content-Disposition':'attachment; filename="documento.pdf"'}:{})}});
+ }catch{return fail('Não foi possível abrir a mídia.',503);}
+}
+
+export async function humanAction(request,ctx){
+ const url=new URL(request.url);
+ if(request.headers.get('origin')!==url.origin)return fail('Operação não autorizada.',403);
+ let form;
+ try{form=await request.formData();}catch{return fail('Solicitação inválida.',400);}
+ const action=form.get('action'),channel=form.get('channel'),contact=form.get('contact');
+ if(!['assume','reopen','transfer','close','pause','resume','send','seen'].includes(action)||
+    !channelId.test(channel)||!recipientId.test(contact))return fail('Operação inválida.',400);
+ if(action!=='send'){
+  const target=form.get('target');
+  const before=form.get('before');
+  const meta_id=form.get('meta_id');
+  if(action==='transfer'&&!uuid.test(target))return fail('Selecione um atendente.',400);
+  if(action==='seen'&&(!Number.isFinite(Date.parse(before))||typeof meta_id!=='string'||meta_id.length>250))
+   return fail('Marcador inválido.',400);
+  try{
+   const result=await manage(ctx,channel,contact,action,{target,before,meta_id});
+   return result.ok?respond(result):fail(result.error||'Ação indisponível.',409);
+  }catch{return fail('Não foi possível concluir a ação.',503);}
+ }
+ const request_id=form.get('request_id');
+ const body=String(form.get('text')||'').trim();
+ const file=form.get('attachment');
+ const hasFile=file instanceof File&&file.size>0;
+ const kind=hasFile?mediaTypes[file.type]:'text';
+ const version=apiVersion();
+ if(!uuid.test(request_id)||!kind||(!hasFile&&!body)||body.length>(hasFile?1024:4096)||
+   (hasFile&&file.size>3*1024*1024)||!/^v\d+\.\d+$/.test(version))
+  return fail('Confira a mensagem ou o anexo (até 3 MB nos formatos aceitos).',400);
+ let token;
+ try{token=await resolveWhatsAppToken(ctx.organizationId,channel);}
+ catch{return fail('A conexão WhatsApp ativa não está disponível para envio.',503);}
+ try{
+  const reservation=await manage(ctx,channel,contact,'send',{request_id});
+  if(!reservation.ok)return fail(reservation.error||'Envio indisponível.',409);
+ }catch{return fail('A reserva de envio não pôde ser confirmada. Confira o atendimento antes de tentar novamente.',503);}
+ const graph=`https://graph.facebook.com/${version}/${channel}`;
+ let media_id,meta_id,outcome='rejected',error_code='media_not_uploaded';
+ try{
+  let content={body,preview_url:false};
+  if(hasFile){
+   const upload=new FormData();upload.set('messaging_product','whatsapp');upload.set('file',file);
+   const response=await fetch(graph+'/media',{method:'POST',headers:headersFor(token),body:upload,
+    signal:AbortSignal.timeout(12000),redirect:'error'});
+   const descriptor=await response.json().catch(()=>null);
+   if(!response.ok||typeof descriptor?.id!=='string'||!channelId.test(descriptor.id))throw Error('upload');
+   media_id=descriptor.id;
+   content={id:media_id,...(kind==='audio'?{}:{caption:body||undefined}),
+    ...(kind==='document'?{filename:file.name.slice(0,180)}:{})};
+  }
+  outcome='uncertain';error_code='unconfirmed_meta_outcome';
+  const response=await fetch(graph+'/messages',{method:'POST',headers:{...headersFor(token),'Content-Type':'application/json'},
+   signal:AbortSignal.timeout(12000),redirect:'error',
+   body:JSON.stringify({messaging_product:'whatsapp',to:contact,type:kind,[kind]:content})});
+  const payload=await response.json().catch(()=>null);
+  if(response.ok&&typeof payload?.messages?.[0]?.id==='string'){
+   meta_id=payload.messages[0].id;outcome='accepted';error_code=null;
+  }
+ }catch{ /* Upload failure cannot send a message. Transport uncertainty is never retried. */ }
+ try{
+  const final=await manage(ctx,channel,contact,'finish_send',{request_id,outcome,meta_id,error_code,kind,body,media_id});
+  if(!final.ok)throw Error('finalize');
+ }catch{return fail('Envio pendente de conciliação. Confira o histórico antes de qualquer nova tentativa.',503);}
+ if(outcome==='accepted')return respond({ok:true,outcome});
+ return fail(outcome==='uncertain'?'A Meta não confirmou o resultado. Não reenvie antes de conferir o atendimento.':'O anexo não foi enviado à Meta.',409);
+}

@@ -1,7 +1,7 @@
 const accountId = /^[0-9]{5,30}$/;
 const contactId = /^[0-9]{5,24}$/;
 
-export async function readInbox(request, {base, headers, organizationId}) {
+export async function readInbox(request, {base, headers, organizationId, actor}) {
  const query = new URL(request.url).searchParams;
  const contact = query.get("contact");
  const channel = query.get("channel");
@@ -15,9 +15,9 @@ export async function readInbox(request, {base, headers, organizationId}) {
      (before && (!contact || !Number.isFinite(Date.parse(before)) || beforeId.length > 250))) {
   return {status:400,data:{message:"Parâmetros de conversa inválidos."}};
  }
- const response = await fetch(`${base}/rest/v1/rpc/nexus_chatbot_inbox_query`,{
+ const response = await fetch(`${base}/rest/v1/rpc/nexus_chatbot_human_query`,{
   method:"POST",cache:"no-store",headers:{...headers,"Content-Type":"application/json"},
-  body:JSON.stringify({p_org:organizationId,p_channel:channel,p_contact:contact,
+  body:JSON.stringify({p_org:organizationId,p_actor:actor,p_filter:query.get("filter")||"",p_channel:channel,p_contact:contact,
    p_search:(query.get("search") || "").slice(0,120),p_offset:offset,p_before:before,p_before_id:beforeId}),
  });
  if (!response.ok) return {status:503,data:{message:"Histórico de conversas indisponível."}};
