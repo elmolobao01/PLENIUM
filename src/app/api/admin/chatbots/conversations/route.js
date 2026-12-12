@@ -1,3 +1,4 @@
+import {humanAction,humanMedia} from "@/lib/chatbot/human-api.mjs";
 import {readInbox} from "@/lib/chatbot/inbox-api.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -8,7 +9,7 @@ function messageBody(m) {
   const text = m.type === "text" ? m.text?.body : m.type === "interactive" ? (m.interactive?.list_reply?.title || m.interactive?.button_reply?.title || m.interactive?.list_reply?.id || m.interactive?.button_reply?.id) : m.type === "button" ? m.button?.text : m[m.type]?.caption;
   return typeof text === "string" && text.trim() ? text.slice(0,10000) : ({unsupported:"Conteúdo não disponibilizado pela Meta",image:"Imagem",audio:"Áudio",video:"Vídeo",document:"Documento",sticker:"Figurinha",location:"Localização",reaction:"Reação"}[m.type] || "Mensagem sem texto disponível");
 }
-export async function GET(request) {
+async function handler(request) {
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anon = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -40,11 +41,14 @@ export async function GET(request) {
       if (!Array.isArray(rows)) return reply({message:"Lista de organizações indisponível."},503);
       return reply({organizations:rows.slice(0,100),more:rows.length>100});
     }
-    if (query.get("view") === "center") {
+    if (request.method==="POST" || ["center","media"].includes(query.get("view"))) {
       const organizationId = query.get("organization_id");
       if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(organizationId || ""))
         return reply({message:"Selecione uma organização válida."},400);
-      const result=await readInbox(request,{base,headers:adminHeaders,organizationId});
+      const context={base,headers:adminHeaders,organizationId,actor:user.id};
+      if(request.method==="POST")return await humanAction(request,context);
+      if(query.get("view")==="media")return await humanMedia(request,context);
+      const result=await readInbox(request,context);
       return reply(result.data,result.status);
     }
     const [connectionsResponse, organizationsResponse] = await Promise.all([
@@ -74,3 +78,6 @@ export async function GET(request) {
     return reply({organization_id:org,messages:[...messages.values()],event_count:rows.length,limited:rows.length===100});
   } catch {return reply({message:"Não foi possível consultar mensagens."},503);}
 }
+
+export const GET=handler;
+export const POST=handler;
