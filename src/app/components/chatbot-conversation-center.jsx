@@ -53,13 +53,14 @@ function MessageMedia({url,kind}){
  </div>;
 }
 
-export default function ConversationCenter({endpoint,organizationId}) {
+export default function ConversationCenter({endpoint,organizationId,initialFilter=""}) {
  const [input,setInput]=useState("");
  const [search,setSearch]=useState("");
  const [offset,setOffset]=useState(0);
  const [selection,setSelection]=useState(null);
  const [threads,setThreads]=useState(empty);
  const [wallet,setWallet]=useState(null);
+ const [counts,setCounts]=useState(null);
  const [messages,setMessages]=useState(empty);
  const [older,setOlder]=useState(empty);
  const [thread,setThread]=useState(null);
@@ -75,7 +76,7 @@ export default function ConversationCenter({endpoint,organizationId}) {
  const seen=useRef("");
  const [moreOlder,setMoreOlder]=useState(true);
  const [loadingOlder,setLoadingOlder]=useState(false);
- const [filter,setFilter]=useState("");
+ const [filter,setFilter]=useState(initialFilter);
  const [listError,setListError]=useState("");
  const [historyError,setHistoryError]=useState("");
  const [reload,setReload]=useState(0);
@@ -95,8 +96,8 @@ export default function ConversationCenter({endpoint,organizationId}) {
    busy=true;
    try{
     const data=await load(endpoint,{...(organizationId?{organization_id:organizationId}:{}),search,offset,filter},controller.signal);
-    if(!controller.signal.aborted){setThreads(data.threads||empty);setWallet(data.wallet||null);setListError("");}
-   }catch(e){if(!controller.signal.aborted){setThreads(empty);setWallet(null);setListError(e.message);}}
+    if(!controller.signal.aborted){setThreads(data.threads||empty);setWallet(data.wallet||null);setCounts(data.counts||null);setListError("");}
+   }catch(e){if(!controller.signal.aborted){setThreads(empty);setWallet(null);setCounts(null);setListError(e.message);}}
    finally{busy=false;}
   }
   refresh();
@@ -179,6 +180,7 @@ export default function ConversationCenter({endpoint,organizationId}) {
    const response=await post({action,channel,contact,target,text:draft,attachment:file,request_id:sendId});
    const result=await response.json();
    if(!response.ok)throw Error(result.message||"Não foi possível concluir a ação.");
+   window.dispatchEvent(new Event("plenium:chatbot-queue"));
    if(action==="send"){
     setDraft("");setFile(null);setRequestId("");
     if(fileInput.current)fileInput.current.value="";
@@ -186,7 +188,7 @@ export default function ConversationCenter({endpoint,organizationId}) {
   }catch(error){setActionError(error.message||"Não foi possível confirmar a ação.");}
   finally{setBusyAction(false);setReload(n=>n+1);}
  }
- const modeLabel=mode=>({waiting:"Aguardando atendimento",human:"Humano",closed:"Encerrado",automatic:"Automatizado"}[mode]||"Automatizado");
+ const modeLabel=(mode,paused=false)=>mode==="automatic"&&paused?"Pausado manualmente":({waiting:"Aguardando atendente",human:"Humano",closed:"Encerrado",automatic:"Automatizado"}[mode]||"Automatizado");
  const auditLabel=action=>({queue_human:"Solicitou atendimento",assume:"Assumiu",reopen:"Reabriu",transfer:"Transferiu",close:"Encerrou",pause:"Pausou",resume:"Retomou",send:"Reservou envio",accepted:"Envio aceito",rejected:"Envio rejeitado",uncertain:"Envio incerto"}[action]||action);
  return <section className={styles.center} aria-label="Central de conversas">
   <div className={styles.filters}>
@@ -197,7 +199,7 @@ export default function ConversationCenter({endpoint,organizationId}) {
    <button type="button" onClick={()=>setReload(n=>n+1)}>Atualizar</button>
   </div>
   {wallet&&<p>Franquia disponível: {wallet.included} de {wallet.allowance} · Créditos adicionais: {wallet.extra}</p>}
-  {threads.some(item=>item.mode==="waiting")&&<p role="status" className={styles.notice}>Há conversas aguardando atendimento nesta página.</p>}
+  {counts&&<p role="status" className={styles.notice}>{counts.waiting} aguardando atendente · {counts.active} em atendimento humano</p>}
   {listError&&<p role="alert">{listError}</p>}
   <div className={styles.workspace}>
    <aside aria-label="Conversas">
@@ -205,7 +207,7 @@ export default function ConversationCenter({endpoint,organizationId}) {
     {threads.slice(0,30).map(item=><button className={styles.thread}
      key={keyFor(item)} type="button" aria-pressed={selection&&keyFor(selection)===keyFor(item)} onClick={()=>open(item)}>
      <strong>{item.name||displayPhone(item.contact)}</strong><small>{displayPhone(item.contact)} · {date(item.sent_at)}</small>
-     <span>{snippet(item)}</span><small>{modeLabel(item.mode)}{item.paused?" · Pausado":""}{item.owner?` · ${item.owner}`:""}{item.unseen>0&&<b className={styles.badge} aria-label={`${item.unseen} não vistas`}>{item.unseen}</b>}</small>
+     <span>{snippet(item)}</span><small>{modeLabel(item.mode,item.paused)}{item.owner?` · ${item.owner}`:""}{item.unseen>0&&<b className={styles.badge} aria-label={`${item.unseen} não vistas`}>{item.unseen}</b>}</small>
     </button>)}
     {!threads.length&&!listError&&<p>Nenhuma conversa encontrada.</p>}
     {offset>0&&<button type="button" onClick={()=>setOffset(n=>n-30)}>Página anterior</button>}
@@ -213,7 +215,7 @@ export default function ConversationCenter({endpoint,organizationId}) {
    </aside>
    <div className={styles.detail}>
     {selection?<><header className={styles.contactHeader}><h4>{selection.name||displayPhone(selection.contact)}</h4>
-     <p>{displayPhone(selection.contact)} · {modeLabel(thread?.mode)}{thread?.paused?" · Chatbot pausado":""}
+     <p>{displayPhone(selection.contact)} · {modeLabel(thread?.mode,thread?.paused)}
       {thread?.owner?` · Atendente: ${thread.owner}`:""}</p>
      <div className={styles.controls}>
       {thread?.mode!=="human"&&<button disabled={busyAction||thread?.busy} onClick={()=>act(thread?.mode==="closed"?"reopen":"assume")}>{thread?.mode==="closed"?"Reabrir":"Assumir"}</button>}
@@ -233,7 +235,12 @@ export default function ConversationCenter({endpoint,organizationId}) {
      {(older.length?moreOlder:messages.length>30)&&<button type="button" onClick={loadOlder} disabled={loadingOlder}>Carregar mensagens anteriores</button>}
      {unique.map(item=><article key={item.meta_id} className={item.direction==="inbound"?styles.inbound:styles.outbound}>
       <small>{date(item.sent_at)} · {item.human?"Atendente PLENIUM":item.direction==="automatic"?"Resposta automática":item.direction==="echo"?"Enviada pelo WhatsApp conectado":"Recebida"}</small>
-      <p>{snippet(item)}</p>
+      <p>{item.body_missing?"Conteúdo automático não registrado no histórico":snippet(item)}</p>
+      {item.menu?.action?.sections?.length>0&&<details><summary>{item.menu.action.button||"Opções do menu enviado"}</summary>
+       {item.menu.action.sections.map((section,index)=><div key={index}><strong>{section.title}</strong><ul>
+        {(section.rows||[]).map(row=><li key={row.id}>{row.title}{row.description?` · ${row.description}`:""}</li>)}
+       </ul></div>)}
+      </details>}
       {["image","audio","document"].includes(item.kind)&&<MessageMedia key={JSON.stringify([channel,contact,item.meta_id])} kind={item.kind}
        url={endpoint+"?"+new URLSearchParams({...scope,view:"media",channel,contact,message:item.meta_id})}/>}
       {item.status&&<small>{statuses[item.status]}</small>}
