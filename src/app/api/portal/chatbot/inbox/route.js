@@ -1,8 +1,9 @@
+import {humanAction,humanMedia} from "@/lib/chatbot/human-api.mjs";
 import {readInbox} from "@/lib/chatbot/inbox-api.mjs";
 import {validLease} from '@/lib/auth/portal-lease';
 export const dynamic='force-dynamic';
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
-export async function GET(request){
+async function handler(request){
  const base=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY||process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,service=process.env.SUPABASE_SERVICE_ROLE_KEY,token=request.cookies.get('nexus_portal_access_token')?.value;
  if(!base||!key||!service)return reply({},503);
  try{
@@ -16,8 +17,11 @@ export async function GET(request){
   const org=profiles[0].organization_id;
   const entitlement=await fetch(`${base}/rest/v1/rpc/nexus_chatbot_entitlement`,{method:'POST',headers,body:JSON.stringify({p_organization_id:org}),cache:'no-store'});
   if(!entitlement.ok)return reply({},503);if(!['CHATBOT_BASIC','CHATBOT_AI'].includes(await entitlement.json()))return reply({},403);
+  const context={base,headers:admin,organizationId:org,actor:user.id};
+  if(request.method==="POST")return await humanAction(request,context);
+  if(new URL(request.url).searchParams.get("view")==="media")return await humanMedia(request,context);
   if(new URL(request.url).searchParams.get("view")==="center"){
-   const result=await readInbox(request,{base,headers:admin,organizationId:org});
+   const result=await readInbox(request,context);
    return reply(result.data,result.status);
   }
   const rows=await read(`nexus_whatsapp_webhook_events?organization_id=eq.${encodeURIComponent(org)}&select=received_at,event_payload&order=received_at.desc&limit=100`);
@@ -33,3 +37,6 @@ export async function GET(request){
   return reply({latest,messages:[...messages.values()],limited:rows.length===100});
  }catch{return reply({},503);}
 }
+
+export const GET=handler;
+export const POST=handler;
