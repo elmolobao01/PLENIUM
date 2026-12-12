@@ -1,5 +1,5 @@
 import {benefitFor,commercialConcern,concernIntro} from './commercial-benefits.js';
-import {isPortalEntry,aliases,planSummary} from './institutional-catalog.js';
+import {isPortalEntry,aliases,planSummary,resumeEntry,commercialContinuation} from './institutional-catalog.js';
 import {profileTurn} from './commercial-profile.js';
 import {portfolio,recommend,liveOffers,eligible,money,norm} from '../commercial/portfolio.js';
 const names={unidades:'estabelecimentos',quartos:'quartos',usuarios:'pessoas que usarão o sistema',profissionais:'profissionais',alunos:'alunos',contratos:'contratos',pdvs:'PDVs',pets:'pets'};
@@ -13,6 +13,20 @@ export async function commercialMemory({job,message,base,headers,fetchImpl=fetch
  const r=await fetchImpl(url.toString(),{headers,cache:'no-store'});if(!r.ok)throw Error('commercial_memory_read');
  const rows=await r.json();if(!Array.isArray(rows)||rows.length>1)throw Error('commercial_memory_invalid');
  const state=rows[0]||{codes:[],revision:0};
+ const continueProposal=message==='pl:resume';
+ if(!continueProposal&&(resumeEntry(norm(message))||((state.codes.length||state.profile?.family)&&/^(ola|oi)$/.test(norm(message)))))return {state,key,result:commercialContinuation(state)};
+ if(continueProposal){
+  if(!state.codes.length){
+   const current=portfolio.find(product=>product.id===state.profile?.family);
+   if(!current)return {state,key,result:commercialContinuation(state)};
+   const missing=Object.keys(current.limits).filter(key=>!state.profile?.quantities?.[key]);
+   return {state,key,result:{type:'catalog',reply:missing.length?
+    'Para continuar sua consultoria de '+current.name+', informe a quantidade de '+missing.map(key=>names[key]||key).join(' e ')+'.':
+    'Sua consultoria de '+current.name+' está salva. Informe o plano ou o recurso que deseja revisar.',
+    options:[{id:'pl:'+current.id,title:'Ver soluções'},{id:'pl:home',title:'Menu principal'},{id:'pl:human',title:'Atendimento humano'}]}};
+  }
+  message='minha proposta';
+ }
  const q=norm(message);
  let profile=profileTurn(message,state.profile||{});
  if(/^(?:ola )?(?:gostaria de|quero) conhecer (?:as |os )?(?:solucoes|produtos)(?: da plenium)?$/.test(q))return {state,key};
@@ -22,9 +36,9 @@ export async function commercialMemory({job,message,base,headers,fetchImpl=fetch
  const inquiry=!simulation&&/^(?:quais|qual|quanto|como|o que|me explique|gostaria de saber|quero saber)\b/.test(q);
  const concern=commercialConcern(q);
  const objection=Boolean(concern)&&! /^(?:adicione|inclua|remova|retire|quero adicionar|quero remover)\b/.test(q);
- const reset=/^(nova proposta|limpar proposta|reiniciar proposta|nova negociacao|comecar de novo|reiniciar atendimento)$/.test(q);
+ const reset=/^(nova proposta|limpar proposta|reiniciar proposta|nova negociacao|comecar de novo)$/.test(q);
  const integrated=/\b(?:valor promocional|valores promocionais|preco integrado|aplicar promocao|configurar ecossistema)\b/.test(q);
- const show=/^(minha proposta|ver proposta|quanto ficou|qual o total|total da proposta|qual e a minha proposta atual|qual minha proposta|minha proposta atual|qual e a minha proposta|qual o valor total)$/.test(q);
+ const show=continueProposal||/^(minha proposta|ver proposta|quanto ficou|qual o total|total da proposta|qual e a minha proposta atual|qual minha proposta|minha proposta atual|qual e a minha proposta|qual o valor total)$/.test(q);
  const edit=/\b(adicionar|adicione|incluir|inclua|acrescentar|contratar|quero|retirar|remover|excluir|trocar|substituir|mudar|upgrade)\b/.test(q)||/^e se eu quiser\b/.test(q);
  const remove=/\b(retirar|remover|excluir|sem)\b/.test(q)&&!/\bsem ia\b/.test(q);
  const productText=norm(message.replace(/,/g,' e ')).replace(/\b(?:chatbot|chat bot|chat boot) (?:standard |basico )?(?:com (?:inteligencia artificial|ia)|sem ia)\b/g,m=>m.includes('sem ia')?'chatbot basico':'chatbot standard');
@@ -43,7 +57,7 @@ export async function commercialMemory({job,message,base,headers,fetchImpl=fetch
  const compare=/\b(comparar|comparacao|diferenca|diferencas)\b/.test(q)&&!explicitEdit;
  const customize=/\b(personalizar|personalizacao|customizar|customizacao)\b/.test(q)&&!explicitEdit;
  if(!exclusive&&!refused&&!budget&&!closing&&!compare&&!customize&&!objection&&!profile&&!reset&&!show&&!integrated&&!simulation&&!inquiry&&!(edit&&family.length&&!/\b(?:nao quero|nao preciso|nao incluir|nao adicionar|nao contratar)\b/.test(q)&&(!/\d/.test(q)||level)))return {state,key};
- const response=(reply,codes)=>({type:'catalog',reply,options:[{id:'pl:home',title:'Menu principal'},{id:'pl:offers',title:'Consultar ofertas'}],...(codes?{proposalCodes:codes}:{})});
+ const response=(reply,codes)=>({type:'catalog',reply,options:[{id:'pl:human',title:'Atendimento humano'},{id:'pl:home',title:'Menu principal'},{id:'pl:offers',title:'Consultar ofertas'}],...(codes?{proposalCodes:codes}:{})});
  const prior=state.profile||{};
  const declined=Array.isArray(prior.declinedFamilies)?prior.declinedFamilies:[];
  if(refused){const next=[...new Set([...declined,...family])];return {state,key,profile:{...prior,declinedFamilies:next,pendingWebsite:family.includes('WEBSITE')?false:prior.pendingWebsite},result:response('Tudo bem. Respeitaremos sua preferência e mantivemos sua proposta sem alterações. Caso queira retirar um produto já selecionado, informe qual.',state.codes)};}

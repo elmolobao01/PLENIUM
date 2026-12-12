@@ -70,7 +70,9 @@ export function createTransactionalLiveAdapters({
         validated.selected_reply.length > 4096) return { outcome:'rejected', error_code:'invalid_send_payload' };
     const options = validated.options;
     const interactive = job.organization_id === '11de735a-4dfb-4b8d-b817-bda83d6df03a' && job.phone_number_id === '1453993444467017' && Array.isArray(options) && options.length>0 && options.length<=10 && validated.selected_reply.length<=1024 && options.every(o=>typeof o.id==='string'&&o.id.startsWith('pl:')&&o.id.length<=200&&typeof o.title==='string'&&o.title.length<=24);
-    const payload = interactive ? {type:'interactive',interactive:{type:'list',body:{text:validated.selected_reply},action:{button:'Selecionar opção',sections:[{title:'PLENIUM',rows:options}]}}} : {type:'text',text:{body:validated.selected_reply,preview_url:false}};
+    const navigation=Array.isArray(options)&&options.length&&validated.selected_reply.length>1024?'\n\nDigite “menu principal” ou “atendimento humano” para continuar.':'';
+    const reply=validated.selected_reply.length+navigation.length<=4096?validated.selected_reply+navigation:validated.selected_reply;
+    const payload = interactive ? {type:'interactive',interactive:{type:'list',body:{text:validated.selected_reply},action:{button:'Selecionar opção',sections:[{title:'PLENIUM',rows:options}]}}} : {type:'text',text:{body:reply,preview_url:false}};
     // A timeout or malformed response is uncertain: NEVER retry automatically.
     const response = await fetchImpl(`https://graph.facebook.com/${metaApiVersion}/${job.phone_number_id}/messages`, {
       method:'POST', cache:'no-store', signal:AbortSignal.timeout(12000), headers:{ Authorization:`Bearer ${metaAccessToken}`, 'Content-Type':'application/json' },
@@ -97,7 +99,15 @@ export function createTransactionalLiveAdapters({
     try { acquired=await gate('automatic'); }
     catch {return {outcome:'rejected',error_code:'automation_gate_unavailable'};}
     if(!acquired)return {outcome:'rejected',error_code:'human_attendance_or_send_in_progress'};
-    try {return await transport(job,validated);}
+    try {
+      if(validated.humanRequested){
+        let queued;
+        try {queued=await gate('queue_human');}
+        catch {return {outcome:'rejected',error_code:'human_queue_unavailable'};}
+        if(!queued)return {outcome:'rejected',error_code:'human_queue_unavailable'};
+      }
+      return await transport(job,validated);
+    }
     finally {await gate('release').catch(()=>false);}
   };
   const jobAdapters = {

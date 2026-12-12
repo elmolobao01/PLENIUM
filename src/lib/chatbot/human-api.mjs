@@ -38,16 +38,25 @@ export async function humanMedia(request,ctx){
   const response=await fetch(`https://graph.facebook.com/${version}/${id}?phone_number_id=${channel}`,{
    headers:headersFor(token),cache:'no-store',signal:AbortSignal.timeout(8000),redirect:'error',
   });
-  if(!response.ok)return fail('A mídia não está mais disponível na Meta.',404);
+  if(!response.ok)return response.status===404||response.status===410?fail('Mídia expirada ou removida pela Meta.',404):fail('Falha ao consultar a mídia na Meta.',503);
   const metadata=await response.json();
   const download=new URL(metadata.url);
   if(download.protocol!=='https:'||download.hostname!=='lookaside.fbsbx.com'||download.port||download.username||download.password)
    return fail('Endereço de mídia indisponível.',404);
   const file=await fetch(download,{headers:headersFor(token),cache:'no-store',signal:AbortSignal.timeout(20000),redirect:'error'});
-  if(!file.ok||!file.body)return fail('A mídia não está mais disponível na Meta.',404);
+  if(!file.ok||!file.body)return file.status===404||file.status===410?fail('Mídia expirada ou removida pela Meta.',404):fail('Falha ao baixar a mídia.',503);
   const mime=file.headers.get('content-type')?.split(';')[0];
   if(!mediaTypes[mime])return fail('Formato de mídia indisponível.',415);
-  return new Response(file.body,{headers:{'Content-Type':mime,'Cache-Control':'private, no-store',
+  const maxBytes=16*1024*1024;
+  if(Number(metadata.file_size)>maxBytes||Number(file.headers.get('content-length'))>maxBytes){
+   await file.body.cancel();return fail('Arquivo acima de 16 MB.',413);
+  }
+  let received=0;
+  const bounded=file.body.pipeThrough(new TransformStream({transform(chunk,controller){
+   received+=chunk.byteLength;
+   if(received>maxBytes)controller.error(Error('media_size_limit'));else controller.enqueue(chunk);
+  }}));
+  return new Response(bounded,{headers:{'Content-Type':mime,'Cache-Control':'private, no-store',
    'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox",
    ...(mediaTypes[mime]==='document'?{'Content-Disposition':'attachment; filename="documento.pdf"'}:{})}});
  }catch{return fail('Não foi possível abrir a mídia.',503);}

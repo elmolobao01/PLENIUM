@@ -1,7 +1,8 @@
 import { commercialGuidance, guidanceKind } from './gemini-guidance.js';
 import { operationalGemini } from './gemini-operational.js';
 import { commercialMemory } from './commercial-memory.js';
-import { INSTITUTIONAL_ORG, institutionalCatalogReply } from './institutional-catalog.js';
+import { norm } from '../commercial/portfolio.js';
+import { INSTITUTIONAL_ORG, institutionalCatalogReply, commercialContinuation, humanEntry, resumeEntry } from './institutional-catalog.js';
 // Production-bound Supabase reader for the transactional chatbot.
 // Deliberately excludes claim, reserve, finalize, finish and Meta sending.
 // The executor remains locked until explicit approval for financial/send actions.
@@ -112,7 +113,10 @@ export function createTransactionalProductionReader({
       // One response policy for both plans; Standard AI fallback remains
       // blocked until an atomic AI quota reservation is implemented.
       const memory = institutional && process.env.CHATBOT_COMMERCIAL_MEMORY_ENABLED === 'true' ? await commercialMemory({job,message:body,base,headers,fetchImpl}) : null;
-      const catalog = memory?.result || await institutionalCatalogReply({ organizationId: job.organization_id, planCode: wallet.plan_code, config, message: body, base, headers, fetchImpl });
+      const intent=body.startsWith('pl:')?body:norm(body);
+      const humanRequested=institutional && humanEntry(intent);
+      const catalog = humanRequested ? {type:'human_requested',reply:'Sua solicitação foi encaminhada à equipe de atendimento da PLENIUM. Aguarde um atendente por aqui.'} :
+        memory?.result || (institutional&&(resumeEntry(intent)||body==='pl:resume') ? commercialContinuation(memory?.state) : null) || await institutionalCatalogReply({ organizationId: job.organization_id, planCode: wallet.plan_code, config, message: body, base, headers, fetchImpl });
       let result = catalog ? { ...catalog, allow: true, engine: 'rules' } : await selectChatbotReply({
         planCode: wallet.plan_code, config, message: body,
       });
@@ -122,15 +126,10 @@ export function createTransactionalProductionReader({
         const prePause = await pauseCheck({organizationId:job.organization_id,phoneNumberId:job.phone_number_id,contactPhone:job.contact_phone,fetchImpl,supabaseUrl:base,serviceRoleKey});
         if (!prePause?.allow) return {allow:false,reason:prePause?.reason || 'human_pause_unavailable'};
         const ai = await operationalGemini({job,planCode:wallet.plan_code,config,message:body,base,headers,fetchImpl});
-        if (ai) result = ai;
+        if (ai) result = {...ai,options:commercialContinuation(memory?.state).options};
       }
-      // Only the official institutional number may use this local fallback.
-      if (job.organization_id === INSTITUTIONAL_ORG &&
-          job.phone_number_id === '1453993444467017' &&
-          wallet.plan_code === 'CHATBOT_AI' &&
-          result?.reason === 'ai_not_authorized_or_budget_exhausted') {
-        result = { allow: true, engine: 'rules', type: 'institutional_fallback',
-          reply: 'A PLENIUM oferece soluções de gestão, websites, comércio eletrônico e automação de atendimento. Para conhecer os planos, informe o segmento ou produto de seu interesse. Para atendimento humano, entre em contato pelo e-mail contato@pleniumgestao.com.br.' };
+      if (institutional && (result?.reason === 'ai_not_authorized_or_budget_exhausted' || result?.type === 'fallback')) {
+        result = { ...commercialContinuation(memory?.state,true), allow:true, engine:'rules' };
       }
       if (result?.allow !== true) {
         return { allow: false, reason: result?.reason || 'response_unavailable' };
@@ -143,15 +142,15 @@ export function createTransactionalProductionReader({
       });
       if (!pause?.allow) return { allow: false, reason: pause?.reason || 'human_pause_unavailable' };
       // Optional public-fixture guidance; never changes commercial state or prices.
-      const kind = institutional && message.type === 'text' ? guidanceKind(result) : null;
+      const kind = institutional && !humanRequested && message.type === 'text' ? guidanceKind(result) : null;
       if (kind) {
         const phrase = await commercialGuidance({job,planCode:wallet.plan_code,config,kind,base,headers,fetchImpl,audit:details=>console.info('gemini_commercial_guidance',details)});
-        if (phrase && result.reply.length + phrase.length + 2 <= 4096) {
+        if (phrase && result.reply.length + phrase.length + 2 <= (result.options?.length ? 1024 : 4096)) {
           result = {...result, reply: phrase + '\n\n' + result.reply, engine:'ai'};
         }
       }
       if(institutional) console.info('gemini_commercial_response',{response_engine:result.engine,commercial_intent:kind||'other',gemini_enabled:process.env.CHATBOT_GEMINI_OPERATIONAL_ENABLED==='true'});
-      return { allow: true, reply: result.reply, response_type: result.type, response_engine: result.engine, options: institutional ? result.options : undefined, commercialHandoff: institutional ? result.commercialHandoff : undefined, commercialContext: memory && Array.isArray(result.proposalCodes) ? {revision:memory.state.revision,codes:result.proposalCodes,profile:memory.profile} : undefined };
+      return { allow: true, reply: result.reply, response_type: result.type, response_engine: result.engine, options: institutional ? result.options : undefined, commercialHandoff: institutional ? result.commercialHandoff : undefined, humanRequested, commercialContext: !humanRequested && memory && Array.isArray(result.proposalCodes) ? {revision:memory.state.revision,codes:result.proposalCodes,profile:memory.profile} : undefined };
     } catch {
       return { allow: false, reason: 'revalidation_unavailable' };
     }
