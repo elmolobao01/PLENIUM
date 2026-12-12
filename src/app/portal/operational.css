@@ -452,3 +452,13 @@
 .hotel-type-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.25rem 1rem}
 .hotel-type-tools{display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0}
 @media(max-width:600px){.hotel-type-options{grid-template-columns:1fr}}
+
+.plenium-queue-count {
+ display: inline-block;
+ margin-inline-start: .45rem;
+ padding: .1rem .5rem;
+ border-radius: 1rem;
+ background: #b42318;
+ color: white;
+ font-weight: 700;
+}
