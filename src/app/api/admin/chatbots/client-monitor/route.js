@@ -73,6 +73,12 @@ export async function GET(request) {
     }
     if(contract.status==="inactive")alerts.push("contract_inactive");
     if(contract.status==="unknown")alerts.push("contract_unknown");
+    const countResponse=await fetch(`${base}/rest/v1/rpc/nexus_chatbot_active_pause_count`,{
+      method:"POST",headers:{...admin,"Content-Type":"application/json"},cache:"no-store",body:JSON.stringify({p_org:org}),
+    });
+    if(!countResponse.ok)return respond({error:"Contagem de pausas indisponível."},503);
+    const activePauses=await countResponse.json();
+    if(!Number.isInteger(activePauses))return respond({error:"Contagem de pausas inválida."},503);
     return respond({
       contract,
       mode: "root_client_monitor_read_only", organization_id: org,
@@ -80,7 +86,7 @@ export async function GET(request) {
       chatbot: { configured: Boolean(config), active: config?.active === true, faq_entries: faq.length, valid_faq_entries: validFaq.length, faq_ready: validFaq.length > 0 },
       wallet: wallet ? { plan_code: wallet.plan_code, cycle_start: wallet.cycle_start, cycle_end: wallet.cycle_end, included_remaining: wallet.included_remaining, prepaid_remaining: wallet.prepaid_remaining } : { exists: false },
       outbound_operations: statusCounts,
-      human_pauses: { total: pauses.length, active: pauses.filter(x => Number.isFinite(Date.parse(x.pause_until)) && Date.parse(x.pause_until) > now).length },
+      human_pauses: { total: pauses.length, active: activePauses },
       recent_webhooks: { sampled: events.length, by_processing_status: eventCounts, last_received_at: events[0]?.received_at || null },
       alerts,
       diagnostics_complete: false,
