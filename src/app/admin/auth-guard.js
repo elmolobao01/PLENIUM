@@ -1,3 +1,4 @@
+import {authenticatedDisplayName} from "@/lib/auth/display-name.mjs";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
@@ -19,7 +20,7 @@ export async function requireAuthenticatedUser(allowedProfiles) {
   if (!response.ok) throw new Error("Autenticação temporariamente indisponível.");
   const user = await response.json();
   if (!user?.id) redirect("/login");
-  const membership = await fetch(`${URL}/rest/v1/nexus_user_profiles?select=profile,organization_id,active&user_id=eq.${encodeURIComponent(user.id)}&active=eq.true&limit=1`, {headers:{apikey:KEY,Authorization:`Bearer ${token}`},cache:"no-store"});
+  const membership = await fetch(`${URL}/rest/v1/nexus_user_profiles?select=profile,organization_id,active,full_name&user_id=eq.${encodeURIComponent(user.id)}&active=eq.true&limit=1`, {headers:{apikey:KEY,Authorization:`Bearer ${token}`},cache:"no-store"});
   if ([401,403].includes(membership.status)) redirect("/acesso-negado");
   if (!membership.ok) throw new Error("Consulta de perfil temporariamente indisponível.");
   const row = (await membership.json())?.[0];
@@ -29,6 +30,7 @@ export async function requireAuthenticatedUser(allowedProfiles) {
 
   return {
     user,
+    displayName:authenticatedDisplayName(user,row),
     profile,
     organizationId: organizationId || null,
   };

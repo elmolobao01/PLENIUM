@@ -7,7 +7,7 @@ export const metadata = {
 };
 
 export default async function AdminPage() {
-  const { user } = await requireAuthenticatedUser(["NEXUS_ROOT","NEXUS_ADMIN"]);
-  const name = user.user_metadata?.full_name?.trim() || user.user_metadata?.name?.trim();
-  return <AdminDashboard viewerName={name}/>;
+  const { displayName } = await requireAuthenticatedUser(["NEXUS_ROOT","NEXUS_ADMIN"]);
+
+  return <AdminDashboard viewerName={displayName||undefined}/>;
 }
