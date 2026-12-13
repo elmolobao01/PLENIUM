@@ -75,6 +75,7 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
  const teamTools=useChatbotTeams(endpoint,organizationId);
  const {teams,agents:roster,role,actor}=teamTools.directory;
  const me=roster.find(a=>a.id===actor);
+ const allowed=action=>me?.settings?.active!==false&&me?.settings?.[action]!==false;
  const [tab,setTab]=useState("");
  const [teamFilter,setTeamFilter]=useState("");
  const [agentFilter,setAgentFilter]=useState("");
@@ -215,7 +216,7 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
   setSelection(item);
  }
  async function act(action){
-  if(actionInFlight.current||!selection||thread?.busy)return;
+  if(actionInFlight.current||!selection||thread?.busy||!allowed(action))return;
   if(action==="send"&&(!thread?.mine||thread.mode!=="human"||(!draft.trim()&&!file)))return;
   actionInFlight.current=true;
   setBusyAction(true);setActionError("");
@@ -281,12 +282,12 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
      <p>{displayPhone(selection.contact)} · {modeLabel(thread?.mode,thread?.paused)}
       {thread?.owner?` · Atendente: ${thread.owner}`:""}{teamName(thread?.team_id)?` · ${teamName(thread.team_id)}`:""}</p>
      <div className={styles.controls}>
-      {thread?.mode!=="human"&&<button disabled={busyAction||thread?.busy} onClick={()=>act(thread?.mode==="closed"?"reopen":"assume")}>{thread?.mode==="closed"?"Reabrir":"Assumir"}</button>}
+      {thread?.mode&&thread.mode!=="human"&&allowed(thread.mode==="closed"?"reopen":"assume")&&<button disabled={busyAction||thread?.busy} onClick={()=>act(thread?.mode==="closed"?"reopen":"assume")}>{thread?.mode==="closed"?"Reabrir":"Assumir"}</button>}
       {(thread?.mine||thread?.can_manage)&&<>
-       {!thread?.paused&&<button disabled={busyAction||thread?.busy} onClick={()=>act("pause")}>Pausar chatbot</button>}
-       {thread?.paused&&<button disabled={busyAction||thread?.busy} onClick={()=>act("resume")}>Retomar chatbot</button>}
-       {thread?.mode!=="closed"&&<button disabled={busyAction||thread?.busy} onClick={()=>act("close")}>Encerrar e retomar chatbot</button>}
-       {["human","waiting"].includes(thread?.mode)&&<details><summary>Transferir atendimento</summary>
+       {!thread?.paused&&allowed("pause")&&<button disabled={busyAction||thread?.busy} onClick={()=>act("pause")}>Pausar chatbot</button>}
+       {thread?.paused&&allowed("resume")&&<button disabled={busyAction||thread?.busy} onClick={()=>act("resume")}>Retomar chatbot</button>}
+       {thread?.mode!=="closed"&&allowed("close")&&<button disabled={busyAction||thread?.busy} onClick={()=>act("close")}>Encerrar e retomar chatbot</button>}
+       {["human","waiting"].includes(thread?.mode)&&allowed("transfer")&&<details><summary>Transferir atendimento</summary>
         <label>Equipe de destino<select value={destination} onChange={e=>{setDestination(e.target.value);setTarget("");}}><option value="">Equipe atual</option><option value="00000000-0000-0000-0000-000000000000">Fila geral</option>{teams.filter(t=>t.settings.active!==false).map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
         {(()=>{const choices=(destination?roster.filter(a=>a.settings?.active!==false&&a.settings?.assume!==false&&(destination==="00000000-0000-0000-0000-000000000000"||a.settings?.teams?.includes(destination))):agents).filter(a=>a.id!==actor);
          return choices.length?<label>Atendente<select value={target} onChange={e=>setTarget(e.target.value)}><option value="">Fila da equipe</option>{choices.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>:<p>Nenhum atendente elegível. Selecione uma equipe para encaminhar à fila.</p>;
@@ -320,7 +321,7 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
      </div>
      {actionError&&<p role="alert" className={styles.notice}>{actionError}</p>}
      {thread?.busy&&<p role="status" className={styles.notice}>Envio em andamento ou aguardando conciliação.</p>}
-     {thread?.mine&&thread?.mode==="human"&&<form className={styles.composer} onSubmit={event=>{event.preventDefault();act("send");}}>
+     {thread?.mine&&thread?.mode==="human"&&allowed("send")&&<form className={styles.composer} onSubmit={event=>{event.preventDefault();act("send");}}>
       <textarea rows={Math.min(6,Math.max(1,draft.split("\n").length))} aria-label="Mensagem" onKeyDown={e=>{
        if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing&&window.matchMedia("(pointer: fine)").matches){e.preventDefault();if(!busyAction&&!thread.busy&&(draft.trim()||file))e.currentTarget.form.requestSubmit();}
       }} value={draft} maxLength={file?1024:4096} placeholder="Digite uma mensagem"
