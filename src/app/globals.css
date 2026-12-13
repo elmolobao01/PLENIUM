@@ -2957,3 +2957,7 @@ body { margin: 0; }
 .chatbot-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(160px,1fr)); gap: 12px; }
 .chatbot-metrics > div { border: 1px solid #dce5f2; border-radius: 12px; padding: 16px; background: #f8fafc; }
 .chatbot-metrics strong { display: block; font-size: 24px; color: #163a70; }
+
+.root2-content:has(.root-chatbots [aria-label="Central de atendimento"]) {
+  padding-block: 10px 8px;
+}
