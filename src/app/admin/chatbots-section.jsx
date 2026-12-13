@@ -117,19 +117,19 @@ export default function ChatbotsSection({queueOrganization}={}) {
 
   const active = connections.filter((item) => activeStatuses.has(String(item.connection_status || "").toLowerCase())).length;
   return (
-    <section className="root-chatbots" style={{ display: "grid", gap: 18 }}>
-      <div className="root2-hero"><div>
+    <section className="root-chatbots" style={{ display: "grid", gap: tab==="Conversas"?8:18 }}>
+      {tab!=="Conversas"&&<div className="root2-hero"><div>
         <span>PLENIUM CHATBOTS · CENTRO DE OPERAÇÕES</span>
         <h2>Atendimento conectado ao seu negócio.</h2>
         <p>Gerencie as conexões WhatsApp, os chatbots contratados e a operação dos clientes em um módulo independente.</p>
-      </div></div>
-      <nav aria-label="Seções de PLENIUM Chatbots" style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: 12, border: "1px solid #dce5f2", borderRadius: 12, background: "white" }}>
+      </div></div>}
+      <nav aria-label="Seções de PLENIUM Chatbots" style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: tab==="Conversas"?6:12, border: "1px solid #dce5f2", borderRadius: 12, background: "white" }}>
         {sections.map((name) => <button key={name} type="button" onClick={() => setTab(name)} aria-current={tab === name ? "page" : undefined}
           style={{ padding: "10px 13px", border: "1px solid #dce5f2", borderRadius: 9, background: tab === name ? "#eaf2ff" : "#fff", color: "#163a70", cursor: "pointer", fontWeight: tab === name ? 700 : 500 }}>{name}</button>)}
       </nav>
-      <div style={{ background: "white", border: "1px solid #dce5f2", borderRadius: 14, padding: 24, minHeight: 220 }}>
-        <small style={{ color: "#416da4", fontWeight: 700 }}>PLENIUM CHATBOTS</small>
-        <h3 style={{ marginTop: 8 }}>{tab}</h3>
+      <div style={{ background: "white", border: "1px solid #dce5f2", borderRadius: 14, padding: tab==="Conversas"?10:24, minHeight: tab==="Conversas"?0:220 }}>
+        {tab!=="Conversas"&&<><small style={{ color: "#416da4", fontWeight: 700 }}>PLENIUM CHATBOTS</small>
+        <h3 style={{ marginTop: 8 }}>{tab}</h3></>}
         {tab === "Conexões Meta" ? <>
           <p>Conexões WhatsApp Business vinculadas às organizações cadastradas na PLENIUM.</p>
           <MetaSystemTokenValidation />

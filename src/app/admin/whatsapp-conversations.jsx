@@ -39,9 +39,8 @@ export default function WhatsAppConversations({queueOrganization}={}) {
     } catch (err) { setReadiness(null); setReadinessError(err.message || "Consulta indisponível."); }
     finally { setChecking(false); }
   }, [org]);
-  return <section aria-label="Mensagens recebidas do WhatsApp oficial" style={{ display: "grid", gap: 12 }}>
-    <p>Histórico de mensagens disponíveis nos eventos do WhatsApp da organização selecionada.</p>
-    <label>Organização <select disabled={directory.loading||!directory.organizations.length} value={org} onChange={e=>{setReadiness(null);setReadinessError("");setOrg(e.target.value);}}><option value="">Selecione</option>{org&&!directory.organizations.some(row=>row.id===org)&&<option value={org}>Organização da fila</option>}{directory.organizations.map(({id,name})=><option key={id} value={id}>{name||"Organização sem nome"}</option>)}</select></label>
+  const organizationSelector=<label>Organização <select disabled={directory.loading||!directory.organizations.length} value={org} onChange={e=>{setReadiness(null);setReadinessError("");setOrg(e.target.value);}}><option value="">Selecione</option>{org&&!directory.organizations.some(row=>row.id===org)&&<option value={org}>Organização da fila</option>}{directory.organizations.map(({id,name})=><option key={id} value={id}>{name||"Organização sem nome"}</option>)}</select></label>;
+  const directoryStatus=<>
     {directory.loading&&<p role="status">Carregando organizações…</p>}
     {directory.error&&<p role="alert">{directory.error} <button type="button" onClick={()=>setRevision(n=>n+1)}>Tentar novamente</button></p>}
     {!directory.loading&&!directory.error&&!directory.organizations.length&&<p>Nenhuma organização cadastrada nesta página.</p>}
@@ -49,6 +48,9 @@ export default function WhatsAppConversations({queueOrganization}={}) {
       <button type="button" disabled={offset===0||directory.loading||checking} onClick={()=>changePage(offset-100)}>Página anterior</button>{" "}
       <button type="button" disabled={!directory.more||directory.loading||checking} onClick={()=>changePage(offset+100)}>Próxima página</button>
     </div>}
+  </>;
+  const diagnostics=<>
+    {directoryStatus}
     <details><summary>Diagnóstico operacional</summary>
     <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
       <button type="button" onClick={checkReadiness} disabled={checking||!org}>{checking ? "Verificando..." : "Verificar prontidão do chatbot"}</button>
@@ -62,6 +64,8 @@ export default function WhatsAppConversations({queueOrganization}={}) {
       {Array.isArray(readiness.next_blockers) && readiness.next_blockers.length > 0 && <p>Bloqueios atuais: {readiness.next_blockers.join(", ")}.</p>}
     </aside>}
     </details>
-    {org&&<ConversationCenter key={org} organizationId={org} initialFilter={org===queueOrganization?"waiting":""} endpoint="/api/admin/chatbots/conversations"/>}
+  </>;
+  return <section aria-label="Central de atendimento">
+    {org?<ConversationCenter key={org} organizationId={org} initialFilter={org===queueOrganization?"waiting":""} endpoint="/api/admin/chatbots/conversations" organizationSelector={organizationSelector} diagnostics={diagnostics}/>:<>{organizationSelector}{diagnostics}</>}
   </section>;
 }
