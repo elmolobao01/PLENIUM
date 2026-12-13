@@ -1,4 +1,4 @@
-import {drainHandoffAcks} from "@/lib/chatbot/handoff-ack.mjs";
+import {drainHandoffAcks} from "../../../../lib/chatbot/handoff-ack.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export const maxDuration=60;
@@ -13,6 +13,6 @@ export async function GET(request){
     .then(r=>{if(!r.ok)throw Error("dispatch");return r.json();}),
   drainHandoffAcks({base,service}),
  ]);
- const ok=dispatch.status==="fulfilled"&&acks.status==="fulfilled";
+ const ok=dispatch.status==="fulfilled"&&acks.status==="fulfilled"&&!acks.value.includes("needs_review");
  return Response.json({ok,assigned:dispatch.value??null,acknowledgements:acks.value??null},{status:ok?200:503,headers:{"Cache-Control":"no-store"}});
 }
