@@ -89,6 +89,16 @@ export async function POST(request) {
       console.error("whatsapp_event_persist_failed", { status: stored.status });
       return response({ error: "Event persistence failed" }, 503);
     }
+    const clientInbound=records.filter(r=>
+      !(r.organization_id==="11de735a-4dfb-4b8d-b817-bda83d6df03a"&&r.phone_number_id==="1453993444467017") &&
+      r.event_payload.entry.some(e=>e.changes.some(c=>c.field==="messages"&&c.value?.messages?.length))
+    );
+    for(const {event_hash} of clientInbound){
+      const routed=await fetch(`${base}/rest/v1/rpc/nexus_chatbot_route_client_event`,{
+        method:"POST",headers,cache:"no-store",signal:AbortSignal.timeout(5000),body:JSON.stringify({event_key:event_hash}),
+      });
+      if(!routed.ok)return response({error:"Human routing temporarily unavailable"},503);
+    }
     // Optional admission only; does not send or debit. Off until SQL migration
     // and tenant controls are confirmed. Event persistence remains unchanged.
     const admissionEnabled = process.env.CHATBOT_INBOUND_QUEUE_ADMISSION_ENABLED === "true";
