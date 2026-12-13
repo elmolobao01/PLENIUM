@@ -1,17 +1,13 @@
 "use client";
 
 import {useEffect,useRef,useState} from "react";
+import {displayPhone,whatsappPreview,whatsappSegments} from "./whatsapp-presentation.mjs";
 import styles from "./chatbot-conversation-center.module.css";
 
 const empty = [];
 const kinds = {image:"Imagem",audio:"Áudio",video:"Vídeo",document:"Documento",sticker:"Figurinha",location:"Localização"};
 const statuses = {sent:"Enviada",delivered:"Entregue",read:"Lida",failed:"Falha no envio"};
 const keyFor = item => JSON.stringify([item.channel,item.contact]);
-function displayPhone(phone){
- const digits=String(phone||'');
- if(/^55[1-9][0-9][0-9]{8,9}$/.test(digits))return `(${digits.slice(2,4)}) ${digits.slice(4,-4)}-${digits.slice(-4)}`;
- return /^\d{7,15}$/.test(digits)?'+'+digits:digits;
-}
 const date = value => new Date(value).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"});
 const snippet = item => item.body || kinds[item.kind] || (item.kind==="unsupported"?"Mensagem de tipo não suportado":"Conteúdo não recebido");
 
@@ -20,6 +16,14 @@ async function load(endpoint, params, signal) {
  const data = await response.json();
  if(!response.ok)throw Error(data.message || "Não foi possível consultar as conversas.");
  return data;
+}
+
+function FormattedMessage({text}){
+ return whatsappSegments(text).map(({kind,text},index)=>{
+  if(kind==="text")return text;
+  const Tag=kind;
+  return <Tag key={index}>{text}</Tag>;
+ });
 }
 
 function MessageMedia({url,kind}){
@@ -81,6 +85,26 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
  const [historyError,setHistoryError]=useState("");
  const [reload,setReload]=useState(0);
  const history=useRef(null);
+ const workspace=useRef(null);
+ useEffect(()=>{
+  const element=workspace.current;
+  if(!element)return;
+  function measure(){
+   const top=element.getBoundingClientRect().top+window.scrollY;
+   element.style.setProperty("--workspace-top",`${Math.ceil(top)}px`);
+  }
+  const observer=new ResizeObserver(measure);
+  const container=element.parentElement;
+  for(const child of container.children)if(child!==element)observer.observe(child);
+  const mutations=new MutationObserver(()=>{
+   for(const child of container.children)if(child!==element)observer.observe(child);
+   measure();
+  });
+  mutations.observe(container,{childList:true});
+  window.addEventListener("resize",measure);
+  measure();
+  return ()=>{observer.disconnect();mutations.disconnect();window.removeEventListener("resize",measure);};
+ },[]);
  const previousPage=useRef(null);
  const firstLoad=useRef(true);
  const scope=organizationId?{organization_id:organizationId}:{};
@@ -201,13 +225,13 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
   {wallet&&<p>Franquia disponível: {wallet.included} de {wallet.allowance} · Créditos adicionais: {wallet.extra}</p>}
   {counts&&<p role="status" className={styles.notice}>{counts.waiting} aguardando atendente · {counts.active} em atendimento humano</p>}
   {listError&&<p role="alert">{listError}</p>}
-  <div className={styles.workspace}>
+  <div className={styles.workspace} ref={workspace}>
    <aside aria-label="Conversas">
     <p role="status">{threads.slice(0,30).reduce((total,item)=>total+Number(item.unseen||0),0)} mensagem(ns) não vista(s) nesta página</p>
     {threads.slice(0,30).map(item=><button className={styles.thread}
      key={keyFor(item)} type="button" aria-pressed={selection&&keyFor(selection)===keyFor(item)} onClick={()=>open(item)}>
      <strong>{item.name||displayPhone(item.contact)}</strong><small>{displayPhone(item.contact)} · {date(item.sent_at)}</small>
-     <span>{snippet(item)}</span><small>{modeLabel(item.mode,item.paused)}{item.owner?` · ${item.owner}`:""}{item.unseen>0&&<b className={styles.badge} aria-label={`${item.unseen} não vistas`}>{item.unseen}</b>}</small>
+     <span>{whatsappPreview(snippet(item))}</span><small>{modeLabel(item.mode,item.paused)}{item.owner?` · ${item.owner}`:""}{item.unseen>0&&<b className={styles.badge} aria-label={`${item.unseen} não vistas`}>{item.unseen}</b>}</small>
     </button>)}
     {!threads.length&&!listError&&<p>Nenhuma conversa encontrada.</p>}
     {offset>0&&<button type="button" onClick={()=>setOffset(n=>n-30)}>Página anterior</button>}
@@ -235,7 +259,7 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
      {(older.length?moreOlder:messages.length>30)&&<button type="button" onClick={loadOlder} disabled={loadingOlder}>Carregar mensagens anteriores</button>}
      {unique.map(item=><article key={item.meta_id} className={item.direction==="inbound"?styles.inbound:styles.outbound}>
       <small>{date(item.sent_at)} · {item.human?"Atendente PLENIUM":item.direction==="automatic"?"Resposta automática":item.direction==="echo"?"Enviada pelo WhatsApp conectado":"Recebida"}</small>
-      <p>{item.body_missing?"Conteúdo automático não registrado no histórico":snippet(item)}</p>
+      <p><FormattedMessage text={item.body_missing?"Conteúdo automático não registrado no histórico":snippet(item)}/></p>
       {item.menu?.action?.sections?.length>0&&<details><summary>{item.menu.action.button||"Opções do menu enviado"}</summary>
        {item.menu.action.sections.map((section,index)=><div key={index}><strong>{section.title}</strong><ul>
         {(section.rows||[]).map(row=><li key={row.id}>{row.title}{row.description?` · ${row.description}`:""}</li>)}
