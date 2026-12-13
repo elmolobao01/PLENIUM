@@ -101,7 +101,7 @@ export function createTransactionalLiveAdapters({
       if(validated.humanRequested){
         const response=await fetchImpl(`${base}/rest/v1/rpc/nexus_chatbot_team_handoff`,{
           method:'POST',headers,cache:'no-store',signal:AbortSignal.timeout(5000),
-          body:JSON.stringify({o:organizationId,c:phoneNumberId,p:job.contact_phone,l:lock,context:validated.routing||{}}),
+          body:JSON.stringify({o:organizationId,c:phoneNumberId,p:job.contact_phone,l:lock,context:{...validated.routing,source:job.message_id}}),
         }).catch(()=>null);
         const queued=response?.ok?await response.json().catch(()=>null):null;
         if(!queued?.ok)return {outcome:'rejected',error_code:'human_queue_unavailable'};

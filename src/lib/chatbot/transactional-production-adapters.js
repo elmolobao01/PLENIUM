@@ -115,9 +115,14 @@ export function createTransactionalProductionReader({
       const routing={subject:message.type==='text'?body.slice(0,200):null,intent,option};
       // Opt-in routing uses a tenant-owned policy; the institutional menu keeps its original IDs.
       const policy=await read('nexus_chatbot_team_policy',{org:`eq.${job.organization_id}`,select:'settings',limit:'1'}).catch(()=>[]);
+      if(!institutional && policy.length){
+        const routedEvent=await one("nexus_chatbot_routes_v3",{org,channel:"eq."+job.phone_number_id,source:"eq."+job.message_id,select:"kind"});
+        if(routedEvent && routedEvent.kind!=="context")return {allow:false,reason:"handoff_already_registered"};
+      }
       const rules=policy?.[0]?.settings?.rules;
-      const routed=Array.isArray(rules)&&rules.some(rule=>typeof routing[rule.field]==='string'&&routing[rule.field].trim().toLowerCase()===rule.value?.trim().toLowerCase());
-      const humanRequested=(institutional&&humanEntry(intent))||Boolean(routed)||(!institutional&&message.type==='text'&&humanEntry(intent));
+      const match=Array.isArray(rules)&&rules.filter(rule=>rule.active!==false&&typeof routing[rule.field]==='string'&&routing[rule.field].trim().toLowerCase()===rule.value?.trim().toLowerCase()).sort((a,b)=>(a.priority??100)-(b.priority??100))[0];
+      const routed=match?.human===true;
+      const humanRequested=intent==="atendente"||(intent==="whatsapp externo"&&policy?.[0]?.settings?.mode==="hybrid"&&policy[0].settings.fallback?.includes("choice"))||(institutional&&humanEntry(intent))||Boolean(routed)||(!institutional&&message.type==='text'&&humanEntry(intent));
       if(interactive&&!humanRequested&&(!institutional||!body.startsWith('pl:')))return {allow:false,reason:'unsupported_message_type'};
       const memory = institutional && process.env.CHATBOT_COMMERCIAL_MEMORY_ENABLED === 'true' ? await commercialMemory({job,message:body,base,headers,fetchImpl}) : null;
       const catalog = humanRequested ? {type:'human_requested',reply:institutional?'Sua solicitação foi encaminhada à equipe de atendimento da PLENIUM. Aguarde um atendente por aqui.':'Sua solicitação de atendimento foi registrada. Aguarde um atendente por aqui.'} :
