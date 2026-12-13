@@ -1,4 +1,5 @@
 "use client";
+import ChatbotTeamWorkspace,{useChatbotTeams,availabilityLabels} from "./chatbot-team-workspace";
 
 import {useEffect,useRef,useState} from "react";
 import {displayPhone,whatsappPreview,whatsappSegments} from "./whatsapp-presentation.mjs";
@@ -14,7 +15,7 @@ const snippet = item => item.body || kinds[item.kind] || (item.kind==="unsupport
 async function load(endpoint, params, signal) {
  const response = await fetch(endpoint+"?"+new URLSearchParams({view:"center",...params}),{cache:"no-store",signal});
  const data = await response.json();
- if(!response.ok)throw Error(data.message || "Não foi possível consultar as conversas.");
+ if(!response.ok)throw Object.assign(Error(data.message || "Não foi possível consultar as conversas."),{status:response.status});
  return data;
 }
 
@@ -71,6 +72,18 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
  const [agents,setAgents]=useState(empty);
  const [events,setEvents]=useState(empty);
  const [target,setTarget]=useState("");
+ const teamTools=useChatbotTeams(endpoint,organizationId);
+ const {teams,agents:roster,role,actor}=teamTools.directory;
+ const me=roster.find(a=>a.id===actor);
+ const [tab,setTab]=useState("");
+ const [teamFilter,setTeamFilter]=useState("");
+ const [agentFilter,setAgentFilter]=useState("");
+ const [destination,setDestination]=useState("");
+ const [reason,setReason]=useState("");
+ const [notes,setNotes]=useState("");
+ const [availabilityError,setAvailabilityError]=useState("");
+ const teamName=id=>teams.find(t=>t.id===id)?.name;
+
  const [busyAction,setBusyAction]=useState(false);
  const [actionError,setActionError]=useState("");
  const [draft,setDraft]=useState("");
@@ -124,7 +137,7 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
    if(busy||document.hidden)return;
    busy=true;
    try{
-    const data=await load(endpoint,{...(organizationId?{organization_id:organizationId}:{}),search,offset,filter},controller.signal);
+    const data=await load(endpoint,{...(organizationId?{organization_id:organizationId}:{}),search,offset,filter,team:teamFilter,agent:agentFilter},controller.signal);
     if(!controller.signal.aborted){setThreads(data.threads||empty);setWallet(data.wallet||null);setCounts(data.counts||null);setListError("");}
    }catch(e){if(!controller.signal.aborted){setListError(e.message);}}
    finally{busy=false;}
@@ -133,7 +146,7 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
   const timer=setInterval(refresh,30000);
   document.addEventListener("visibilitychange",refresh);
   return()=>{controller.abort();clearInterval(timer);document.removeEventListener("visibilitychange",refresh);};
- },[endpoint,organizationId,search,offset,filter,reload]);
+ },[endpoint,organizationId,search,offset,filter,teamFilter,agentFilter,reload]);
  const channel=selection?.channel;
  const contact=selection?.contact;
  useEffect(()=>{
@@ -160,7 +173,7 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
      }
     }
     setHistoryError("");
-   }catch(e){if(!controller.signal.aborted){setHistoryError(e.message);}}
+   }catch(e){if(!controller.signal.aborted){if(e.status===403){setMessages(empty);setOlder(empty);setThread(null);setEvents(empty);setAgents(empty);}setHistoryError(e.message);}}
    finally{busy=false;}
   }
   refresh();
@@ -195,7 +208,7 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
   if(busyAction)return;
   if(!selection||keyFor(selection)!==keyFor(item)){
    setMessages(empty);setOlder(empty);setMoreOlder(true);setHistoryError("");setLoadingOlder(false);
-   setThread(null);setEvents(empty);setTarget("");setActionError("");setDraft("");setFile(null);setRequestId("");
+   setThread(null);setEvents(empty);setTarget("");setDestination("");setReason("");setNotes("");setActionError("");setDraft("");setFile(null);setRequestId("");
    if(fileInput.current)fileInput.current.value="";
    seen.current="";firstLoad.current=true;followLatest.current=true;
   }
@@ -209,10 +222,12 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
   const sendId=action==="send"?(requestId||crypto.randomUUID()):null;
   if(sendId)setRequestId(sendId);
   try{
-   const response=await post({action,channel,contact,target,text:draft,attachment:file,request_id:sendId});
+   const response=await post({action,channel,contact,target,team:destination,reason,notes,text:draft,attachment:file,request_id:sendId});
    const result=await response.json();
    if(!response.ok)throw Error(result.message||"Não foi possível concluir a ação.");
    window.dispatchEvent(new Event("plenium:chatbot-queue"));
+   if(action==="assume"&&filter==="waiting"){setFilter("human");setOffset(0);}
+   if(action==="transfer"){setTarget("");setDestination("");setReason("");setNotes("");}
    if(action==="send"){
     setDraft("");setFile(null);setRequestId("");
     if(fileInput.current)fileInput.current.value="";
@@ -221,15 +236,27 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
   finally{actionInFlight.current=false;setBusyAction(false);setReload(n=>n+1);}
  }
  const modeLabel=(mode,paused=false)=>mode==="automatic"&&paused?"Pausado manualmente":({waiting:"Aguardando atendente",human:"Humano",closed:"Encerrado",automatic:"Automatizado"}[mode]||"Automatizado");
- const auditLabel=action=>({queue_human:"Solicitou atendimento",assume:"Assumiu",reopen:"Reabriu",transfer:"Transferiu",close:"Encerrou",pause:"Pausou",resume:"Retomou",send:"Reservou envio",accepted:"Envio aceito",rejected:"Envio rejeitado",uncertain:"Envio incerto"}[action]||action);
+ const auditLabel=action=>({queue_human:"Solicitou atendimento",auto_assign:"Distribuição automática",assume:"Assumiu",reopen:"Reabriu",transfer:"Transferiu",close:"Encerrou",pause:"Pausou",resume:"Retomou",send:"Reservou envio",accepted:"Envio aceito",rejected:"Envio rejeitado",uncertain:"Envio incerto"}[action]||action);
  return <section className={styles.center} aria-label="Central de conversas">
   <div className={styles.filters}>
    {organizationSelector}
+   {role&&<nav aria-label="Gestão de atendimento" className={styles.controls}>
+    {["Conversas","Atendentes","Equipes",...(role==="admin"?["Distribuição"]:[]),...(role!=="agent"?["Indicadores"]:[])].map(name=><button type="button" key={name} aria-pressed={(tab||"Conversas")===name} onClick={()=>setTab(name==="Conversas"?"":name)}>{name}</button>)}
+   </nav>}
+   {me?.settings&&<label>Disponibilidade<select value={me.settings.availability||"offline"} onChange={async e=>{
+    setAvailabilityError("");try{await teamTools.call("presence",{availability:e.target.value});await teamTools.refresh();}catch(err){setAvailabilityError(err.message);}
+   }}>{Object.entries(availabilityLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>}
+   {me?.settings&&<span>{me.active_count}/{me.settings.capacity||5} ativos · {me.present?"Presente":"Sem presença recente"}</span>}
+   {availabilityError&&<span role="alert">{availabilityError}</span>}
+   {tab&&<ChatbotTeamWorkspace tab={tab} tools={teamTools}/>}
+   {!tab&&<>
    <label>Pesquisar contato ou mensagem<input type="search" value={input} maxLength={120} onChange={e=>setInput(e.target.value)}/></label>
-   <label>Situação<select value={filter} onChange={e=>{setFilter(e.target.value);setOffset(0);}}>
+   <label>Situação<select aria-label="Situação" value={filter} onChange={e=>{setFilter(e.target.value);setOffset(0);}}>
     <option value="">Todas</option><option value="unseen">Não vistas</option><option value="waiting">Aguardando atendimento</option><option value="paused">Pausadas</option><option value="mine">Meus atendimentos</option><option value="automatic">Automatizadas</option><option value="human">Atendimento humano</option><option value="closed">Encerradas</option>
    </select></label>
-   <button type="button" onClick={()=>setReload(n=>n+1)}>Atualizar</button>
+   {teams.length>0&&<label>Equipe<select aria-label="Equipe" value={teamFilter} onChange={e=>{setTeamFilter(e.target.value);setOffset(0);}}><option value="">Todas</option><option value="00000000-0000-0000-0000-000000000000">Fila geral</option>{teams.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>}
+   {roster.length>0&&<label>Atendente<select aria-label="Atendente" value={agentFilter} onChange={e=>{setAgentFilter(e.target.value);setOffset(0);}}><option value="">Todos</option>{roster.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
+   <button type="button" onClick={()=>setReload(n=>n+1)}>Atualizar</button></>}
   </div>
   {diagnostics}
   <div className={styles.indicators} role="status">
@@ -238,12 +265,12 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
    <span>Não vistas nesta página <b>{threads.slice(0,30).reduce((total,item)=>total+Number(item.unseen||0),0)}</b></span>
   </div>
   {listError&&<p role="alert">{listError}</p>}
-  <div className={styles.workspace} ref={workspace}>
+  <div className={styles.workspace} ref={workspace} style={tab?{display:"none"}:undefined}>
    <aside aria-label="Conversas">
     {threads.slice(0,30).map(item=><button className={styles.thread}
      data-mode={item.mode==="automatic"&&item.paused?"paused":item.mode} key={keyFor(item)} type="button" aria-pressed={selection&&keyFor(selection)===keyFor(item)} onClick={()=>open(item)}>
      <strong>{item.name||displayPhone(item.contact)}</strong><small>{displayPhone(item.contact)} · {date(item.sent_at)}</small>
-     <span>{whatsappPreview(snippet(item))}</span><small>{modeLabel(item.mode,item.paused)}{item.owner?` · ${item.owner}`:""}{item.unseen>0&&<b className={styles.badge} aria-label={`${item.unseen} não vistas`}>{item.unseen}</b>}</small>
+     <span>{whatsappPreview(snippet(item))}</span><small>{modeLabel(item.mode,item.paused)}{item.owner?` · ${item.owner}`:""}{teamName(item.team_id)?` · ${teamName(item.team_id)}`:""}{item.unseen>0&&<b className={styles.badge} aria-label={`${item.unseen} não vistas`}>{item.unseen}</b>}</small>
     </button>)}
     {!threads.length&&!listError&&<p>Nenhuma conversa encontrada.</p>}
     {offset>0&&<button type="button" onClick={()=>setOffset(n=>n-30)}>Página anterior</button>}
@@ -252,20 +279,26 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
    <div className={styles.detail}>
     {selection?<><header className={styles.contactHeader}><h4>{selection.name||displayPhone(selection.contact)}</h4>
      <p>{displayPhone(selection.contact)} · {modeLabel(thread?.mode,thread?.paused)}
-      {thread?.owner?` · Atendente: ${thread.owner}`:""}</p>
+      {thread?.owner?` · Atendente: ${thread.owner}`:""}{teamName(thread?.team_id)?` · ${teamName(thread.team_id)}`:""}</p>
      <div className={styles.controls}>
       {thread?.mode!=="human"&&<button disabled={busyAction||thread?.busy} onClick={()=>act(thread?.mode==="closed"?"reopen":"assume")}>{thread?.mode==="closed"?"Reabrir":"Assumir"}</button>}
       {(thread?.mine||thread?.can_manage)&&<>
        {!thread?.paused&&<button disabled={busyAction||thread?.busy} onClick={()=>act("pause")}>Pausar chatbot</button>}
        {thread?.paused&&<button disabled={busyAction||thread?.busy} onClick={()=>act("resume")}>Retomar chatbot</button>}
        {thread?.mode!=="closed"&&<button disabled={busyAction||thread?.busy} onClick={()=>act("close")}>Encerrar e retomar chatbot</button>}
-       {thread?.mode==="human"&&<><select aria-label="Atendente para transferência" value={target} onChange={e=>setTarget(e.target.value)}>
-        <option value="">Selecione um atendente</option>{agents.map(agent=><option key={agent.id} value={agent.id}>{agent.name}</option>)}
-       </select><button disabled={!target||busyAction||thread?.busy} onClick={()=>act("transfer")}>Transferir</button></>}
+       {["human","waiting"].includes(thread?.mode)&&<details><summary>Transferir atendimento</summary>
+        <label>Equipe de destino<select value={destination} onChange={e=>{setDestination(e.target.value);setTarget("");}}><option value="">Equipe atual</option><option value="00000000-0000-0000-0000-000000000000">Fila geral</option>{teams.filter(t=>t.settings.active!==false).map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+        {(()=>{const choices=(destination?roster.filter(a=>a.settings?.active!==false&&a.settings?.assume!==false&&(destination==="00000000-0000-0000-0000-000000000000"||a.settings?.teams?.includes(destination))):agents).filter(a=>a.id!==actor);
+         return choices.length?<label>Atendente<select value={target} onChange={e=>setTarget(e.target.value)}><option value="">Fila da equipe</option>{choices.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>:<p>Nenhum atendente elegível. Selecione uma equipe para encaminhar à fila.</p>;
+        })()}
+        <label>Motivo<input value={reason} maxLength={250} onChange={e=>setReason(e.target.value)}/></label>
+        <label>Observação interna<textarea rows={2} maxLength={1000} value={notes} onChange={e=>setNotes(e.target.value)}/></label>
+        <button disabled={(!target&&!destination)||!reason.trim()||busyAction||thread?.busy} onClick={()=>act("transfer")}>Transferir</button>
+       </details>}
       </>}
      </div>
      {events.length>0&&<details><summary>Intervenções no atendimento</summary><ul>{events.map(event=>
-      <li key={event.id}>{date(event.occurred_at)} · {auditLabel(event.action)} · {event.name}</li>)}</ul></details>}
+      <li key={event.id}>{date(event.occurred_at)} · {auditLabel(event.action)} · {event.name}{event.target?` → ${roster.find(a=>a.id===event.target)?.name||"Atendente"}`:""}{event.details?.reason?` · ${event.details.reason}`:""}{event.details?.notes?` · ${event.details.notes}`:""}</li>)}</ul></details>}
     </header><div className={styles.history} ref={history} onScroll={e=>{
      const pane=e.currentTarget;
      followLatest.current=pane.scrollHeight-pane.clientHeight-pane.scrollTop<64;

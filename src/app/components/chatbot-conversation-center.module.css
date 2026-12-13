@@ -72,3 +72,9 @@
  .workspace { grid-template-columns: minmax(0, 1fr); }
  .composer textarea { font-size: 16px; }
 }
+.teamPanel { border: 1px solid #cbd5e1; border-radius: .6rem; padding: .65rem; margin-block: .4rem; max-height: 52dvh; overflow: auto; }
+.teamFields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem; }
+.teamFields label { display: grid; min-width: 0; gap: .25rem; }
+.teamPanel li { margin-block: .3rem; }
+.teamPanel li button { margin-inline-start: .5rem; }
+.teamPanel table { width: 100%; text-align: left; }
