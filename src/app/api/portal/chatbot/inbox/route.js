@@ -31,7 +31,6 @@ async function handler(request){
    return reply(result.data,result.status);
   }
   const rows=await read(`nexus_whatsapp_webhook_events?organization_id=eq.${encodeURIComponent(org)}&select=received_at,event_payload&order=received_at.desc&limit=100`);
-  const latest=rows.find(row=>row.event_payload?.entry?.some(e=>e.changes?.some(c=>Array.isArray(c.value?.messages)&&c.value.messages.length)))?.received_at||null;
   const messages=new Map();
   for(const row of rows) for(const entry of row.event_payload?.entry||[]) for(const change of entry.changes||[]) {
    const value=change.value||{};
@@ -40,7 +39,15 @@ async function handler(request){
     messages.set(m.id,{id:m.id,contact:String(m.from),channel:String(value.metadata?.phone_number_id||''),name:String(value.contacts?.find(c=>c.wa_id===m.from)?.profile?.name||m.from),text:m.type==='text'?String(m.text?.body||'').slice(0,10000):`[${m.type||'mensagem'}]`,at:row.received_at});
    }
   }
-  return reply({latest,messages:[...messages.values()],limited:rows.length===100});
+  const keys=[...new Map([...messages.values()].map(m=>[JSON.stringify([m.channel,m.contact]),[m.channel,m.contact]])).values()];
+  const access=await fetch(`${base}/rest/v1/rpc/nexus_chatbot_team_inbox_visible`,{
+   method:"POST",cache:"no-store",headers:{...admin,"Content-Type":"application/json"},
+   body:JSON.stringify({o:org,a:user.id,keys}),
+  });
+  if(!access.ok)return reply({},503);
+  const allowed=new Set((await access.json()).map(key=>JSON.stringify(key)));
+  const visible=[...messages.values()].filter(m=>allowed.has(JSON.stringify([m.channel,m.contact])));
+  return reply({latest:visible[0]?.at||null,messages:visible,limited:rows.length===100});
  }catch{return reply({},503);}
 }
 
