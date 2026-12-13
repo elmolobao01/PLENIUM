@@ -8,6 +8,7 @@ export async function drainHandoffAcks({
  fetchImpl=fetch,
  resolveToken=resolveWhatsAppToken,
  channels=[],
+ closing=null,
 }={}){
  if(!base||!service||!/^v\d+\.\d+$/.test(version))throw Error("ack_configuration");
  const headers={apikey:service,Authorization:"Bearer "+service,"Content-Type":"application/json"};
@@ -19,6 +20,13 @@ export async function drainHandoffAcks({
  }
  const query=new URLSearchParams({state:"eq.pending",next_attempt:"lte."+new Date().toISOString(),select:"id,org,channel",order:"created_at.asc,id.asc",limit:"5"});
  if(channels.length)query.set("channel","in.("+channels.join(",")+")");
+ if(closing){
+  query.set("org","eq."+closing.org);
+  query.set("contact","eq."+closing.contact);
+  query.set("purpose","eq.close");
+  query.set("order","created_at.desc,id.desc");
+  query.set("limit","1");
+ }
  const candidates=await db("nexus_chatbot_handoff_ack?"+query);
  const results=await Promise.allSettled(candidates.map(async candidate=>{
   let token;

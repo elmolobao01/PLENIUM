@@ -1,3 +1,5 @@
+import {after} from "next/server";
+import {drainHandoffAcks} from "./handoff-ack.mjs";
 import {resolveWhatsAppToken} from './human-transport.mjs';
 
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -85,6 +87,16 @@ export async function humanAction(request,ctx){
    return fail('Marcador inválido.',400);
   try{
    const result=await manage(ctx,channel,contact,action,{target,team,reason,notes,before,meta_id});
+   if(result.ok&&action==="close"){
+    try{
+     after(async()=>{
+      try{
+       const outcomes=await drainHandoffAcks({channels:[channel],closing:{org:ctx.organizationId,contact}});
+       if(outcomes.includes("needs_review"))console.warn("chatbot_close_ack_review");
+      }catch{console.warn("chatbot_close_ack_pending");}
+     });
+    }catch{console.warn("chatbot_close_ack_pending");}
+   }
    return result.ok?respond(result):fail(result.error||'Ação indisponível.',409);
   }catch{return fail('Não foi possível concluir a ação.',503);}
  }
