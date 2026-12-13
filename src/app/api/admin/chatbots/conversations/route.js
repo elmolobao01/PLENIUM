@@ -1,3 +1,4 @@
+import {teamAction} from "@/lib/chatbot/team-api.mjs";
 import {humanAction,humanMedia} from "@/lib/chatbot/human-api.mjs";
 import {readInbox,readOperationalCounts} from "@/lib/chatbot/inbox-api.mjs";
 export const runtime = "nodejs";
@@ -45,11 +46,12 @@ async function handler(request) {
       if (!Array.isArray(rows)) return reply({message:"Lista de organizações indisponível."},503);
       return reply({organizations:rows.slice(0,100),more:rows.length>100});
     }
-    if (request.method==="POST" || ["center","media"].includes(query.get("view"))) {
+    if (request.method==="POST" || ["center","media","teams"].includes(query.get("view"))) {
       const organizationId = query.get("organization_id");
       if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(organizationId || ""))
         return reply({message:"Selecione uma organização válida."},400);
       const context={base,headers:adminHeaders,organizationId,actor:user.id};
+      if(query.get("view")==="teams")return await teamAction(request,context);
       if(request.method==="POST")return await humanAction(request,context);
       if(query.get("view")==="media")return await humanMedia(request,context);
       const result=await readInbox(request,context);
