@@ -29,7 +29,7 @@ import {
   ultimosClientes,
 } from "./dashboard-data";
 
-export default function AdminDashboard({initialSection="Visão executiva",viewerName="Usuário PLENIUM"}={}) {
+export default function AdminDashboard({initialSection="Visão executiva",viewerName="Nome pendente"}={}) {
   const [secao, setSectionState] = useState(initialSection);
   function setSecao(item){setSectionState(item);window.history.replaceState(null,'',item==='Sessões'?'/admin/sessoes':'/admin');}
   const [menuAberto, setMenuAberto] = useState(false);
