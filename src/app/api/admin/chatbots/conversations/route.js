@@ -1,5 +1,5 @@
 import {humanAction,humanMedia} from "@/lib/chatbot/human-api.mjs";
-import {readInbox} from "@/lib/chatbot/inbox-api.mjs";
+import {readInbox,readOperationalCounts} from "@/lib/chatbot/inbox-api.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -30,6 +30,10 @@ async function handler(request) {
     const profiles = await membership.json();
     if (!Array.isArray(profiles) || !profiles.some((p) => p.profile === "NEXUS_ROOT" && p.active === true)) return reply({ message: "Acesso ROOT necessário." }, 403);
     const query = new URL(request.url).searchParams;
+    if (request.method==="GET" && query.get("view")==="counts") {
+      const result=await readOperationalCounts({base,headers:adminHeaders});
+      return reply(result.data,result.status);
+    }
     if (query.get("view") === "organizations") {
       const offset = Number(query.get("offset") || 0);
       if (!Number.isSafeInteger(offset) || offset < 0 || offset > 100000)
