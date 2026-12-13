@@ -29,7 +29,7 @@ import {
   ultimosClientes,
 } from "./dashboard-data";
 
-export default function AdminDashboard({initialSection="Visão executiva"}={}) {
+export default function AdminDashboard({initialSection="Visão executiva",viewerName="Usuário PLENIUM"}={}) {
   const [secao, setSectionState] = useState(initialSection);
   function setSecao(item){setSectionState(item);window.history.replaceState(null,'',item==='Sessões'?'/admin/sessoes':'/admin');}
   const [menuAberto, setMenuAberto] = useState(false);
@@ -128,9 +128,9 @@ export default function AdminDashboard({initialSection="Visão executiva"}={}) {
               Alertas
             </button>
             <button type="button" className="root2-user-button">
-              <span>EL</span>
+              <span>{viewerName.split(/\s+/).slice(0,2).map(word=>word[0]).join("").toUpperCase()}</span>
               <div>
-                <strong>Elmo Lobão</strong>
+                <strong>{viewerName}</strong>
                 <small>PLENIUM ROOT</small>
               </div>
             </button>
