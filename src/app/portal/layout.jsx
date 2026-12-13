@@ -10,5 +10,5 @@ export default async function PortalLayout({ children }) {
     "OPERATOR",
     "VIEWER",
   ]);
-  return <SingleTab session={{profile:session.profile,organizationId:session.organizationId,user:{id:session.user.id}}}>{children}</SingleTab>;
+  return <SingleTab session={{profile:session.profile,organizationId:session.organizationId,user:{id:session.user.id,displayName:session.displayName}}}>{children}</SingleTab>;
 }
