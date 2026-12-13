@@ -1,3 +1,4 @@
+import {drainHandoffAcks} from "../../../../lib/chatbot/handoff-ack.mjs";
 import { after } from "next/server";
 import { runInstitutionalExecution } from "../../../../lib/chatbot/institutional-execution";
 import { automaticDispatchAllowed, dispatchInstitutionalJobs } from "../../../../lib/chatbot/institutional-auto-dispatch";
@@ -99,6 +100,12 @@ export async function POST(request) {
       });
       if(!routed.ok)return response({error:"Human routing temporarily unavailable"},503);
     }
+    if(clientInbound.length)after(async()=>{
+      try{
+        const results=await drainHandoffAcks({channels:[...new Set(clientInbound.map(r=>r.phone_number_id))]});
+        if(results.includes("needs_review"))console.warn("whatsapp_handoff_ack_requires_review");
+      }catch{console.warn("whatsapp_handoff_ack_unavailable");}
+    });
     // Optional admission only; does not send or debit. Off until SQL migration
     // and tenant controls are confirmed. Event persistence remains unchanged.
     const admissionEnabled = process.env.CHATBOT_INBOUND_QUEUE_ADMISSION_ENABLED === "true";
