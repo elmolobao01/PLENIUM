@@ -462,3 +462,15 @@
  color: white;
  font-weight: 700;
 }
+
+.plenium-inbox-workspace .client-topbar { margin-bottom: .4rem; padding-block: .35rem; }
+.plenium-inbox-workspace .client-topbar h1 { font-size: 1.35rem; margin: 0; }
+.plenium-inbox-workspace .client-topbar :is(.eyebrow,p) { display: none; }
+.plenium-inbox-workspace .plenium-inbox-panel { padding: .6rem; }
+.plenium-work-area:has(.plenium-inbox-panel) { min-height: 0; }
+.plenium-work-area > .plenium-inbox-workspace:has(.plenium-inbox-panel) { position: relative; padding-block: .6rem; }
+.plenium-inbox-workspace:has(.plenium-inbox-panel) .client-topbar { min-height: 2.5rem; padding-inline-end: 9rem; }
+.plenium-inbox-workspace:has(.plenium-inbox-panel) .plenium-chat-launch { position: absolute; top: .6rem; right: 1.9rem; bottom: auto; }
+@media (max-width: 720px) {
+ .plenium-inbox-workspace:has(.plenium-inbox-panel) .plenium-chat-launch { right: 1rem; }
+}
