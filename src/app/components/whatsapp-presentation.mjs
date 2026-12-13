@@ -1,7 +1,7 @@
 // Meta identifiers are international. Only format a complete Brazilian number.
 export function displayPhone(phone){
  const original=String(phone??"");
- const match=/^\+?55([1-9][0-9])([0-9]{4,5})([0-9]{4})$/u.exec(original);
+ const match=/^\+?55([1-9][0-9])([0-9]{4}|9[0-9]{4})([0-9]{4})$/u.exec(original);
  return match?`(${match[1]}) ${match[2]}-${match[3]}`:original;
 }
 

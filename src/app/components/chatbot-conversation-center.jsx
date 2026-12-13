@@ -57,7 +57,7 @@ function MessageMedia({url,kind}){
  </div>;
 }
 
-export default function ConversationCenter({endpoint,organizationId,initialFilter=""}) {
+export default function ConversationCenter({endpoint,organizationId,initialFilter="",organizationSelector,diagnostics}) {
  const [input,setInput]=useState("");
  const [search,setSearch]=useState("");
  const [offset,setOffset]=useState(0);
@@ -77,6 +77,8 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
  const [file,setFile]=useState(null);
  const [requestId,setRequestId]=useState("");
  const fileInput=useRef(null);
+ const actionInFlight=useRef(false);
+ const followLatest=useRef(true);
  const seen=useRef("");
  const [moreOlder,setMoreOlder]=useState(true);
  const [loadingOlder,setLoadingOlder]=useState(false);
@@ -96,6 +98,9 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
   const observer=new ResizeObserver(measure);
   const container=element.parentElement;
   for(const child of container.children)if(child!==element)observer.observe(child);
+  for(let parent=container.parentElement;parent&&parent!==document.body;parent=parent.parentElement){
+   for(const sibling of parent.children)if(!sibling.contains(element))observer.observe(sibling);
+  }
   const mutations=new MutationObserver(()=>{
    for(const child of container.children)if(child!==element)observer.observe(child);
    measure();
@@ -121,12 +126,13 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
    try{
     const data=await load(endpoint,{...(organizationId?{organization_id:organizationId}:{}),search,offset,filter},controller.signal);
     if(!controller.signal.aborted){setThreads(data.threads||empty);setWallet(data.wallet||null);setCounts(data.counts||null);setListError("");}
-   }catch(e){if(!controller.signal.aborted){setThreads(empty);setWallet(null);setCounts(null);setListError(e.message);}}
+   }catch(e){if(!controller.signal.aborted){setListError(e.message);}}
    finally{busy=false;}
   }
   refresh();
   const timer=setInterval(refresh,30000);
-  return()=>{controller.abort();clearInterval(timer);};
+  document.addEventListener("visibilitychange",refresh);
+  return()=>{controller.abort();clearInterval(timer);document.removeEventListener("visibilitychange",refresh);};
  },[endpoint,organizationId,search,offset,filter,reload]);
  const channel=selection?.channel;
  const contact=selection?.contact;
@@ -134,7 +140,6 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
   if(!channel||!contact)return;
   const controller=new AbortController();
   previousPage.current=controller;
-  firstLoad.current=true;
   let busy=false;
   async function refresh(){
    if(busy||document.hidden)return;
@@ -155,15 +160,16 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
      }
     }
     setHistoryError("");
-   }catch(e){if(!controller.signal.aborted){setMessages(empty);setOlder(empty);setHistoryError(e.message);}}
+   }catch(e){if(!controller.signal.aborted){setHistoryError(e.message);}}
    finally{busy=false;}
   }
   refresh();
   const timer=setInterval(refresh,30000);
-  return()=>{controller.abort();clearInterval(timer);};
+  document.addEventListener("visibilitychange",refresh);
+  return()=>{controller.abort();clearInterval(timer);document.removeEventListener("visibilitychange",refresh);};
  },[endpoint,organizationId,channel,contact,reload]);
  useEffect(()=>{
-  if(firstLoad.current&&messages.length&&history.current){
+  if((firstLoad.current||followLatest.current)&&messages.length&&history.current){
    history.current.scrollTop=history.current.scrollHeight;firstLoad.current=false;
   }
  },[messages]);
@@ -191,12 +197,14 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
    setMessages(empty);setOlder(empty);setMoreOlder(true);setHistoryError("");setLoadingOlder(false);
    setThread(null);setEvents(empty);setTarget("");setActionError("");setDraft("");setFile(null);setRequestId("");
    if(fileInput.current)fileInput.current.value="";
-   seen.current="";
+   seen.current="";firstLoad.current=true;followLatest.current=true;
   }
   setSelection(item);
  }
  async function act(action){
-  if(busyAction||!selection)return;
+  if(actionInFlight.current||!selection||thread?.busy)return;
+  if(action==="send"&&(!thread?.mine||thread.mode!=="human"||(!draft.trim()&&!file)))return;
+  actionInFlight.current=true;
   setBusyAction(true);setActionError("");
   const sendId=action==="send"?(requestId||crypto.randomUUID()):null;
   if(sendId)setRequestId(sendId);
@@ -210,26 +218,30 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
     if(fileInput.current)fileInput.current.value="";
    }
   }catch(error){setActionError(error.message||"Não foi possível confirmar a ação.");}
-  finally{setBusyAction(false);setReload(n=>n+1);}
+  finally{actionInFlight.current=false;setBusyAction(false);setReload(n=>n+1);}
  }
  const modeLabel=(mode,paused=false)=>mode==="automatic"&&paused?"Pausado manualmente":({waiting:"Aguardando atendente",human:"Humano",closed:"Encerrado",automatic:"Automatizado"}[mode]||"Automatizado");
  const auditLabel=action=>({queue_human:"Solicitou atendimento",assume:"Assumiu",reopen:"Reabriu",transfer:"Transferiu",close:"Encerrou",pause:"Pausou",resume:"Retomou",send:"Reservou envio",accepted:"Envio aceito",rejected:"Envio rejeitado",uncertain:"Envio incerto"}[action]||action);
  return <section className={styles.center} aria-label="Central de conversas">
   <div className={styles.filters}>
+   {organizationSelector}
    <label>Pesquisar contato ou mensagem<input type="search" value={input} maxLength={120} onChange={e=>setInput(e.target.value)}/></label>
    <label>Situação<select value={filter} onChange={e=>{setFilter(e.target.value);setOffset(0);}}>
     <option value="">Todas</option><option value="unseen">Não vistas</option><option value="waiting">Aguardando atendimento</option><option value="paused">Pausadas</option><option value="mine">Meus atendimentos</option><option value="automatic">Automatizadas</option><option value="human">Atendimento humano</option><option value="closed">Encerradas</option>
    </select></label>
    <button type="button" onClick={()=>setReload(n=>n+1)}>Atualizar</button>
   </div>
-  {wallet&&<p>Franquia disponível: {wallet.included} de {wallet.allowance} · Créditos adicionais: {wallet.extra}</p>}
-  {counts&&<p role="status" className={styles.notice}>{counts.waiting} aguardando atendente · {counts.active} em atendimento humano</p>}
+  {diagnostics}
+  <div className={styles.indicators} role="status">
+   {wallet&&<><span>Franquia <b>{wallet.included} / {wallet.allowance}</b></span><span>Créditos adicionais <b>{wallet.extra}</b></span></>}
+   {counts&&<><span>Aguardando <b>{counts.waiting}</b></span><span>Em atendimento humano <b>{counts.active}</b></span></>}
+   <span>Não vistas nesta página <b>{threads.slice(0,30).reduce((total,item)=>total+Number(item.unseen||0),0)}</b></span>
+  </div>
   {listError&&<p role="alert">{listError}</p>}
   <div className={styles.workspace} ref={workspace}>
    <aside aria-label="Conversas">
-    <p role="status">{threads.slice(0,30).reduce((total,item)=>total+Number(item.unseen||0),0)} mensagem(ns) não vista(s) nesta página</p>
     {threads.slice(0,30).map(item=><button className={styles.thread}
-     key={keyFor(item)} type="button" aria-pressed={selection&&keyFor(selection)===keyFor(item)} onClick={()=>open(item)}>
+     data-mode={item.mode==="automatic"&&item.paused?"paused":item.mode} key={keyFor(item)} type="button" aria-pressed={selection&&keyFor(selection)===keyFor(item)} onClick={()=>open(item)}>
      <strong>{item.name||displayPhone(item.contact)}</strong><small>{displayPhone(item.contact)} · {date(item.sent_at)}</small>
      <span>{whatsappPreview(snippet(item))}</span><small>{modeLabel(item.mode,item.paused)}{item.owner?` · ${item.owner}`:""}{item.unseen>0&&<b className={styles.badge} aria-label={`${item.unseen} não vistas`}>{item.unseen}</b>}</small>
     </button>)}
@@ -254,10 +266,13 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
      </div>
      {events.length>0&&<details><summary>Intervenções no atendimento</summary><ul>{events.map(event=>
       <li key={event.id}>{date(event.occurred_at)} · {auditLabel(event.action)} · {event.name}</li>)}</ul></details>}
-    </header><div className={styles.history} ref={history} aria-label="Histórico da conversa">
+    </header><div className={styles.history} ref={history} onScroll={e=>{
+     const pane=e.currentTarget;
+     followLatest.current=pane.scrollHeight-pane.clientHeight-pane.scrollTop<64;
+    }} aria-label="Histórico da conversa">
      {historyError&&<p role="alert">{historyError}</p>}
      {(older.length?moreOlder:messages.length>30)&&<button type="button" onClick={loadOlder} disabled={loadingOlder}>Carregar mensagens anteriores</button>}
-     {unique.map(item=><article key={item.meta_id} className={item.direction==="inbound"?styles.inbound:styles.outbound}>
+     {unique.map(item=><article key={item.meta_id} className={item.direction==="inbound"?styles.inbound:item.human?styles.outbound:styles.automatic}>
       <small>{date(item.sent_at)} · {item.human?"Atendente PLENIUM":item.direction==="automatic"?"Resposta automática":item.direction==="echo"?"Enviada pelo WhatsApp conectado":"Recebida"}</small>
       <p><FormattedMessage text={item.body_missing?"Conteúdo automático não registrado no histórico":snippet(item)}/></p>
       {item.menu?.action?.sections?.length>0&&<details><summary>{item.menu.action.button||"Opções do menu enviado"}</summary>
@@ -274,10 +289,10 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
      {thread?.busy&&<p role="status" className={styles.notice}>Envio em andamento ou aguardando conciliação.</p>}
      {thread?.mine&&thread?.mode==="human"&&<form className={styles.composer} onSubmit={event=>{event.preventDefault();act("send");}}>
       <textarea rows={Math.min(6,Math.max(1,draft.split("\n").length))} aria-label="Mensagem" onKeyDown={e=>{
-       if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();if(!busyAction&&!thread.busy&&(draft.trim()||file))e.currentTarget.form.requestSubmit();}
+       if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing&&window.matchMedia("(pointer: fine)").matches){e.preventDefault();if(!busyAction&&!thread.busy&&(draft.trim()||file))e.currentTarget.form.requestSubmit();}
       }} value={draft} maxLength={file?1024:4096} placeholder="Digite uma mensagem"
        onChange={event=>{setDraft(event.target.value);setRequestId("");}} disabled={busyAction}/>
-      <label className={styles.attach} title="Anexar arquivo"><span aria-hidden="true">📎</span><input aria-label="Anexar arquivo" ref={fileInput} type="file" accept="image/jpeg,image/png,application/pdf,audio/mpeg,audio/aac,audio/mp4,audio/ogg"
+      <label className={styles.attach} title="Anexar arquivo"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.4 11.6l-8.8 8.8a5 5 0 01-7.1-7.1l9.2-9.2a3.5 3.5 0 015 5l-9.2 9.2a2 2 0 01-2.8-2.8l8.4-8.4"/></svg><input aria-label="Anexar arquivo" ref={fileInput} type="file" accept="image/jpeg,image/png,application/pdf,audio/mpeg,audio/aac,audio/mp4,audio/ogg"
        disabled={busyAction} onChange={event=>{setFile(event.target.files?.[0]||null);setRequestId("");}}/></label>
       {file&&<span className={styles.attachment}>{file.name} <button type="button" disabled={busyAction} aria-label="Remover anexo" onClick={()=>{setFile(null);setRequestId("");if(fileInput.current)fileInput.current.value="";}}>×</button></span>}
       <button aria-label="Enviar" disabled={busyAction||thread.busy||(!draft.trim()&&!file)}>{busyAction?"Enviando…":<span aria-hidden="true">➤</span>}</button>

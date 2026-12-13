@@ -8,15 +8,22 @@ export function useChatbotQueue(endpoint,enabled=true){
   if(!enabled){setCounts(null);return;}
   const controller=new AbortController();
   let reading=false;
+  let refreshPending=false;
   async function refresh(){
-   if(reading||document.hidden)return;
+   if(document.hidden||controller.signal.aborted)return;
+   if(reading){refreshPending=true;return;}
    reading=true;
    try{
     const response=await fetch(endpoint+"?view=counts",{cache:"no-store",signal:controller.signal});
-    const data=response.ok?await response.json():null;
-    if(!controller.signal.aborted)setCounts(data);
-   }catch{if(!controller.signal.aborted)setCounts(null);}
-   finally{reading=false;}
+    if(response.ok){
+     const data=await response.json();
+     if(!controller.signal.aborted)setCounts(data);
+    }else if([401,403].includes(response.status)&&!controller.signal.aborted)setCounts(null);
+   }catch{/* Keep the last confirmed count during a temporary outage. */}
+   finally{
+    reading=false;
+    if(refreshPending){refreshPending=false;refresh();}
+   }
   }
   refresh();
   const timer=setInterval(refresh,30000);
