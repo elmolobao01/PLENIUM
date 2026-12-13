@@ -91,7 +91,6 @@ export async function POST(request) {
       return response({ error: "Event persistence failed" }, 503);
     }
     const clientInbound=records.filter(r=>
-      !(r.organization_id==="11de735a-4dfb-4b8d-b817-bda83d6df03a"&&r.phone_number_id==="1453993444467017") &&
       r.event_payload.entry.some(e=>e.changes.some(c=>c.field==="messages"&&c.value?.messages?.length))
     );
     for(const {event_hash} of clientInbound){
