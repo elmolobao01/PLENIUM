@@ -99,14 +99,22 @@ export function createTransactionalLiveAdapters({
     if(!acquired)return {outcome:'rejected',error_code:'human_attendance_or_send_in_progress'};
     try {
       if(validated.humanRequested){
-        let queued;
-        try {queued=await gate('queue_human');}
-        catch {return {outcome:'rejected',error_code:'human_queue_unavailable'};}
-        if(!queued)return {outcome:'rejected',error_code:'human_queue_unavailable'};
+        const response=await fetchImpl(`${base}/rest/v1/rpc/nexus_chatbot_team_handoff`,{
+          method:'POST',headers,cache:'no-store',signal:AbortSignal.timeout(5000),
+          body:JSON.stringify({o:organizationId,c:phoneNumberId,p:job.contact_phone,l:lock,context:validated.routing||{}}),
+        }).catch(()=>null);
+        const queued=response?.ok?await response.json().catch(()=>null):null;
+        if(!queued?.ok)return {outcome:'rejected',error_code:'human_queue_unavailable'};
+        if(queued.message)validated={...validated,selected_reply:queued.message,options:undefined};
       }
       return await transport(job,validated);
     }
-    finally {await gate('release').catch(()=>false);}
+    finally {
+      const released=await gate('release').catch(()=>false);
+      if(released&&validated.humanRequested)await fetchImpl(`${base}/rest/v1/rpc/nexus_chatbot_dispatch`,{
+        method:'POST',headers,cache:'no-store',signal:AbortSignal.timeout(5000),body:JSON.stringify({o:organizationId}),
+      }).catch(()=>null);
+    }
   };
   const jobAdapters = {
     revalidate: async job => {

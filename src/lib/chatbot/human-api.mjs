@@ -31,6 +31,8 @@ export async function humanMedia(request,ctx){
  const channel=query.get('channel'),contact=query.get('contact'),message=query.get('message');
  if(!channelId.test(channel)||!recipientId.test(contact)||!message||message.length>250)return fail('Mídia inválida.',400);
  try{
+  const access=await rpc(ctx,'nexus_chatbot_team_can_read',{o:ctx.organizationId,a:ctx.actor,c:channel,p:contact});
+  if(access!==true)return fail('Atendimento indisponível.',403);
   const id=await rpc(ctx,'nexus_chatbot_human_media',{p_org:ctx.organizationId,p_channel:channel,p_contact:contact,p_message:message});
   if(!channelId.test(id)||!id)return fail('Mídia indisponível.',404);
   const token=await resolveWhatsAppToken(ctx.organizationId,channel);
@@ -74,11 +76,15 @@ export async function humanAction(request,ctx){
   const target=form.get('target');
   const before=form.get('before');
   const meta_id=form.get('meta_id');
-  if(action==='transfer'&&!uuid.test(target))return fail('Selecione um atendente.',400);
+  const team=form.get('team');
+  const reason=String(form.get('reason')||'').trim();
+  const notes=String(form.get('notes')||'');
+  if(action==='transfer'&&((target&&!uuid.test(target))||(team&&!uuid.test(team))||(!target&&!team)||!reason||reason.length>250||notes.length>1000))
+   return fail('Selecione o destino e informe o motivo.',400);
   if(action==='seen'&&(!Number.isFinite(Date.parse(before))||typeof meta_id!=='string'||meta_id.length>250))
    return fail('Marcador inválido.',400);
   try{
-   const result=await manage(ctx,channel,contact,action,{target,before,meta_id});
+   const result=await manage(ctx,channel,contact,action,{target,team,reason,notes,before,meta_id});
    return result.ok?respond(result):fail(result.error||'Ação indisponível.',409);
   }catch{return fail('Não foi possível concluir a ação.',503);}
  }

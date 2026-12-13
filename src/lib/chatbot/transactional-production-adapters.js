@@ -107,15 +107,20 @@ export function createTransactionalProductionReader({
         return { allow: false, reason: 'wallet_unavailable' };
       const message = messages[0];
       const institutional = job.organization_id === INSTITUTIONAL_ORG && job.phone_number_id === '1453993444467017' && wallet.plan_code === 'CHATBOT_AI';
-      const body = message.type === 'text' ? message.text?.body : institutional && message.type === 'interactive' ? (message.interactive?.list_reply?.id || message.interactive?.button_reply?.id) : null;
-      if (typeof body !== 'string' || (message.type !== 'text' && !body.startsWith('pl:')))
-        return { allow: false, reason: 'unsupported_message_type' };
-      // One response policy for both plans; Standard AI fallback remains
-      // blocked until an atomic AI quota reservation is implemented.
-      const memory = institutional && process.env.CHATBOT_COMMERCIAL_MEMORY_ENABLED === 'true' ? await commercialMemory({job,message:body,base,headers,fetchImpl}) : null;
+      const interactive=message.type === 'interactive';
+      const option=interactive?(message.interactive?.list_reply?.id||message.interactive?.button_reply?.id):null;
+      const body=message.type==='text'?message.text?.body:option;
+      if(typeof body!=='string')return {allow:false,reason:'unsupported_message_type'};
       const intent=body.startsWith('pl:')?body:norm(body);
-      const humanRequested=institutional && humanEntry(intent);
-      const catalog = humanRequested ? {type:'human_requested',reply:'Sua solicitação foi encaminhada à equipe de atendimento da PLENIUM. Aguarde um atendente por aqui.'} :
+      const routing={subject:message.type==='text'?body.slice(0,200):null,intent,option};
+      // Opt-in routing uses a tenant-owned policy; the institutional menu keeps its original IDs.
+      const policy=await read('nexus_chatbot_team_policy',{org:`eq.${job.organization_id}`,select:'settings',limit:'1'}).catch(()=>[]);
+      const rules=policy?.[0]?.settings?.rules;
+      const routed=Array.isArray(rules)&&rules.some(rule=>typeof routing[rule.field]==='string'&&routing[rule.field].trim().toLowerCase()===rule.value?.trim().toLowerCase());
+      const humanRequested=(institutional&&humanEntry(intent))||Boolean(routed)||(!institutional&&message.type==='text'&&humanEntry(intent));
+      if(interactive&&!humanRequested&&(!institutional||!body.startsWith('pl:')))return {allow:false,reason:'unsupported_message_type'};
+      const memory = institutional && process.env.CHATBOT_COMMERCIAL_MEMORY_ENABLED === 'true' ? await commercialMemory({job,message:body,base,headers,fetchImpl}) : null;
+      const catalog = humanRequested ? {type:'human_requested',reply:institutional?'Sua solicitação foi encaminhada à equipe de atendimento da PLENIUM. Aguarde um atendente por aqui.':'Sua solicitação de atendimento foi registrada. Aguarde um atendente por aqui.'} :
         memory?.result || (institutional&&(resumeEntry(intent)||body==='pl:resume') ? commercialContinuation(memory?.state) : null) || await institutionalCatalogReply({ organizationId: job.organization_id, planCode: wallet.plan_code, config, message: body, base, headers, fetchImpl });
       let result = catalog ? { ...catalog, allow: true, engine: 'rules' } : await selectChatbotReply({
         planCode: wallet.plan_code, config, message: body,
@@ -150,7 +155,7 @@ export function createTransactionalProductionReader({
         }
       }
       if(institutional) console.info('gemini_commercial_response',{response_engine:result.engine,commercial_intent:kind||'other',gemini_enabled:process.env.CHATBOT_GEMINI_OPERATIONAL_ENABLED==='true'});
-      return { allow: true, reply: result.reply, response_type: result.type, response_engine: result.engine, options: institutional ? result.options : undefined, commercialHandoff: institutional ? result.commercialHandoff : undefined, humanRequested, commercialContext: !humanRequested && memory && Array.isArray(result.proposalCodes) ? {revision:memory.state.revision,codes:result.proposalCodes,profile:memory.profile} : undefined };
+      return { allow: true, reply: result.reply, response_type: result.type, response_engine: result.engine, options: institutional ? result.options : undefined, commercialHandoff: institutional ? result.commercialHandoff : undefined, humanRequested, routing, commercialContext: !humanRequested && memory && Array.isArray(result.proposalCodes) ? {revision:memory.state.revision,codes:result.proposalCodes,profile:memory.profile} : undefined };
     } catch {
       return { allow: false, reason: 'revalidation_unavailable' };
     }
