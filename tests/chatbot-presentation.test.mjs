@@ -25,6 +25,8 @@ test('mensagem inicial mantém cada parágrafo e as opções no payload interati
 test('telefone completo preserva todos os dígitos locais e os números internacionais',()=>{
  assert.equal(displayPhone('5571999999999'),'(71) 99999-9999');
  assert.equal(displayPhone('+557133333333'),'(71) 3333-3333');
+ assert.equal(displayPhone("557199994123"),"(71) 9999-4123");
+ assert.equal(displayPhone("5571888888888"),"5571888888888");
  for(const value of ['+351912345678','14155552671','5571999','71999999999','55719999999999']){
   assert.equal(displayPhone(value),value);
  }
