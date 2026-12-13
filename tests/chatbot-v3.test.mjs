@@ -25,7 +25,7 @@ test("cron único, sem cadastro de job SQL", () => {
     v.crons
       .filter((c) => c.path.endsWith("chatbot-teams"))
       .map((c) => c.schedule),
-    ["* * * * *"],
+    ["0 12 * * *"],
   );
   assert.doesNotMatch(
     readFileSync("supabase/migrations/20261213_chatbot_v3.sql", "utf8"),
@@ -121,4 +121,18 @@ test("duas tentativas concorrentes, só um claim e um envio simulado", async () 
   await Promise.all([task(), task()]);
   assert.equal(send, 1);
   assert.equal(finish, 1);
+});
+
+test("recuperação imediata restrita ao encerramento da conversa", async () => {
+  let query;
+  await drainHandoffAcks({
+    base: "https://mock.invalid", service: "fake", version: "v26.0",
+    channels: ["12345"], closing: {org:"org",contact:"5511999990000"},
+    fetchImpl: async url => { query = new URL(url).searchParams; return Response.json([]); }
+  });
+  assert.equal(query.get("org"), "eq.org");
+  assert.equal(query.get("channel"), "in.(12345)");
+  assert.equal(query.get("purpose"), "eq.close");
+  assert.equal(query.get("contact"), "eq.5511999990000");
+  assert.equal(query.get("limit"), "1");
 });
