@@ -83,6 +83,15 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
  const [reason,setReason]=useState("");
  const [notes,setNotes]=useState("");
  const [availabilityError,setAvailabilityError]=useState("");
+ const person=(id,label)=>{
+  const known=roster.find(a=>a.id===id||a.id===label);
+  if(known)return known.name;
+  if(/^Atendente · [a-f0-9]{8}$/i.test(label)){
+   const matches=roster.filter(a=>a.id.startsWith(label.slice(-8)));
+   return matches.length===1?matches[0].name:"Nome pendente";
+  }
+  return label==="Usuário PLENIUM"?"Nome pendente":label;
+ };
  const teamName=id=>teams.find(t=>t.id===id)?.name;
 
  const [busyAction,setBusyAction]=useState(false);
@@ -242,23 +251,24 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
   <div className={styles.filters}>
    {organizationSelector}
    {role&&<nav aria-label="Gestão de atendimento" className={styles.controls}>
-    {["Conversas","Atendentes","Equipes",...(role==="admin"?["Distribuição"]:[]),...(role!=="agent"?["Indicadores"]:[])].map(name=><button type="button" key={name} aria-pressed={(tab||"Conversas")===name} onClick={()=>setTab(name==="Conversas"?"":name)}>{name}</button>)}
+    {["Conversas","Minha equipe",...(role==="admin"?["Direcionamento","Configurações"]:[]),...(role!=="agent"?["Desempenho"]:[])].map(name=><button type="button" key={name} aria-pressed={(tab||"Conversas")===name} onClick={()=>setTab(name==="Conversas"?"":name)}>{name}</button>)}
    </nav>}
    {me?.settings&&<label>Disponibilidade<select value={me.settings.availability||"offline"} onChange={async e=>{
     setAvailabilityError("");try{await teamTools.call("presence",{availability:e.target.value});await teamTools.refresh();}catch(err){setAvailabilityError(err.message);}
    }}>{Object.entries(availabilityLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>}
    {me?.settings&&<span>{me.active_count}/{me.settings.capacity||5} ativos · {me.present?"Presente":"Sem presença recente"}</span>}
    {availabilityError&&<span role="alert">{availabilityError}</span>}
-   {tab&&<ChatbotTeamWorkspace tab={tab} tools={teamTools}/>}
+
    {!tab&&<>
    <label>Pesquisar contato ou mensagem<input type="search" value={input} maxLength={120} onChange={e=>setInput(e.target.value)}/></label>
    <label>Situação<select aria-label="Situação" value={filter} onChange={e=>{setFilter(e.target.value);setOffset(0);}}>
     <option value="">Todas</option><option value="unseen">Não vistas</option><option value="waiting">Aguardando atendimento</option><option value="paused">Pausadas</option><option value="mine">Meus atendimentos</option><option value="automatic">Automatizadas</option><option value="human">Atendimento humano</option><option value="closed">Encerradas</option>
    </select></label>
    {teams.length>0&&<label>Equipe<select aria-label="Equipe" value={teamFilter} onChange={e=>{setTeamFilter(e.target.value);setOffset(0);}}><option value="">Todas</option><option value="00000000-0000-0000-0000-000000000000">Fila geral</option>{teams.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>}
-   {roster.length>0&&<label>Atendente<select aria-label="Atendente" value={agentFilter} onChange={e=>{setAgentFilter(e.target.value);setOffset(0);}}><option value="">Todos</option>{roster.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
+   {roster.length>0&&<label>Atendente<select aria-label="Atendente" value={agentFilter} onChange={e=>{setAgentFilter(e.target.value);setOffset(0);}}><option value="">Todos</option>{roster.map(a=><option key={a.id} value={a.id}>{roster.find(x=>x.id===a.id)?.name||a.name}</option>)}</select></label>}
    <button type="button" onClick={()=>setReload(n=>n+1)}>Atualizar</button></>}
   </div>
+  {tab&&role&&<ChatbotTeamWorkspace key={teamTools.scope+tab} tab={tab} tools={teamTools}/>}
   {diagnostics}
   <div className={styles.indicators} role="status">
    {wallet&&<><span>Franquia <b>{wallet.included} / {wallet.allowance}</b></span><span>Créditos adicionais <b>{wallet.extra}</b></span></>}
@@ -271,7 +281,7 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
     {threads.slice(0,30).map(item=><button className={styles.thread}
      data-mode={item.mode==="automatic"&&item.paused?"paused":item.mode} key={keyFor(item)} type="button" aria-pressed={selection&&keyFor(selection)===keyFor(item)} onClick={()=>open(item)}>
      <strong>{item.name||displayPhone(item.contact)}</strong><small>{displayPhone(item.contact)} · {date(item.sent_at)}</small>
-     <span>{whatsappPreview(snippet(item))}</span><small>{modeLabel(item.mode,item.paused)}{item.owner?` · ${item.owner}`:""}{teamName(item.team_id)?` · ${teamName(item.team_id)}`:""}{item.unseen>0&&<b className={styles.badge} aria-label={`${item.unseen} não vistas`}>{item.unseen}</b>}</small>
+     <span>{whatsappPreview(snippet(item))}</span><small>{modeLabel(item.mode,item.paused)}{item.owner?` · ${person(item.owner_id,item.owner)}`:""}{teamName(item.team_id)?` · ${teamName(item.team_id)}`:""}{item.unseen>0&&<b className={styles.badge} aria-label={`${item.unseen} não vistas`}>{item.unseen}</b>}</small>
     </button>)}
     {!threads.length&&!listError&&<p>Nenhuma conversa encontrada.</p>}
     {offset>0&&<button type="button" onClick={()=>setOffset(n=>n-30)}>Página anterior</button>}
@@ -280,7 +290,7 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
    <div className={styles.detail}>
     {selection?<><header className={styles.contactHeader}><h4>{selection.name||displayPhone(selection.contact)}</h4>
      <p>{displayPhone(selection.contact)} · {modeLabel(thread?.mode,thread?.paused)}
-      {thread?.owner?` · Atendente: ${thread.owner}`:""}{teamName(thread?.team_id)?` · ${teamName(thread.team_id)}`:""}</p>
+      {thread?.owner?` · Atendente: ${person(thread.owner_id,thread.owner)}`:""}{teamName(thread?.team_id)?` · ${teamName(thread.team_id)}`:""}</p>
      <div className={styles.controls}>
       {thread?.mode&&thread.mode!=="human"&&allowed(thread.mode==="closed"?"reopen":"assume")&&<button disabled={busyAction||thread?.busy} onClick={()=>act(thread?.mode==="closed"?"reopen":"assume")}>{thread?.mode==="closed"?"Reabrir":"Assumir"}</button>}
       {(thread?.mine||thread?.can_manage)&&<>
@@ -290,7 +300,7 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
        {["human","waiting"].includes(thread?.mode)&&allowed("transfer")&&<details><summary>Transferir atendimento</summary>
         <label>Equipe de destino<select value={destination} onChange={e=>{setDestination(e.target.value);setTarget("");}}><option value="">Equipe atual</option><option value="00000000-0000-0000-0000-000000000000">Fila geral</option>{teams.filter(t=>t.settings.active!==false).map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
         {(()=>{const choices=(destination?roster.filter(a=>a.settings?.active!==false&&a.settings?.assume!==false&&(destination==="00000000-0000-0000-0000-000000000000"||a.settings?.teams?.includes(destination))):agents).filter(a=>a.id!==actor);
-         return choices.length?<label>Atendente<select value={target} onChange={e=>setTarget(e.target.value)}><option value="">Fila da equipe</option>{choices.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>:<p>Nenhum atendente elegível. Selecione uma equipe para encaminhar à fila.</p>;
+         return choices.length?<label>Atendente<select value={target} onChange={e=>setTarget(e.target.value)}><option value="">Fila da equipe</option>{choices.map(a=><option key={a.id} value={a.id}>{roster.find(x=>x.id===a.id)?.name||a.name}</option>)}</select></label>:<p>Nenhum atendente elegível. Selecione uma equipe para encaminhar à fila.</p>;
         })()}
         <label>Motivo<input value={reason} maxLength={250} onChange={e=>setReason(e.target.value)}/></label>
         <label>Observação interna<textarea rows={2} maxLength={1000} value={notes} onChange={e=>setNotes(e.target.value)}/></label>
@@ -299,7 +309,7 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
       </>}
      </div>
      {events.length>0&&<details><summary>Intervenções no atendimento</summary><ul>{events.map(event=>
-      <li key={event.id}>{date(event.occurred_at)} · {auditLabel(event.action)} · {event.name}{event.target?` → ${roster.find(a=>a.id===event.target)?.name||"Atendente"}`:""}{event.details?.reason?` · ${event.details.reason}`:""}{event.details?.notes?` · ${event.details.notes}`:""}</li>)}</ul></details>}
+      <li key={event.id}>{date(event.occurred_at)} · {auditLabel(event.action)} · {person(event.actor,event.name)}{event.target?` → ${roster.find(a=>a.id===event.target)?.name||"Atendente"}`:""}{event.details?.reason?` · ${event.details.reason}`:""}{event.details?.notes?` · ${event.details.notes}`:""}</li>)}</ul></details>}
     </header><div className={styles.history} ref={history} onScroll={e=>{
      const pane=e.currentTarget;
      followLatest.current=pane.scrollHeight-pane.clientHeight-pane.scrollTop<64;
@@ -307,7 +317,7 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
      {historyError&&<p role="alert">{historyError}</p>}
      {(older.length?moreOlder:messages.length>30)&&<button type="button" onClick={loadOlder} disabled={loadingOlder}>Carregar mensagens anteriores</button>}
      {unique.map(item=><article key={item.meta_id} className={item.direction==="inbound"?styles.inbound:item.human?styles.outbound:styles.automatic}>
-      <small>{date(item.sent_at)} · {item.human?"Atendente PLENIUM":item.direction==="automatic"?"Resposta automática":item.direction==="echo"?"Enviada pelo WhatsApp conectado":"Recebida"}</small>
+      <small>{date(item.sent_at)} · {item.human?person(item.human_actor,item.agent_name||"Atendente"):item.direction==="automatic"?"Resposta automática":item.direction==="echo"?"Enviada pelo WhatsApp conectado":"Recebida"}</small>
       <p><FormattedMessage text={item.body_missing?"Conteúdo automático não registrado no histórico":snippet(item)}/></p>
       {item.menu?.action?.sections?.length>0&&<details><summary>{item.menu.action.button||"Opções do menu enviado"}</summary>
        {item.menu.action.sections.map((section,index)=><div key={index}><strong>{section.title}</strong><ul>
