@@ -1,3 +1,4 @@
+import {teamAction} from "@/lib/chatbot/team-api.mjs";
 import {humanAction,humanMedia} from "@/lib/chatbot/human-api.mjs";
 import {readInbox,readOperationalCounts} from "@/lib/chatbot/inbox-api.mjs";
 import {validLease} from '@/lib/auth/portal-lease';
@@ -22,6 +23,7 @@ async function handler(request){
    const result=await readOperationalCounts(context);
    return reply(result.data,result.status);
   }
+  if(new URL(request.url).searchParams.get("view")==="teams")return await teamAction(request,context);
   if(request.method==="POST")return await humanAction(request,context);
   if(new URL(request.url).searchParams.get("view")==="media")return await humanMedia(request,context);
   if(new URL(request.url).searchParams.get("view")==="center"){
