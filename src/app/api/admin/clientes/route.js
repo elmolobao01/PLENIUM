@@ -2,7 +2,7 @@ import { normalizeDocument, isRequiredDocument } from "../../../../core/clientes
 import { NextResponse } from "next/server";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const PROFILE_MAP = {
@@ -46,11 +46,15 @@ function serviceHeaders(extra = {}) {
   };
 }
 
-async function getRootContext(token) {
+async function getRootContext(token,strict=false) {
   if (!SUPABASE_URL || !SUPABASE_KEY || !token) return null;
 
+  const identity=await fetch(SUPABASE_URL+"/auth/v1/user",{headers:supabaseHeaders(token),cache:"no-store"});
+  if(!identity.ok){if(strict)throw Object.assign(Error("identity"),{status:[401,403].includes(identity.status)?401:503});return null;}
+  const user=await identity.json();
+  if(!user?.id)return null;
   const profileResponse = await fetch(
-    `${SUPABASE_URL}/rest/v1/nexus_user_profiles?select=user_id,organization_id,profile,active&limit=1`,
+    `${SUPABASE_URL}/rest/v1/nexus_user_profiles?select=user_id,organization_id,profile,active&user_id=eq.${encodeURIComponent(user.id)}&active=eq.true&profile=in.(NEXUS_ROOT,NEXUS_ADMIN)&limit=2`,
     {
       headers: {
         apikey: SUPABASE_KEY,
@@ -60,10 +64,10 @@ async function getRootContext(token) {
     }
   );
 
-  if (!profileResponse.ok) return null;
+  if (!profileResponse.ok){if(strict)throw Error("profile");return null;}
 
   const rows = await profileResponse.json();
-  const profile = Array.isArray(rows) ? rows[0] : null;
+  const profile = Array.isArray(rows) && rows.length===1 && rows[0].user_id===user.id ? rows[0] : null;
 
   if (
     !profile?.active ||
@@ -564,7 +568,10 @@ async function provisionAccess(request, token, client, access = {}) {
 export async function GET(request) {
   try {
     const token = getToken(request);
-    const root = await getRootContext(token);
+    if(!token)return json("Sessão inválida.",401);
+    if(!SUPABASE_URL||!SUPABASE_KEY)return json("Serviço indisponível.",503);
+    let root;
+    try{root=await getRootContext(token,true)}catch(e){return json(e.status===401?"Sessão expirada.":"Validação indisponível.",e.status||503)}
 
     if (!root) return json("Acesso não autorizado.", 403);
 
