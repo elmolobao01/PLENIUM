@@ -1,7 +1,6 @@
 import {drainHandoffAcks} from "../../../../lib/chatbot/handoff-ack.mjs";
 import { after } from "next/server";
-import { runInstitutionalExecution } from "../../../../lib/chatbot/institutional-execution";
-import { automaticDispatchAllowed, dispatchInstitutionalJobs } from "../../../../lib/chatbot/institutional-auto-dispatch";
+import {dispatchRecords,fresh} from "../../../../lib/chatbot/production-dispatch.mjs";
 import { createHmac, createHash, timingSafeEqual } from "node:crypto";
 
 export const runtime = "nodejs";
@@ -93,7 +92,8 @@ export async function POST(request) {
     const clientInbound=records.filter(r=>
       r.event_payload.entry.some(e=>e.changes.some(c=>c.field==="messages"&&c.value?.messages?.length))
     );
-    for(const {event_hash} of clientInbound){
+    for(const {event_hash,event_payload} of clientInbound){
+      if(!event_payload.entry.some(e=>e.changes.some(ch=>ch.value?.messages?.some(m=>fresh(m)))))continue;
       const routed=await fetch(`${base}/rest/v1/rpc/nexus_chatbot_route_client_event`,{
         method:"POST",headers,cache:"no-store",signal:AbortSignal.timeout(5000),body:JSON.stringify({event_key:event_hash}),
       });
@@ -101,22 +101,20 @@ export async function POST(request) {
     }
     if(clientInbound.length)after(async()=>{
       try{
-        const results=await drainHandoffAcks({channels:[...new Set(clientInbound.map(r=>r.phone_number_id))]});
+        const results=await drainHandoffAcks({recentOnly:true,channels:[...new Set(clientInbound.map(r=>r.phone_number_id))]});
         if(results.includes("needs_review"))console.warn("whatsapp_handoff_ack_requires_review");
       }catch{console.warn("whatsapp_handoff_ack_unavailable");}
     });
-    // Optional admission only; does not send or debit. Off until SQL migration
-    // and tenant controls are confirmed. Event persistence remains unchanged.
+    // Admission and execution require independent authorizations.
     const admissionEnabled = process.env.CHATBOT_INBOUND_QUEUE_ADMISSION_ENABLED === "true";
     console.info("whatsapp_inbound_admission_gate", { enabled: admissionEnabled, storedEvents: records.length });
     if (admissionEnabled) {
       // Second, independent admission gate: an explicit allowlist of Meta phone
-      // number IDs. Missing/invalid/empty allowlist fails closed. This only
-      // creates queue jobs; it never claims jobs, sends messages or debits wallets.
+      // number IDs. Missing/invalid/empty allowlist fails closed.
       const rawAllowlist = process.env.CHATBOT_INBOUND_ADMISSION_ALLOWED_PHONE_IDS || "";
       const allowedIds = rawAllowlist.split(",").map((id) => id.trim()).filter(Boolean);
       const allowlistValid = allowedIds.length > 0 &&
-        allowedIds.length <= 20 && allowedIds.every((id) => /^\d{5,30}$/.test(id));
+        allowedIds.every((id) => /^\d{5,30}$/.test(id));
       if (!allowlistValid) {
         console.warn("whatsapp_inbound_admission_allowlist_missing_or_invalid");
       } else {
@@ -133,13 +131,12 @@ export async function POST(request) {
           r.event_payload.entry.reduce((n, e) => n + e.changes.reduce((m, c) =>
             m + (c.field === "messages" && Array.isArray(c.value?.messages) ? c.value.messages.length : 0), 0), 0), 0);
         console.info("whatsapp_inbound_admission_selection", { eligibleEvents: eligible.length, messageCount });
-        if (messageCount > 25) {
-          console.warn("whatsapp_inbound_admission_batch_too_large");
-        } else if (eligible.length) {
-          console.info("whatsapp_inbound_admission_rpc_start", { eventCount: eligible.length });
+        for(let offset=0;offset<eligible.length;offset+=25){
+          const batch=eligible.slice(offset,offset+25);
+          console.info("whatsapp_inbound_admission_rpc_start", { eventCount: batch.length });
           const admitted = await fetch(`${base}/rest/v1/rpc/nexus_chatbot_inbound_admit_hashes`, {
             method: "POST", cache: "no-store", headers,
-            body: JSON.stringify({ p_event_hashes: eligible.map((r) => r.event_hash) })
+            body: JSON.stringify({ p_event_hashes: batch.map((r) => r.event_hash) })
           });
           if (!admitted.ok) {
             console.error("whatsapp_inbound_queue_admission_failed", admitted.status);
@@ -152,17 +149,11 @@ export async function POST(request) {
             return response({ error: "Inbound admission unavailable" }, 503);
           }
           console.info("whatsapp_inbound_admission_result", { inserted: summary.inserted, alreadyPresent: summary.already_present, skipped: summary.skipped });
-          if (automaticDispatchAllowed(process.env, eligible, summary.inserted)) {
-            after(async () => {
-              try {
-                await dispatchInstitutionalJobs({run:runInstitutionalExecution, inserted:summary.inserted,
-                  log:result=>console.info("whatsapp_institutional_auto_result", result)});
-              } catch {
-                console.error("whatsapp_institutional_auto_requires_review");
-              }
-            });
-          }
         }
+        if(eligible.length)after(async()=>{
+          try {console.info('whatsapp_dispatch_summary',await dispatchRecords(eligible))}
+          catch {console.error('whatsapp_dispatch_review')}
+        });
       }
     }
     return response({ received: true }, 200);
