@@ -319,6 +319,7 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
      {unique.map(item=><article key={item.meta_id} className={item.direction==="inbound"?styles.inbound:item.human?styles.outbound:styles.automatic}>
       <small>{date(item.sent_at)} · {item.human?person(item.human_actor,item.agent_name||"Atendente"):item.direction==="automatic"?"Resposta automática":item.direction==="echo"?"Enviada pelo WhatsApp conectado":"Recebida"}</small>
       <p><FormattedMessage text={item.body_missing?"Conteúdo automático não registrado no histórico":snippet(item)}/></p>
+      {item.processing&&<details><summary>{[item.processing.route,item.processing.stage].filter(Boolean).join(" · ")}</summary><small>{date(item.processing.changed)} · {item.processing.detail}</small></details>}
       {item.menu?.action?.sections?.length>0&&<details><summary>{item.menu.action.button||"Opções do menu enviado"}</summary>
        {item.menu.action.sections.map((section,index)=><div key={index}><strong>{section.title}</strong><ul>
         {(section.rows||[]).map(row=><li key={row.id}>{row.title}{row.description?` · ${row.description}`:""}</li>)}
