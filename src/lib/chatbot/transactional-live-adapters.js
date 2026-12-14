@@ -16,11 +16,12 @@ const enabled = authorization => authorization?.approved === true && authorizati
   authorization?.financial_mutations === true && authorization?.meta_sends === true;
 
 export function createTransactionalLiveAdapters({
-  authorization, supabaseUrl, serviceRoleKey, fetchImpl = fetch,
+  authorization, target, supabaseUrl, serviceRoleKey, fetchImpl = fetch,
   metaAccessToken, metaApiVersion = 'v23.0', allowedPhoneNumberIds = [], organizationId, phoneNumberId, pauseCheck, serializeSend = false,
 } = {}) {
   // Fail closed at construction: no network or RPC call occurs here.
-  if (!enabled(authorization)) throw new Error('explicit_pilot_authorization_required');
+  const production=authorization?.production===true&&authorization.approved===true&&authorization.financial_mutations===true&&authorization.meta_sends===true&&serializeSend===true&&typeof target?.id==='string'&&target.id.length>0&&target.id.length<=255;
+  if (!production && !enabled(authorization)) throw new Error('explicit_pilot_authorization_required');
   if (!supabaseUrl?.startsWith('https://') || !serviceRoleKey || !metaAccessToken ||
       !/^v\d+\.\d+$/.test(metaApiVersion) || !Array.isArray(allowedPhoneNumberIds) ||
       !allowedPhoneNumberIds.length || !allowedPhoneNumberIds.every(x => /^\d{5,30}$/.test(x)) ||
@@ -29,7 +30,7 @@ export function createTransactionalLiveAdapters({
     throw new Error('live_adapter_configuration_invalid');
   }
   const base = supabaseUrl.replace(/\/$/, '');
-  const reader = createTransactionalProductionReader({ supabaseUrl, serviceRoleKey, fetchImpl, ...(pauseCheck ? {pauseCheck} : {}) });
+  const reader = createTransactionalProductionReader({ supabaseUrl, serviceRoleKey, fetchImpl, production, ...(pauseCheck ? {pauseCheck} : {}) });
   const headers = { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`, 'Content-Type': 'application/json' };
   const rpc = async (operation, args) => {
     if (!validateChatbotRpcPayload(operation, args).valid) throw new Error(`invalid_${operation}_rpc_payload`);
@@ -69,6 +70,7 @@ export function createTransactionalLiveAdapters({
         !allowedPhoneNumberIds.includes(job.phone_number_id) || !DIGITS.test(job.contact_phone) ||
         typeof validated?.selected_reply !== 'string' || !validated.selected_reply.trim() ||
         validated.selected_reply.length > 4096) return { outcome:'rejected', error_code:'invalid_send_payload' };
+    if(production && !(validated.expiresAt>Date.now()))return {outcome:"rejected",error_code:"window_expired"};
     const institutional=job.organization_id==='11de735a-4dfb-4b8d-b817-bda83d6df03a'&&job.phone_number_id==='1453993444467017';
     const payload=buildWhatsAppAutomaticPayload(validated.selected_reply,validated.options,institutional);
     // A timeout or malformed response is uncertain: NEVER retry automatically.
@@ -153,5 +155,31 @@ export function createTransactionalLiveAdapters({
     return processAlreadyClaimedBatch({ claimBatch: () => claimBatch(limit),
       loadJob:reader.loadJob, jobAdapters, limit });
   };
+  if(production){
+    const requestClaim=async()=>{
+      const response=await fetchImpl(base+'/rest/v1/rpc/nexus_chatbot_claim_message',{
+        method:'POST',headers,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(6000),
+        body:JSON.stringify({o:organizationId,c:phoneNumberId,m:target.id,recover_id:target.recover||null})
+      });
+      if(!response.ok)throw Error('claim_message_unavailable');
+      const rows=await response.json();
+      if(!Array.isArray(rows)||rows.length>1||rows.some(r=>r.organization_id!==organizationId||(target.recover&&r.job_id!==target.recover)))throw Error('claim_mismatch');
+      return rows;
+    };
+    const exactClaim=async()=>{
+      for(const delay of [0,350,750,1500,2500]){
+        if(delay)await new Promise(done=>setTimeout(done,delay));
+        const rows=await requestClaim();
+        if(rows.length!==1 || rows[0].job_id!==null || rows[0].claim_token!==null)return rows;
+      }
+      return [];
+    };
+    return Object.freeze({runMessage:()=>processAlreadyClaimedBatch({claimBatch:exactClaim,jobAdapters,limit:1,
+      loadJob:async row=>{
+        const job=await reader.loadJob(row);
+        if(job.message_id!==target.id||job.phone_number_id!==phoneNumberId)throw Error('message_mismatch');
+        return job;
+      }})});
+  }
   return Object.freeze({ runPilotBatch });
 }

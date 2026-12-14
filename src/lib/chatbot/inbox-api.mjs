@@ -1,3 +1,4 @@
+import {trace,describe} from "./message-trace.mjs";
 const accountId = /^[0-9]{5,30}$/;
 const contactId = /^[0-9]{5,24}$/;
 
@@ -24,6 +25,13 @@ export async function readInbox(request, {base, headers, organizationId, actor})
  });
  if (!response.ok) return {status:503,data:{message:"Histórico de conversas indisponível."}};
  const data=await response.json();
+ if(!data.error&&channel&&contact&&Array.isArray(data.messages)&&data.messages.length){
+  try{
+   const rows=await trace({base,headers,organizationId,actor,channel,contact});
+   const byId=new Map(rows.filter(r=>r.channel_id===channel).map(r=>[r.mid,describe(r)]));
+   data.messages=data.messages.map(m=>m.direction==="inbound"?{...m,processing:byId.get(m.meta_id)}:m);
+  }catch{data.traceUnavailable=true}
+ }
  return data.error?{status:403,data:{message:data.error}}:{status:200,data};
 }
 

@@ -9,6 +9,7 @@ export async function drainHandoffAcks({
  resolveToken=resolveWhatsAppToken,
  channels=[],
  closing=null,
+ recentOnly=false,
 }={}){
  if(!base||!service||!/^v\d+\.\d+$/.test(version))throw Error("ack_configuration");
  const headers={apikey:service,Authorization:"Bearer "+service,"Content-Type":"application/json"};
@@ -19,6 +20,7 @@ export async function drainHandoffAcks({
   return r.json();
  }
  const query=new URLSearchParams({state:"eq.pending",next_attempt:"lte."+new Date().toISOString(),select:"id,org,channel",order:"created_at.asc,id.asc",limit:"5"});
+ if(recentOnly)query.set("received_at","gte."+new Date(Date.now()-300000).toISOString());
  if(channels.length)query.set("channel","in.("+channels.join(",")+")");
  if(closing){
   query.set("org","eq."+closing.org);
