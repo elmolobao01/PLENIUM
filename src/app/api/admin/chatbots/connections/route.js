@@ -19,7 +19,7 @@ async function handler(request) {
   const userHeaders = { apikey: anon, Authorization: `Bearer ${token}` };
   try {
     const identity = await fetch(`${base}/auth/v1/user`, { headers: userHeaders, cache: "no-store" });
-    if (!identity.ok) return reply({ message: "Sessão inválida." }, 401);
+    if (!identity.ok) return reply({message:"Falha na autenticação."},[401,403].includes(identity.status)?401:503);
     const user = await identity.json();
     if (!user?.id) return reply({ message: "Sessão inválida." }, 401);
     const adminHeaders = { apikey: service, Authorization: `Bearer ${service}` };
@@ -65,6 +65,11 @@ async function handler(request) {
     if (!Array.isArray(connections) || !Array.isArray(organizations)) return reply({ message: "Resposta inválida do banco." }, 503);
     const names = new Map(organizations.map((org) => [org.id, org.name]));
     const org = new URL(request.url).searchParams.get("organization_id");
+    if (request.method==="GET" && !org && !query.has("view")) {
+      return reply({connections:connections.map(({id,organization_id,waba_id,phone_number_id,display_phone_number,connection_status,connected_at})=>({
+        id,organization_id,organization_name:names.get(organization_id)||"Organização sem nome",waba_id,phone_number_id,display_phone_number,connection_status,connected_at
+      }))});
+    }
     if (!org || !/^[0-9a-f-]{36}$/i.test(org)) return reply({message:"Selecione uma organização válida."},400);
     if (!names.has(org)) return reply({message:"Organização não encontrada."},404);
     const phones = new Set(connections.filter(c=>c.organization_id===org).map(c=>String(c.phone_number_id)));
