@@ -20,7 +20,7 @@ async function handler(request) {
   const userHeaders = { apikey: anon, Authorization: `Bearer ${token}` };
   try {
     const identity = await fetch(`${base}/auth/v1/user`, { headers: userHeaders, cache: "no-store" });
-    if (!identity.ok) return reply({ message: "Sessão inválida." }, 401);
+    if (!identity.ok) return [401,403].includes(identity.status)?reply({message:"Sessão inválida."},401):reply({message:"Autenticação temporariamente indisponível."},503);
     const user = await identity.json();
     if (!user?.id) return reply({ message: "Sessão inválida." }, 401);
     const adminHeaders = { apikey: service, Authorization: `Bearer ${service}` };
