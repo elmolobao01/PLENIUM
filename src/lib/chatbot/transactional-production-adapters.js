@@ -7,6 +7,7 @@ import { INSTITUTIONAL_ORG, institutionalCatalogReply, commercialContinuation, h
 // Deliberately excludes claim, reserve, finalize, finish and Meta sending.
 // The executor remains locked until explicit approval for financial/send actions.
 import { selectChatbotReply } from './plan-response-router.js';
+import { operationalGate } from './automation-state.mjs';
 import { checkHumanPauseBeforeMetaSend } from './human-pause-send-guard.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -20,7 +21,7 @@ export function createTransactionalProductionReader({
   supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL,
   serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY,
   fetchImpl = fetch, production=false,
-  pauseCheck = checkHumanPauseBeforeMetaSend,
+  pauseCheck = production ? operationalGate : checkHumanPauseBeforeMetaSend,
 } = {}) {
   if (!supabaseUrl || !serviceRoleKey || !supabaseUrl.startsWith('https://')) {
     throw new Error('supabase_reader_unavailable');
@@ -68,8 +69,8 @@ export function createTransactionalProductionReader({
     try {
       const org = `eq.${job.organization_id}`;
       if(production){
-        const thread=await one("nexus_chatbot_human_threads",{organization_id:org,channel:"eq."+job.phone_number_id,contact:"eq."+job.contact_phone,select:"mode,paused"});
-        if(thread?.mode==="human"||thread?.paused)return {allow:false,reason:"human_pause_blocked"};
+        const state=await pauseCheck({organizationId:job.organization_id,phoneNumberId:job.phone_number_id,contactPhone:job.contact_phone,fetchImpl,supabaseUrl:base,serviceRoleKey});
+        if(state?.allow!==true)return {allow:false,reason:state?.reason||'pause_guard_db_error'};
       }
       const [event, connection, config, wallet, existing] = await Promise.all([
         one('nexus_whatsapp_webhook_events', {

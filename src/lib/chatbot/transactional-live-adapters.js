@@ -1,6 +1,6 @@
 import {buildWhatsAppAutomaticPayload} from './whatsapp-format.mjs';
 import { randomUUID } from 'node:crypto';
-import { registerCommercialHandoff, commercialHandoffPaused } from './commercial-handoff.js';
+import { registerCommercialHandoff } from './commercial-handoff.js';
 import { saveCommercialMemory } from './commercial-memory.js';
 // Real transport adapters, deliberately NOT connected to a route or scheduler.
 // Caller must inject authorization and secrets. Importing this file has no side effects.
@@ -8,6 +8,7 @@ import { createTransactionalProductionReader } from './transactional-production-
 import { processAlreadyClaimedBatch } from './transactional-batch-runner.js';
 import { validateChatbotRpcPayload } from './transactional-rpc-contract.js';
 import { createScopedClaimBatch } from './scoped-claim-adapter.js';
+import { operationalGate } from './automation-state.mjs';
 import { checkHumanPauseBeforeMetaSend } from './human-pause-send-guard.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -30,7 +31,8 @@ export function createTransactionalLiveAdapters({
     throw new Error('live_adapter_configuration_invalid');
   }
   const base = supabaseUrl.replace(/\/$/, '');
-  const reader = createTransactionalProductionReader({ supabaseUrl, serviceRoleKey, fetchImpl, production, ...(pauseCheck ? {pauseCheck} : {}) });
+  const checkPause = production ? operationalGate : (pauseCheck || checkHumanPauseBeforeMetaSend);
+  const reader = createTransactionalProductionReader({ supabaseUrl, serviceRoleKey, fetchImpl, production, pauseCheck:checkPause });
   const headers = { apikey: serviceRoleKey, Authorization: `Bearer ${serviceRoleKey}`, 'Content-Type': 'application/json' };
   const rpc = async (operation, args) => {
     if (!validateChatbotRpcPayload(operation, args).valid) throw new Error(`invalid_${operation}_rpc_payload`);
@@ -58,8 +60,7 @@ export function createTransactionalLiveAdapters({
       return { allow:false, reason:'pilot_scope_mismatch' };
     // Do NOT revalidate the wallet/outbound operation here: after reservation
     // the outbound operation necessarily exists, so that would block every send.
-    if (await commercialHandoffPaused({job,base,headers,fetchImpl})) return {allow:false,reason:'commercial_human_handoff'};
-    const checked = await (pauseCheck || checkHumanPauseBeforeMetaSend)({
+    const checked = await checkPause({
       organizationId:job.organization_id, phoneNumberId:job.phone_number_id,
       contactPhone:job.contact_phone, fetchImpl, supabaseUrl:base, serviceRoleKey,
     });
@@ -127,7 +128,8 @@ export function createTransactionalLiveAdapters({
     selectReply: async (job,validated) => {
       const selected = await reader.selectReply(job,validated);
       if (!selected.allow || !validated.commercialHandoff) return selected;
-      if (await commercialHandoffPaused({job,base,headers,fetchImpl})) return {allow:false,reason:'commercial_human_handoff'};
+      const guard=await humanPause(job);
+      if(!guard.allow)return guard;
       return {...selected,reply:await registerCommercialHandoff({job,proposal:validated.commercialHandoff,base,headers,fetchImpl,originalReply:selected.reply})};
     }, humanPause,
     reserve: async (org,key) => rpc('reserve',{p_organization_id:org,p_idempotency_key:key}),

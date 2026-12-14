@@ -86,8 +86,11 @@ export async function humanAction(request,ctx){
   if(action==='seen'&&(!Number.isFinite(Date.parse(before))||typeof meta_id!=='string'||meta_id.length>250))
    return fail('Marcador inválido.',400);
   try{
-   const result=await manage(ctx,channel,contact,action,{target,team,reason,notes,before,meta_id});
-   if(result.ok&&action==="close"){
+   const release=action==='close'||action==='resume';
+   const rid=release?(form.get('request_id')||crypto.randomUUID()):null;
+   if(release&&!uuid.test(rid))return fail('Identificação inválida.',400);
+   const result=release?await rpc(ctx,'nexus_chatbot_release',{o:ctx.organizationId,c:channel,p:contact,a:ctx.actor,op:action,rid}):await manage(ctx,channel,contact,action,{target,team,reason,notes,before,meta_id});
+   if(result.ok&&!result.duplicate&&action==="close"){
     try{
      after(async()=>{
       try{

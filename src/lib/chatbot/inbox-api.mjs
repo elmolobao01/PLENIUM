@@ -1,3 +1,4 @@
+import {displayStates} from "./automation-state.mjs";
 import {trace,describe} from "./message-trace.mjs";
 const accountId = /^[0-9]{5,30}$/;
 const contactId = /^[0-9]{5,24}$/;
@@ -25,6 +26,15 @@ export async function readInbox(request, {base, headers, organizationId, actor})
  });
  if (!response.ok) return {status:503,data:{message:"Histórico de conversas indisponível."}};
  const data=await response.json();
+ if(!data.error){
+  const ctx={base,headers,organizationId};
+  if(channel&&contact&&data.thread){
+   [data.thread.automation]=await displayStates(ctx,[{channel,contact}]);
+  }else if(!contact&&Array.isArray(data.threads)){
+   const states=await displayStates(ctx,data.threads.map(({channel,contact})=>({channel,contact})));
+   data.threads.forEach((t,i)=>{t.automation=states[i]});
+  }
+ }
  if(!data.error&&channel&&contact&&Array.isArray(data.messages)&&data.messages.length){
   try{
    const rows=await trace({base,headers,organizationId,actor,channel,contact});

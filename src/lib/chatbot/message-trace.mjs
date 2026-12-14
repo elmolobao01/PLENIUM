@@ -52,14 +52,16 @@ export function describe(row) {
   } else if (row.phase === "completed") {
     stage = "Processada";
     detail = "Etapa de processamento concluída.";
+  } else if (row.reason_code === "commercial_human_handoff") {
+    stage = "Bloqueio comercial anterior";
+    detail = "Na época, a negociação impediu a resposta. Hoje a negociação por si só não pausa o chatbot.";
   } else if (
     [
       "human_pause_blocked",
       "human_pause_30m",
-      "commercial_human_handoff",
     ].includes(row.reason_code)
   ) {
-    stage = "Automação pausada";
+    stage = "Pausa na ocasião";
     detail = reason;
   } else if (row.phase === "blocked" || row.phase === "failed") {
     stage = row.phase === "failed" ? "Falha de processamento" : "Ignorada";
@@ -72,7 +74,7 @@ export function describe(row) {
     detail =
       reason ||
       (row.paused
-        ? "Conversa atualmente pausada."
+        ? "Pausa registrada."
         : "Sem conclusão registrada.");
   }
   return {
