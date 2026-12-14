@@ -105,10 +105,10 @@ export default function ChatbotsSection({queueOrganization}={}) {
       try {
         const response = await fetch("/api/admin/chatbots/connections", { credentials: "same-origin", cache: "no-store", signal: controller.signal });
         const data = await response.json();
-        if (!response.ok) throw new Error(data?.message || "Não foi possível consultar as conexões.");
+        if (!response.ok||!Array.isArray(data.connections)) throw new Error(response.status===401?"Sessão expirada. Entre novamente.":response.status===403?"Acesso ROOT necessário.":"Serviço de conexões indisponível.");
         if (alive) { setConnections(Array.isArray(data.connections) ? data.connections : []); setState("ready"); }
       } catch (err) {
-        if (alive && !controller.signal.aborted) { setState("error"); setError(err.message || "Falha na consulta."); }
+        if (alive && !controller.signal.aborted) { setConnections([]);setState("error"); setError(err.message || "Falha na consulta."); }
       }
     }
     load();
@@ -165,7 +165,7 @@ export default function ChatbotsSection({queueOrganization}={}) {
               </tr>)}</tbody>
             </table>
           </div>}
-        </> : tab === "Conversas" ? <WhatsAppConversations queueOrganization={queueOrganization}/> : ["Visão geral", "Chatbots", "Clientes", "Monitoramento"].includes(tab) ? <ChatbotOperations connections={connections} connectionState={state} onNavigate={setTab} tab={tab} /> : tab === "Configurações" ? <WhatsappWalletPanel /> :
+        </> : tab === "Conversas" ? <WhatsAppConversations queueOrganization={queueOrganization}/> : ["Visão geral", "Chatbots", "Clientes", "Monitoramento"].includes(tab) ? <ChatbotOperations connections={connections} connectionState={state} connectionError={error} retryConnections={()=>setReload(v=>v+1)} onNavigate={setTab} tab={tab} /> : tab === "Configurações" ? <WhatsappWalletPanel /> :
           <p>Área preparada para integração com os dados e as permissões da PLENIUM. As operações ainda não estão habilitadas.</p>}
       </div>
     </section>
