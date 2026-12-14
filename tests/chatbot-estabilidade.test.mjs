@@ -6,7 +6,7 @@ import {
   runMessage,
 } from "../src/lib/chatbot/production-dispatch.mjs";
 import { describe } from "../src/lib/chatbot/message-trace.mjs";
-import { commercialHandoffPaused } from "../src/lib/chatbot/commercial-handoff.js";
+
 import { readInbox } from "../src/lib/chatbot/inbox-api.mjs";
 import { GET as monitor } from "../src/app/api/admin/chatbots/client-monitor/route.js";
 import { POST as recover } from "../src/app/api/cron/chatbot-teams/route.js";
@@ -100,30 +100,15 @@ test("autorizações independentes e credencial antes do claim", async (t) => {
     "credential_unavailable",
   );
 });
-test("pausa comercial antiga só cede a encerramento ou retomada posterior", async () => {
-  const job = {
-    organization_id: official,
-    phone_number_id: officialChannel,
-    contact_phone: sender,
-  };
-  for (const [year, expected] of [
-    [2024, true],
-    [2026, false],
-  ]) {
-    assert.equal(
-      await commercialHandoffPaused({
-        job,
-        base: "https://mock.invalid",
-        fetchImpl: async (url) =>
-          Response.json(
-            url.includes("human_audit")
-              ? [{ occurred_at: year + "-01-01" }]
-              : [{ updated_at: "2025-01-01" }],
-          ),
-      }),
-      expected,
-    );
-  }
+test("bloqueio comercial no histórico não representa pausa atual", async () => {
+  const trace = await import("../src/lib/chatbot/message-trace.mjs");
+  assert.equal(
+    trace.describe({
+      reason_code: "commercial_human_handoff",
+      phase: "blocked",
+    }).stage,
+    "Bloqueio comercial anterior",
+  );
 });
 test("fluxo completo simulado para dois canais, encerramento, solicitação e pausa", async (t) => {
   const prior = process.env;
@@ -174,6 +159,15 @@ test("fluxo completo simulado para dois canais, encerramento, solicitação e pa
         },
       ],
     };
+    if (table === "nexus_chatbot_automation_state")
+      return Response.json([
+        { code: pause ? "manual" : mode === "human" ? "human" : "available" },
+      ]);
+    if (table === "nexus_commercial_handoffs")
+      return Response.json([
+        { status: "em_atendimento", updated_at: null },
+        { status: "aguardando_cliente", updated_at: "2099-01-01" },
+      ]);
     if (table === "nexus_chatbot_commercial_memory")
       return Response.json([{ codes: null, revision: 4 }]);
     if (table === "nexus_chatbot_claim_message") {
@@ -253,9 +247,14 @@ test("diagnóstico por conversa não inclui contatos alheios ou detalhes secreto
     const args = JSON.parse(init.body);
     if (url.endsWith("team_history"))
       return Response.json({
+        thread: { mode: "automatic" },
         messages: [{ direction: "inbound", meta_id: "a" }],
       });
     assert.equal(args.o, org);
+    if (url.endsWith("automation_state")) {
+      assert.deepEqual(args.items, [{ channel, contact: sender }]);
+      return Response.json([{ code: "manual", responsible: "Ana" }]);
+    }
     assert.equal(args.p, sender);
     return Response.json([
       {
@@ -273,6 +272,7 @@ test("diagnóstico por conversa não inclui contatos alheios ou detalhes secreto
     ),
     ctx,
   );
+  assert.equal(data.thread.automation.label, "Pausa manual");
   assert.equal(data.messages[0].processing.stage, "Conciliação necessária");
   assert.ok(!JSON.stringify(data).includes("secret"));
   assert.equal(
@@ -299,6 +299,8 @@ test("monitor ROOT distingue sessão, perfil e diagnóstico parcial", async (t) 
       ]);
     if (url.includes("human_pauses"))
       return new Response(null, { status: 503 });
+    if (url.endsWith("automation_state"))
+      return Response.json([{ code: "manual", responsible: "Ana" }]);
     if (url.includes("message_trace"))
       return Response.json([
         { job: org, delivery: "accepted", mid: "private" },
@@ -314,6 +316,7 @@ test("monitor ROOT distingue sessão, perfil e diagnóstico parcial", async (t) 
   root = true;
   const data = await (await monitor(req)).json();
   assert.ok(data.missing.includes("Pausas"));
+  assert.equal(data.trace[0].automation.label, "Pausa manual");
   assert.equal(data.trace[0].stage, "Resposta enviada");
   assert.ok(!JSON.stringify(data).includes("private"));
   assert.equal(
