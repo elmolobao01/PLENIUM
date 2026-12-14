@@ -37,11 +37,19 @@ globalThis.fetch = async (input) => {
         credential_reference: "never-send-to-browser",
       },
     ],
+    nexus_chatbot_automation_state: [
+      {
+        code: "manual",
+        responsible: "Ana Teste",
+        since: new Date().toISOString(),
+      },
+    ],
     nexus_chatbot_message_trace: [
       {
         received: new Date().toISOString(),
         changed: new Date().toISOString(),
         mid: "hidden",
+        channel_id: "12345",
         delivery: "accepted",
       },
     ],
@@ -140,6 +148,11 @@ try {
     await page.addScriptTag({ content: result.outputFiles[0].text });
     await page.getByRole("combobox").selectOption({ label: "Empresa Teste" });
     await page.getByText("Resposta enviada", { exact: true }).waitFor();
+    await page
+      .getByText(
+        /Agora · Pausa manual.*Ana Teste.*Retomar chatbot pela Central/,
+      )
+      .waitFor();
     console.log("OK Monitoramento", width);
   }
 } finally {

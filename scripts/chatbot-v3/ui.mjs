@@ -21,6 +21,23 @@ const browser = await runner.launch({
 const page = await browser.newPage();
 page.setDefaultTimeout(2500);
 const errors = [];
+const paused = {
+  channel: "12345",
+  contact: "5511999990000",
+  name: "Contato teste",
+  mode: "automatic",
+  paused: true,
+  can_manage: true,
+  sent_at: new Date().toISOString(),
+  automation: {
+    code: "manual",
+    label: "Pausa manual",
+    source: "Central",
+    responsible: "Ana Teste",
+    since: new Date().toISOString(),
+    action: "Retomar chatbot pela Central",
+  },
+};
 page.on("pageerror", (err) => {
   errors.push(err.message);
   console.log(err.message);
@@ -51,7 +68,9 @@ await page.route("**/*", async (route) => {
                 },
               ],
               teams: [{ id: "t", name: "Comercial", settings: {} }],
-              threads: [],
+              threads: [paused],
+              thread: paused,
+              messages: [],
               options: [
                 {
                   id: "pl:human",
@@ -103,6 +122,18 @@ try {
           name + " transbordou " + width,
         );
       }
+      await page.getByText("Contato teste", { exact: true }).first().click();
+      await page
+        .getByText(/Desde .*Ana Teste.*Retomar chatbot pela Central/)
+        .first()
+        .waitFor();
+      await page
+        .getByRole("button", { name: "Retomar chatbot", exact: true })
+        .waitFor();
+      assert.equal(
+        await page.getByText("Automatizado", { exact: true }).count(),
+        0,
+      );
       console.log(path, width, "OK");
     }
   assert.deepEqual(errors, []);

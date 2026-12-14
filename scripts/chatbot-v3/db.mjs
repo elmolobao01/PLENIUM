@@ -49,7 +49,7 @@ create function nexus_chatbot_human_gate(o uuid,c text,p text,l uuid,act text) r
  else update nexus_chatbot_human_threads set lock_id=null where organization_id=o and contact=p;end if;return true;end$$;
 create function plenium_chatbot_private.nexus_chatbot_human_manage_base(o uuid,c text,p text,a uuid,act text,d jsonb) returns jsonb language plpgsql as $$begin
  insert into nexus_chatbot_human_audit(organization_id,channel,contact,actor,action) values(o,c,p,a,act);
- update nexus_chatbot_human_threads set mode=case when act='close' then 'closed' else 'human' end where organization_id=o and contact=p; return '{"ok":true}';end$$;
+ update nexus_chatbot_human_threads set mode=case when act='close' then 'closed' when act='resume' then 'automatic' else 'human' end,paused=case when act='resume' then false else paused end where organization_id=o and channel=c and contact=p; return '{"ok":true}';end$$;
 insert into nexus_user_profiles values('${actor}','${org}',true,'MANAGER','Ana Teste');
 insert into nexus_meta_whatsapp_connections values('${org}','12345','active','+55 71 99999-1234');
 insert into nexus_chatbot_human_threads values('${org}','12345','5511999990000','automatic');
@@ -222,4 +222,85 @@ assert.equal(await ev("g", "atendente"), 1);
 assert.equal(await one("owner_id from nexus_chatbot_human_threads"), null);
 assert.ok((await manage("assume")).ok);
 console.log("OK", m);
+// Complemento da fixture V3. A função de claim real tem suíte própria em stability-db.
+await run(`
+ create function nexus_chatbot_claim_message(uuid,text,text,uuid) returns boolean language sql as $$select false$$;
+ create table nexus_chatbot_human_pauses(organization_id uuid,phone_number_id text,contact_phone text,last_human_at timestamptz,pause_until timestamptz);
+ create table nexus_chatbot_message_wallets(organization_id uuid,plan_code text,cycle_start date,cycle_end date,included_remaining int,prepaid_remaining int);
+ alter table nexus_meta_whatsapp_connections add credential_reference uuid default gen_random_uuid();
+ insert into nexus_chatbot_message_wallets values('${org}','CHATBOT_AI',current_date-1,current_date+20,1935,0);
+ insert into nexus_chatbot_configs values('${org}',true,'[]');
+ create table nexus_commercial_handoffs(status text,updated_at timestamptz,proposal jsonb);
+ insert into nexus_commercial_handoffs values ('em_atendimento',null,'{"total":150}'),('aguardando_cliente',now(),'{"total":99}');
+ update nexus_chatbot_human_threads set owner_id='${actor}';
+`);
+const migration = fs.readFileSync(
+  "supabase/migrations/20261214_bloqueio_comercial.sql",
+  "utf8",
+);
+await run(migration);
+await run(migration);
+const beforeDeals = await one("jsonb_agg(t) from nexus_commercial_handoffs t");
+const state = (
+  contact = "5511999990000",
+  channel = "12345",
+  o = org,
+  plan = true,
+) =>
+  one(
+    `nexus_chatbot_automation_state('${o}','[{"channel":"${channel}","contact":"${contact}"}]',${plan})->0->>'code'`,
+  );
+const release = (op, rid, a = actor) =>
+  one(
+    `nexus_chatbot_release('${org}','12345','5511999990000','${a}','${op}','${rid}')`,
+  );
+assert.equal(await state(), "human");
+assert.ok((await release("resume", org)).error);
+assert.ok((await release("close", org, org)).error);
+await run(
+  "update nexus_chatbot_human_threads set owner_id=null,queued_at=now()",
+);
+assert.equal(await state(), "waiting");
+await run(`update nexus_chatbot_human_threads set owner_id='${actor}'`);
+assert.ok((await release("close", org)).ok);
+assert.equal(await state(), "available");
+assert.equal(
+  await one(
+    `nexus_chatbot_automation_state('${org}','[{"channel":"12345","mid":"1"}]')->0->>'code'`,
+  ),
+  "available",
+);
+await run(`update nexus_chatbot_human_threads set paused=true;
+ insert into nexus_chatbot_human_pauses select o::uuid,c,p,now(),now()+interval '30 min' from (values
+ ('${org}','12345','5511999990000'),('${org}','12345','5511999990001'),('${org}','12346','5511999990000'),('${actor}','12345','5511999990000')) as x(o,c,p);`);
+const auditCount = () => one("count(*) from nexus_chatbot_human_audit");
+const countBefore = await auditCount();
+assert.ok((await release("close", org)).duplicate);
+assert.equal(await auditCount(), countBefore);
+assert.equal(await state(), "manual");
+assert.ok((await release("resume", actor)).ok);
+assert.ok((await release("resume", actor)).duplicate);
+assert.equal(await auditCount(), countBefore + 1);
+assert.equal(await state(), "available");
+assert.equal(await state("5511999990001"), "recent");
+assert.equal(await state(undefined, "12346"), "recent");
+assert.equal(await state(undefined, undefined, actor, false), "recent");
+assert.equal(await one("count(*) from nexus_chatbot_human_pauses"), 3);
+assert.deepEqual(
+  await one("jsonb_agg(t) from nexus_commercial_handoffs t"),
+  beforeDeals,
+);
+assert.equal(
+  await one("included_remaining from nexus_chatbot_message_wallets"),
+  1935,
+);
+await run("update nexus_chatbot_message_wallets set included_remaining=0");
+assert.equal(await state(), "wallet");
+assert.equal(
+  await one(
+    "has_function_privilege('authenticated','nexus_chatbot_automation_state(uuid,jsonb,boolean)','execute')",
+  ),
+  false,
+);
+console.log("OK automação, retomada e isolamento");
 await db.close();
