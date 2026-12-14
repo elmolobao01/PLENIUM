@@ -1,3 +1,5 @@
+import {trace,describe,dispatchLabel} from "../../../../../lib/chatbot/message-trace.mjs";
+import {channelState} from "../../../../../lib/chatbot/production-dispatch.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const respond = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -17,7 +19,7 @@ export async function GET(request) {
   const user = { apikey: pub, Authorization: `Bearer ${token}` };
   try {
     const identity = await fetch(`${base}/auth/v1/user`, { headers: user, cache: "no-store" });
-    if (!identity.ok) return respond({ error: "Unauthorized" }, 401);
+    if (!identity.ok) return respond({error:"Authentication"},[401,403].includes(identity.status)?401:503);
     const who = await identity.json();
     if (!who?.id) return respond({ error: "Unauthorized" }, 401);
     const p = await fetch(`${base}/rest/v1/nexus_user_profiles?select=profile,active&user_id=eq.${encodeURIComponent(who.id)}&active=eq.true`, { headers: admin, cache: "no-store" });
@@ -36,12 +38,16 @@ export async function GET(request) {
       query("nexus_chatbot_human_pauses", "pause_until", "&limit=1000"),
       query("nexus_whatsapp_webhook_events", "processing_status,received_at", "&order=received_at.desc&limit=100")
     ];
-    const responses = await Promise.all(endpoints.map(endpoint => fetch(endpoint, { headers: admin, cache: "no-store" })));
-    if (!responses.every(r => r.ok)) return respond({ error: "Monitoring data unavailable" }, 503);
-    const [connections, configs, wallets, ops, pauses, events] = await Promise.all(responses.map(r => r.json()));
-    if (![connections, configs, wallets, ops, pauses, events].every(Array.isArray)) return respond({ error: "Invalid monitoring data" }, 503);
-    // Fail closed on truncated safety-sensitive samples; no claims of zero pending operations.
-    if (ops.length >= 1000 || pauses.length >= 1000) return respond({ error: "Monitoring sample limit reached" }, 503);
+    const parts=await Promise.all(endpoints.map(async endpoint=>{
+      try{const r=await fetch(endpoint,{headers:admin,cache:"no-store",signal:AbortSignal.timeout(6000)});
+       if(r.ok){const data=await r.json();if(Array.isArray(data))return data}
+      }catch{}
+      return null;
+    }));
+    const [connections,configs,wallets,ops,pauses,events]=parts.map(p=>p||[]);
+    const missing=["Conexões","Configuração","Carteira","Operações","Pausas","Eventos"].filter((_,i)=>!parts[i]);
+    if(missing.length===parts.length)return respond({error:"Monitoring unavailable"},503);
+    if(ops.length>=1000||pauses.length>=1000)missing.push("Amostra limitada a 1.000 registros");
     const now = Date.now();
     const today = new Date().toISOString().slice(0, 10);
     const wallet = wallets[0] || null;
@@ -73,22 +79,23 @@ export async function GET(request) {
     }
     if(contract.status==="inactive")alerts.push("contract_inactive");
     if(contract.status==="unknown")alerts.push("contract_unknown");
-    const countResponse=await fetch(`${base}/rest/v1/rpc/nexus_chatbot_active_pause_count`,{
-      method:"POST",headers:{...admin,"Content-Type":"application/json"},cache:"no-store",body:JSON.stringify({p_org:org}),
-    });
-    if(!countResponse.ok)return respond({error:"Contagem de pausas indisponível."},503);
-    const activePauses=await countResponse.json();
-    if(!Number.isInteger(activePauses))return respond({error:"Contagem de pausas inválida."},503);
+    const [activePauses,rows]=await Promise.all([
+      fetch(base+"/rest/v1/rpc/nexus_chatbot_active_pause_count",{method:"POST",headers:{...admin,"Content-Type":"application/json"},cache:"no-store",body:JSON.stringify({p_org:org}),signal:AbortSignal.timeout(4500)}).then(r=>r.ok?r.json():null).catch(()=>null),
+      trace({base,headers:admin,organizationId:org,actor:who.id}).catch(()=>null)
+    ]);
+    if(!Number.isInteger(activePauses))missing.push("Pausas ativas");
+    if(!rows)missing.push("Rastreamento individual");
     return respond({
+      missing,trace:rows?.map(row=>({...describe(row),job:row.job})),
       contract,
       mode: "root_client_monitor_read_only", organization_id: org,
-      connections: connections.map(x => ({ phone_number_id: x.phone_number_id, status: x.connection_status, credential_linked: Boolean(x.credential_reference) })),
+      connections: connections.map(x => ({ phone_number_id: x.phone_number_id, status: x.connection_status, dispatch:dispatchLabel(channelState(org,x.phone_number_id)), credential_linked: Boolean(x.credential_reference) })),
       chatbot: { configured: Boolean(config), active: config?.active === true, faq_entries: faq.length, valid_faq_entries: validFaq.length, faq_ready: validFaq.length > 0 },
       wallet: wallet ? { plan_code: wallet.plan_code, cycle_start: wallet.cycle_start, cycle_end: wallet.cycle_end, included_remaining: wallet.included_remaining, prepaid_remaining: wallet.prepaid_remaining } : { exists: false },
       outbound_operations: statusCounts,
-      human_pauses: { total: pauses.length, active: activePauses },
+      human_pauses: { total: pauses.length, active: Number.isInteger(activePauses)?activePauses:null },
       recent_webhooks: { sampled: events.length, by_processing_status: eventCounts, last_received_at: events[0]?.received_at || null },
-      alerts,
+      alerts:alerts.filter(k=>!((!parts[0]&&k.startsWith("connection"))||(!parts[1]&&k.startsWith("chatbot"))||(!parts[2]&&k.startsWith("wallet")))),
       diagnostics_complete: false,
       diagnostics_limitations: ["No Meta delivery verification", "Last 100 webhook events only", "Contract check limited to wallet plan", "No automatic remediation"],
       sending_enabled: false, database_modified: false, credits_debited: false, meta_called: false
