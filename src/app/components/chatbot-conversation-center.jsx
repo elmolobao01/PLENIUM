@@ -1,6 +1,7 @@
 "use client";
 import ChatbotTeamWorkspace,{useChatbotTeams,availabilityLabels} from "./chatbot-team-workspace";
 
+import AutomationStatus from "./automation-status";
 import {useEffect,useRef,useState} from "react";
 import {displayPhone,whatsappPreview,whatsappSegments} from "./whatsapp-presentation.mjs";
 import styles from "./chatbot-conversation-center.module.css";
@@ -100,6 +101,7 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
  const [file,setFile]=useState(null);
  const [requestId,setRequestId]=useState("");
  const fileInput=useRef(null);
+ const releaseId=useRef(null);
  const actionInFlight=useRef(false);
  const followLatest=useRef(true);
  const seen=useRef("");
@@ -149,7 +151,7 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
    try{
     const data=await load(endpoint,{...(organizationId?{organization_id:organizationId}:{}),search,offset,filter,team:teamFilter,agent:agentFilter},controller.signal);
     if(!controller.signal.aborted){setThreads(data.threads||empty);setWallet(data.wallet||null);setCounts(data.counts||null);setListError("");}
-   }catch(e){if(!controller.signal.aborted){setListError(e.message);}}
+   }catch(e){if(!controller.signal.aborted){setListError(e.message);setThreads(rows=>rows.map(t=>({...t,automation:null})));}}
    finally{busy=false;}
   }
   refresh();
@@ -183,7 +185,7 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
      }
     }
     setHistoryError("");
-   }catch(e){if(!controller.signal.aborted){if(e.status===403){setMessages(empty);setOlder(empty);setThread(null);setEvents(empty);setAgents(empty);}setHistoryError(e.message);}}
+   }catch(e){if(!controller.signal.aborted){if(e.status===403){setMessages(empty);setOlder(empty);setThread(null);setEvents(empty);setAgents(empty);}setThread(t=>t?{...t,automation:null}:t);setHistoryError(e.message);}}
    finally{busy=false;}
   }
   refresh();
@@ -231,9 +233,13 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
   setBusyAction(true);setActionError("");
   const sendId=action==="send"?(requestId||crypto.randomUUID()):null;
   if(sendId)setRequestId(sendId);
+  const key=[organizationId,action,channel,contact].join('/');
+  if(!['resume','close'].includes(action))releaseId.current=null;
+  else if(releaseId.current?.key!==key)releaseId.current={key,id:crypto.randomUUID()};
   try{
-   const response=await post({action,channel,contact,target,team:destination,reason,notes,text:draft,attachment:file,request_id:sendId});
+   const response=await post({action,channel,contact,target,team:destination,reason,notes,text:draft,attachment:file,request_id:sendId||releaseId.current?.id});
    const result=await response.json();
+   if(response.status<500)releaseId.current=null;
    if(!response.ok)throw Error(result.message||"Não foi possível concluir a ação.");
    window.dispatchEvent(new Event("plenium:chatbot-queue"));
    if(action==="assume"&&filter==="waiting"){setFilter("human");setOffset(0);}
@@ -245,7 +251,7 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
   }catch(error){setActionError(error.message||"Não foi possível confirmar a ação.");}
   finally{actionInFlight.current=false;setBusyAction(false);setReload(n=>n+1);}
  }
- const modeLabel=(mode,paused=false)=>mode==="automatic"&&paused?"Pausado manualmente":({waiting:"Aguardando atendente",human:"Humano",closed:"Encerrado",automatic:"Automatizado"}[mode]||"Automatizado");
+ const modeLabel=t=>(t?.mode==="closed"?"Encerrado · ":"")+(t?.automation?.label||"Estado não confirmado");
  const auditLabel=action=>({queue_human:"Solicitou atendimento",auto_assign:"Distribuição automática",assume:"Assumiu",reopen:"Reabriu",transfer:"Transferiu",close:"Encerrou",pause:"Pausou",resume:"Retomou",send:"Reservou envio",accepted:"Envio aceito",rejected:"Envio rejeitado",uncertain:"Envio incerto"}[action]||action);
  return <section className={styles.center} aria-label="Central de conversas">
   <div className={styles.filters}>
@@ -279,9 +285,9 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
   <div className={styles.workspace} ref={workspace} style={tab?{display:"none"}:undefined}>
    <aside aria-label="Conversas">
     {threads.slice(0,30).map(item=><button className={styles.thread}
-     data-mode={item.mode==="automatic"&&item.paused?"paused":item.mode} key={keyFor(item)} type="button" aria-pressed={selection&&keyFor(selection)===keyFor(item)} onClick={()=>open(item)}>
+     data-mode={item.mode==="automatic"&&item.automation?.code!=="available"?"paused":item.mode} key={keyFor(item)} type="button" aria-pressed={selection&&keyFor(selection)===keyFor(item)} onClick={()=>open(item)}>
      <strong>{item.name||displayPhone(item.contact)}</strong><small>{displayPhone(item.contact)} · {date(item.sent_at)}</small>
-     <span>{whatsappPreview(snippet(item))}</span><small>{modeLabel(item.mode,item.paused)}{item.owner?` · ${person(item.owner_id,item.owner)}`:""}{teamName(item.team_id)?` · ${teamName(item.team_id)}`:""}{item.unseen>0&&<b className={styles.badge} aria-label={`${item.unseen} não vistas`}>{item.unseen}</b>}</small>
+     <span>{whatsappPreview(snippet(item))}</span><small>{modeLabel(item)}{item.owner?` · ${person(item.owner_id,item.owner)}`:""}{teamName(item.team_id)?` · ${teamName(item.team_id)}`:""}{item.unseen>0&&<b className={styles.badge} aria-label={`${item.unseen} não vistas`}>{item.unseen}</b>}</small>
     </button>)}
     {!threads.length&&!listError&&<p>Nenhuma conversa encontrada.</p>}
     {offset>0&&<button type="button" onClick={()=>setOffset(n=>n-30)}>Página anterior</button>}
@@ -289,14 +295,15 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
    </aside>
    <div className={styles.detail}>
     {selection?<><header className={styles.contactHeader}><h4>{selection.name||displayPhone(selection.contact)}</h4>
-     <p>{displayPhone(selection.contact)} · {modeLabel(thread?.mode,thread?.paused)}
+     <p>{displayPhone(selection.contact)} · {modeLabel(thread)}
       {thread?.owner?` · Atendente: ${person(thread.owner_id,thread.owner)}`:""}{teamName(thread?.team_id)?` · ${teamName(thread.team_id)}`:""}</p>
+     {thread?.automation&&thread.automation.code!=="available"&&<AutomationStatus state={thread.automation} compact/>}
      <div className={styles.controls}>
       {thread?.mode&&thread.mode!=="human"&&allowed(thread.mode==="closed"?"reopen":"assume")&&<button disabled={busyAction||thread?.busy} onClick={()=>act(thread?.mode==="closed"?"reopen":"assume")}>{thread?.mode==="closed"?"Reabrir":"Assumir"}</button>}
       {(thread?.mine||thread?.can_manage)&&<>
-       {!thread?.paused&&allowed("pause")&&<button disabled={busyAction||thread?.busy} onClick={()=>act("pause")}>Pausar chatbot</button>}
-       {thread?.paused&&allowed("resume")&&<button disabled={busyAction||thread?.busy} onClick={()=>act("resume")}>Retomar chatbot</button>}
-       {thread?.mode!=="closed"&&allowed("close")&&<button disabled={busyAction||thread?.busy} onClick={()=>act("close")}>Encerrar e retomar chatbot</button>}
+       {!thread?.paused&&thread?.automation?.code==="available"&&allowed("pause")&&<button disabled={busyAction||thread?.busy} onClick={()=>act("pause")}>Pausar chatbot</button>}
+       {(thread?.paused||thread?.automation?.code==="recent")&&!["human","waiting"].includes(thread.mode)&&allowed("resume")&&<button disabled={busyAction||thread?.busy} onClick={()=>act("resume")}>Retomar chatbot</button>}
+       {["human","waiting"].includes(thread?.mode)&&allowed("close")&&<button disabled={busyAction||thread?.busy} onClick={()=>act("close")}>Encerrar e retomar chatbot</button>}
        {["human","waiting"].includes(thread?.mode)&&allowed("transfer")&&<details><summary>Transferir atendimento</summary>
         <label>Equipe de destino<select value={destination} onChange={e=>{setDestination(e.target.value);setTarget("");}}><option value="">Equipe atual</option><option value="00000000-0000-0000-0000-000000000000">Fila geral</option>{teams.filter(t=>t.settings.active!==false).map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
         {(()=>{const choices=(destination?roster.filter(a=>a.settings?.active!==false&&a.settings?.assume!==false&&(destination==="00000000-0000-0000-0000-000000000000"||a.settings?.teams?.includes(destination))):agents).filter(a=>a.id!==actor);
