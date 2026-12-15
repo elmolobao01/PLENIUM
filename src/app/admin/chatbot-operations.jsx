@@ -1,4 +1,5 @@
 "use client";
+import AutomationStatus from "../components/automation-status";
 import { useEffect, useState } from "react";
 const labels = {wallet_low:"Saldo reduzido (até 100 mensagens)",outbound_failed:"Falhas de envio registradas",contract_inactive:"Contrato não habilitado",contract_unknown:"Contrato não verificado",connection_not_active:"Conexão não ativa",chatbot_inactive:"Chatbot inativo",active_chatbot_without_faq:"Chatbot ativo sem FAQ",faq_entries_invalid:"FAQ com registros inválidos",wallet_missing:"Carteira não provisionada",wallet_cycle_inactive:"Ciclo fora da vigência",wallet_empty:"Saldo esgotado",outbound_uncertain_requires_reconciliation:"Envios incertos: conciliar",outbound_reserved_review:"Reservas de envio: revisar"};
 const httpError=(status)=>status===401?"Sessão expirada. Entre novamente.":status===403?"Acesso ROOT necessário.":status===400?"Parâmetros inválidos.":"Serviço temporariamente indisponível.";
@@ -59,7 +60,7 @@ export default function ChatbotOperations({connections, connectionState, connect
     {d.trace?.length===0&&<p>Nenhuma mensagem recebida nesta consulta.</p>}
     {d.trace?.map((row,i)=><article key={row.job||i} style={{padding:12,border:"1px solid #dce5f2",borderRadius:10,overflowWrap:"anywhere"}}>
      <time>{new Date(row.received).toLocaleString("pt-BR")}</time> · <strong>{[row.route,row.stage].filter(Boolean).join(" · ")}</strong>
-     <p>{row.detail}</p><details><summary>Dados técnicos</summary>Último registro em {new Date(row.changed).toLocaleString("pt-BR")} · Tentativas {row.attempts??"—"} · Tarefa {row.job||"Sem tarefa"} {row.code}</details>
+     <p>{row.detail}</p><AutomationStatus state={row.automation}/><details><summary>Dados técnicos</summary>Último registro em {new Date(row.changed).toLocaleString("pt-BR")} · Tentativas {row.attempts??"—"} · Tarefa {row.job||"Sem tarefa"} {row.code}</details>
     </article>)}
     <h4>Operações de envio</h4>{Object.entries(d.outbound_operations).map(([k,v])=><p key={k}>{k}: {v}</p>)}
     <h4>Webhooks recentes</h4><p>Amostra: {d.recent_webhooks.sampled} · Último evento: {d.recent_webhooks.last_received_at?new Date(d.recent_webhooks.last_received_at).toLocaleString('pt-BR'):'—'}</p>{Object.entries(d.recent_webhooks.by_processing_status).map(([k,v])=><p key={k}>{k}: {v}</p>)}
