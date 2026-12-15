@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import Performance from "./chatbot-performance";
+import Performance from "./chatbot-performance.jsx";
 import Guide, { Messages } from "./chatbot-guide";
 import styles from "./chatbot-conversation-center.module.css";
 
