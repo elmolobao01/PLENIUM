@@ -1,3 +1,4 @@
+import {displayStates} from "../../../../../lib/chatbot/automation-state.mjs";
 import {trace,describe,dispatchLabel} from "../../../../../lib/chatbot/message-trace.mjs";
 import {channelState} from "../../../../../lib/chatbot/production-dispatch.mjs";
 export const runtime = "nodejs";
@@ -84,9 +85,11 @@ export async function GET(request) {
       trace({base,headers:admin,organizationId:org,actor:who.id}).catch(()=>null)
     ]);
     if(!Number.isInteger(activePauses))missing.push("Pausas ativas");
+    const states=await displayStates({base,headers:admin,organizationId:org},(rows||[]).map(r=>({channel:r.channel_id,mid:r.mid})));
+    if(states.some(s=>s.code==='unknown'))missing.push('Estado atual da automação');
     if(!rows)missing.push("Rastreamento individual");
     return respond({
-      missing,trace:rows?.map(row=>({...describe(row),job:row.job})),
+      missing,trace:rows?.map((row,i)=>({...describe(row),job:row.job,automation:states[i]})),
       contract,
       mode: "root_client_monitor_read_only", organization_id: org,
       connections: connections.map(x => ({ phone_number_id: x.phone_number_id, status: x.connection_status, dispatch:dispatchLabel(channelState(org,x.phone_number_id)), credential_linked: Boolean(x.credential_reference) })),
