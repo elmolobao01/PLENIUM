@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Performance from "./chatbot-performance";
 import Guide, { Messages } from "./chatbot-guide";
 import styles from "./chatbot-conversation-center.module.css";
 
@@ -175,6 +176,7 @@ function Panel({ tab, tools }) {
   const [failure, setFailure] = useState("");
   const [busy, setBusy] = useState(false);
   const [metrics, setMetrics] = useState(null);
+  const [reportScope, setReportScope] = useState(null);
   const [filters, setFilters] = useState(() =>
     period("7", directory.policy?.timezone),
   );
@@ -225,6 +227,7 @@ function Panel({ tab, tools }) {
     setMetrics(null);
     try {
       setMetrics(await call("metrics", filters));
+      setReportScope({...filters, description: `${filters.from || "Início"} a ${filters.to || "Hoje"} · ${filters.mode === "internal" ? "Interna" : filters.mode === "external" ? "Externa" : "Todas as modalidades"} · ${filters.team ? byTeam(filters.team) : "Todas as equipes"} · ${filters.agent ? byAgent(filters.agent) : "Todos os atendentes"}`});
     } catch (err) {
       setFailure(err.message);
     } finally {
@@ -563,88 +566,7 @@ function Panel({ tab, tools }) {
       {metrics && (
         <div aria-label="Resultado dos indicadores">
           {acting && <h4>{byAgent(acting)}</h4>}
-          <div className={styles.indicators}>
-            {Object.entries({
-              "Conversas recebidas": metrics.received,
-              "Solicitações internas": metrics.volume
-                .filter((v) => v.action === "queue_human")
-                .reduce((n, v) => n + v.n, 0),
-              "Aguardando agora": metrics.waiting,
-              Concluídos: metrics.volume
-                .filter((v) => v.action === "close")
-                .reduce((n, v) => n + v.n, 0),
-              Transferências: metrics.volume
-                .filter((v) => v.action === "transfer")
-                .reduce((n, v) => n + v.n, 0),
-              "Externos registrados": metrics.external,
-            }).map(([k, v]) => (
-              <span key={k}>
-                {k} <b>{v ?? "—"}</b>
-              </span>
-            ))}
-          </div>
-          <p>
-            Solicitações por dia ·{" "}
-            {metrics.daily
-              ?.map(([day, n]) => day + " (" + n + ")")
-              .join(" · ") || "Sem registros"}
-          </p>
-          <p>
-            Ocupação atual ·{" "}
-            {teams
-              .map(
-                (t) =>
-                  t.name +
-                  " " +
-                  (t.load ?? "—") +
-                  "/" +
-                  (t.settings.capacity || "sem limite definido"),
-              )
-              .join(" · ") || "Sem equipes"}
-          </p>
-          <p>
-            Em andamento: {metrics.active} · Espera média:{" "}
-            {metrics.waiting_seconds == null
-              ? "—"
-              : Math.round(metrics.waiting_seconds) + " s"}{" "}
-            · Primeira resposta:{" "}
-            {metrics.first_response_seconds == null
-              ? "—"
-              : Math.round(metrics.first_response_seconds) + " s"}{" "}
-            · Duração média:{" "}
-            {metrics.duration_seconds == null
-              ? "—"
-              : Math.round(metrics.duration_seconds) + " s"}
-          </p>
-          <table>
-            <thead>
-              <tr>
-                <th>Equipe</th>
-                <th>Atendente</th>
-                <th>Operação</th>
-                <th>Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {metrics.volume.map((v, i) => (
-                <tr key={i}>
-                  <td>{byTeam(v.team_id)}</td>
-                  <td>{byAgent(v.agent)}</td>
-                  <td>
-                    {{
-                      queue_human: "Recebidos",
-                      assume: "Assumidos",
-                      auto_assign: "Distribuídos",
-                      close: "Concluídos",
-                      transfer: "Transferidos",
-                      accepted: "Mensagens enviadas",
-                    }[v.action] || v.action}
-                  </td>
-                  <td>{v.n}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <Performance metrics={metrics} teams={teams} byTeam={byTeam} byAgent={byAgent} scope={acting ? {description: `Histórico · ${byAgent(acting)}`} : reportScope} />
         </div>
       )}
       {edit && (
