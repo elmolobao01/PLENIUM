@@ -1,4 +1,5 @@
-import {db,verify,subscribed} from "@/lib/chatbot/meta-commercial.mjs";
+import {productionBlocks,reviewDiagnostics} from "../../../../../lib/chatbot/meta-root-review.mjs";
+import {db,verify,subscribed} from "../../../../../lib/chatbot/meta-commercial.mjs";
 import { createDecipheriv } from "node:crypto";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,9 +36,18 @@ export async function POST(request) {
     if(payload?.action){
       const {action,id,revision,reason}=payload;
       if(!["validate","approve","reject","suspend","resume","reconnect"].includes(action)||![id,revision].every(x=>typeof x==="string"&&/^[a-f0-9-]{36}$/i.test(x)))return respond({},400);
+      if(action==="reject" && (typeof reason!=="string"||reason.trim().length<3||reason.length>300))
+        return respond({message:"Informe uma justificativa de 3 a 300 caracteres."},400);
+      const activate=action==="approve"||action==="resume";
+      if(activate && productionBlocks().length) return respond({message:productionBlocks().join(". ")},409);
       const rows=await db("nexus_meta_whatsapp_connections?id=eq."+id+"&revision=eq."+revision+"&select=id,organization_id,credential_reference,commercial_mode,waba_id,phone_number_id",undefined,"GET");
       const c=rows[0];
       if(rows.length!==1||!c.commercial_mode)return respond({},409);
+      if(activate){
+        const d=await reviewDiagnostics(c.organization_id,c.phone_number_id);
+        if(d.id!==id||d.revision!==revision||d.review!==(action==="approve"?"pending":"suspended")||!Array.isArray(d.issues)||d.issues.length)
+          return respond({message:d.issues?.join(". ")||"Solicitação alterada. Atualize a lista."},409);
+      }
       const commit=(op,actor=user.id)=>db("rpc/nexus_meta_review",{p_id:id,p_revision:revision,p_actor:actor,p_action:op,p_reason:op==="reject"?reason:null});
       if(["validate","approve","resume"].includes(action)){
         const credentials=await db("nexus_meta_oauth_credentials?organization_id=eq."+c.organization_id+"&id=eq."+encodeURIComponent(c.credential_reference)+"&select=encrypted_token",undefined,"GET");
@@ -54,7 +64,7 @@ export async function POST(request) {
           if(error.message==="invalid")await commit("invalid",null);
           return respond({message:"Verifique a autorização, a modalidade e a inscrição da aplicação na Meta."},422);
         }
-        if(action!=="validate"&&![process.env.CHATBOT_COMMERCIAL_CHANNELS_ENABLED,process.env.CHATBOT_INBOUND_QUEUE_ADMISSION_ENABLED,process.env.CHATBOT_PRODUCTION_AUTO_ENABLED,process.env.CHATBOT_PRODUCTION_FINANCIAL_MUTATIONS_APPROVED,process.env.CHATBOT_PRODUCTION_META_SENDS_APPROVED].every(x=>x==="true"))return respond({message:"Controles globais de produção desabilitados."},409);
+
       }
       try{return respond({state:await commit(action)})}catch{return respond({message:"Ação recusada. Atualize a lista e confira contrato, configuração, saldo e estado da solicitação."},409)}
     }
