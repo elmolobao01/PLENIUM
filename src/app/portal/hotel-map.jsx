@@ -9,7 +9,7 @@ import {GuestPicker,Companions,QuickGuest} from './hotel-guest-quick';
 import {StayAccount} from './hotel-finance';
 import HotelMapBoard,{localDate,localTime,stayStatus} from './hotel-map-board';
 import HotelCalendar from './hotel-calendar';
-import {addDay} from './hotel-calendar-model.mjs';
+import {addDay,calendarCell} from './hotel-calendar-model.mjs';
 const states={available:['Disponível','#6B7280'],reserved:['Reservado','#EAB308'],occupied:['Ocupado','#16A34A'],checkout:['Check-out realizado','#2563EB'],cleaning:['Aguardando limpeza','#EA580C'],maintenance:['Manutenção','#DC2626'],unverified:['Situação não apurada','#64748b']};
 const money=n=>Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const dateLabel=new Intl.DateTimeFormat('pt-BR',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric',timeZone:'UTC'});
@@ -98,6 +98,12 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  const [calendarTarget,setCalendarTarget]=useState(null);
  const [calendarDirect,setCalendarDirect]=useState(false);
  const zone=data?.policy?.timezone||'America/Bahia';
+ const [calendarDay,setCalendarDay]=useState(null);
+ const today=data?.today||new Intl.DateTimeFormat('sv-SE',{timeZone:zone}).format(new Date());
+ const blockedOn=(candidate,day)=>{if(!candidate)return false;const cell=calendarCell(candidate,[],day,today,zone);return cell.state==='maintenance'||!!cell.blocked;};
+ const selectedBlocked=!!room&&(periodMode&&calendarDay?blockedOn(room,calendarDay):!!room.work?.blocked||room.state==='maintenance'||blockedOn(room,today));
+ const roomDisplay=selectedBlocked?'maintenance':room?.display_state;
+ const rangeBlocked=!!room&&!!form.arrival&&!!form.departure&&form.departure>form.arrival&&((room.work?.blocks||[]).some(b=>{const start=new Date(b.from);const end=b.until==='infinity'?null:new Date(b.until);const fmt=d=>new Intl.DateTimeFormat('sv-SE',{timeZone:zone}).format(d);return fmt(start)<form.departure&&(!end||fmt(end)>=form.arrival);})||(!room.work?.blocks?.length&&(room.work?.blocked||room.state==='maintenance')));
  useEffect(()=>{
   const dialog=roomDialog.current;
   if(selected&&dialog&&!dialog.open&&!calendarDirect)dialog.showModal();
@@ -134,7 +140,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  const nights=Math.max(0,(Date.parse(form.departure)-Date.parse(form.arrival))/86400000||0);
  const capacityOk=Number(form.adults)>=1&&Number(form.children)>=0&&Number(form.adults)+Number(form.children)<=Number(room?.capacity);
  const optionsKey=JSON.stringify([unit,selected,form.arrival,form.departure,form.adults,form.children,editing]);
- const optionReady=reservationOpen&&data?.writable&&selected&&nights>0&&capacityOk;
+ const optionReady=reservationOpen&&data?.writable&&selected&&nights>0&&capacityOk&&!rangeBlocked;
  const offers=commercial?.key===optionsKey?commercial:null;
  const variants=offers?.options||[];
  const selectedOffer=variants.find(o=>o.id===variant);
@@ -245,7 +251,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  const pendingCheckin=booking=>booking.status==='reserved'&&data?.today&&
   booking.arrival<=data.today&&booking.departure>data.today;
  const receptionRooms=receptionAction==='reserve'
-  ?rooms.filter(candidate=>['available','checkout','cleaning'].includes(candidate.state))
+  ?rooms.filter(candidate=>['available','checkout','cleaning'].includes(candidate.state)&&!candidate.work?.blocked&&!blockedOn(candidate,today))
   :rooms.filter(candidate=>reservations.some(booking=>booking.room_id===candidate.id&&
    (receptionAction==='checkin'?pendingCheckin(booking):booking.status==='occupied')));
  function selectReceptionRoom(id){
@@ -280,8 +286,8 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  </section>}
  {reception&&data&&!data.writable&&<p>Seu perfil tem acesso de consulta.</p>}
  {periodMode&&data&&<HotelCalendar data={data} busy={busy} onCell={(candidate,day,cell)=>{
-  E('');QQ(null);R(candidate.id);setCalendarTarget(cell.booking?.id||null);
-  const direct=data.writable&&(cell.state==='available'||cell.booking?.status==='reserved');
+  E('');QQ(null);R(candidate.id);setCalendarDay(day);setCalendarTarget(cell.booking?.id||null);
+  const direct=data.writable&&(!cell.blocked&&cell.state==='available'||cell.booking?.status==='reserved');
   setCalendarDirect(direct);
   if(direct)openReservation(cell.booking||null,day);
  }}/>}
@@ -289,14 +295,14 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   onRoom={id=>{E('');QQ(null);R(id)}} reference={referenceMap}
   filter={filter} onFilter={setFilter} mode={mode}/>}
  {room&&<dialog className="hotel-guest-modal hotel-room-dialog" ref={roomDialog} onCancel={e=>{e.preventDefault();if(!busy){R('');}}} aria-labelledby="hotel-room-dialog-title">
- <div className="hotel-modal-heading"><h3 id="hotel-room-dialog-title">Acomodação {room.name} · {states[room.display_state]?.[0]}</h3>
+ <div className="hotel-modal-heading"><h3 id="hotel-room-dialog-title">Acomodação {room.name} · {states[roomDisplay]?.[0]}</h3>
   <button type="button" aria-label="Fechar acomodação" onClick={()=>{R('');E('')}} disabled={busy}>×</button></div>
  <section className="hotel-room-content"><p className="hotel-room-meta">{[room.category,room.occupancy_type,room.accommodation_type,room.floor].filter(Boolean).join(' · ')} · capacidade {room.capacity}</p>
  <RoomFeatureIcons items={room.room_features} details/>
  {error&&<p role="alert">{error}</p>}
  {room.work?.cleaning&&<p>Atividade aberta em Limpeza e Governança.</p>}
  {room.work?.inspection&&<p>Inspeção pendente.</p>}
- {room.work?.maintenance&&<p>{room.work.blocked?'Bloqueio de manutenção vigente.':'Ordem de manutenção aberta.'}</p>}
+ {selectedBlocked?<p role="status">Bloqueio de manutenção vigente no período selecionado. Consulte a ordem no menu Manutenção.</p>:room.work?.maintenance&&<p>Ordem de manutenção aberta.</p>}
  {room.operations?.expected_at&&<p>Liberação estimada às {localTime(room.operations.expected_at,zone)}.</p>}
  {!workMode&&data.writable&&<div className="hotel-actions">
   {room.state==='unverified'&&button('Confirmar livre e limpa','initialize')}
@@ -311,7 +317,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
    {room.operations?.blocked&&<button type="button" onClick={()=>NI({action:'resolve_incident',reason:''})}>Resolver ocorrência</button>}
    {room.operations?.completed_at&&!room.operations?.blocked&&!room.work?.cleaning&&!room.work?.inspection&&!room.work?.maintenance&&button('Liberar acomodação','release')}
   </>}
-  {room.state==='available'&&<p>Para bloquear a acomodação, abra uma ordem no menu Manutenção.</p>}
+  {room.state==='available'&&!selectedBlocked&&<p>Para bloquear a acomodação, abra uma ordem no menu Manutenção.</p>}
  </div>}
  {incident&&<form className="hotel-guest-fields" onSubmit={e=>{e.preventDefault();act(incident.action,incident)}}>
   <label>Detalhes<input required maxLength={500} value={incident.reason} onChange={e=>NI({...incident,reason:e.target.value})}/></label>
@@ -391,7 +397,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   </HotelActionDialog>}
   {stayAccount(activeStay,true)}
  </div>}
- {data.writable&&room.state!=='occupied'&&!activeStay&&['available','checkout','cleaning'].includes(room.state)&&
+ {data.writable&&!selectedBlocked&&!periodMode&&room.state!=='occupied'&&!activeStay&&['available','checkout','cleaning'].includes(room.state)&&
  <button type="button" disabled={busy} className="primary-button" onClick={()=>openReservation()}>Reserva</button>}
 
  </>}
@@ -484,7 +490,8 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
    </div>}
   </section>
   <ServiceItems items={serviceItems} services={data.services||[]} onChange={setServiceItems}/>
-  {quoteReady&&!currentQuote&&!error&&<p role="status">Calculando cotação…</p>}
+  {rangeBlocked&&<p role="alert">O período selecionado possui bloqueio de manutenção.</p>}
+ {quoteReady&&!currentQuote&&!error&&<p role="status">Calculando cotação…</p>}
  {quoteReady&&currentQuote?.error&&<p role="alert">{currentQuote.error}</p>}
  {quoteReady&&currentQuote?.data&&<QuoteDetails quote={currentQuote.data}/>}
  {selectedOffer&&!form.guest&&!override&&<details><summary>Composição das diárias selecionadas</summary><QuoteDetails quote={selectedOffer}/></details>}
