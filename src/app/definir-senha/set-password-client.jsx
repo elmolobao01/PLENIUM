@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 export default function SetPasswordClient() {
   const [accessToken, setAccessToken] = useState("");
+  const [visible, setVisible] = useState(false);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [message, setMessage] = useState("");
@@ -38,11 +39,11 @@ export default function SetPasswordClient() {
       const data = await response.json();
       if (!response.ok) throw new Error(data?.msg || data?.message || "Não foi possível definir a senha.");
       await fetch(`${url}/auth/v1/logout`, { method: "POST", headers: { apikey: key, Authorization: `Bearer ${accessToken}` } }).catch(() => {});
-      setMessage("Senha definida com sucesso. Redirecionando para o login…");
+      setVisible(false); setMessage("Senha definida com sucesso. Redirecionando para o login…");
       window.setTimeout(() => { window.location.href = "/login"; }, 900);
     } catch (e) { setMessage(e instanceof Error ? e.message : "Falha ao definir a senha."); }
     finally { setSaving(false); }
   }
 
-  return <main className="nexus-activation-page"><section className="nexus-activation-card"><div className="nexus-activation-mark"><img src="/branding/plenium-symbol.png" alt="PLENIUM" /></div><span className="eyebrow">ATIVAÇÃO DE ACESSO</span><h1>Defina sua senha PLENIUM</h1><p>Seu administrador já configurou a organização, o perfil e as permissões iniciais. Crie sua senha para concluir a ativação.</p>{ready && accessToken ? <form onSubmit={submit}><label><span>Nova senha</span><input type="password" minLength="8" required value={password} onChange={(e)=>setPassword(e.target.value)} autoComplete="new-password"/></label><label><span>Confirmar senha</span><input type="password" minLength="8" required value={confirm} onChange={(e)=>setConfirm(e.target.value)} autoComplete="new-password"/></label><button className="primary-button" disabled={saving}>{saving ? "Ativando…" : "Ativar meu acesso"}</button></form> : null}{message ? <div className="client-feedback">{message}</div> : null}<small>O PLENIUM identificará automaticamente seu ambiente após o login.</small></section></main>;
+  return <main className="nexus-activation-page"><section className="nexus-activation-card"><div className="nexus-activation-mark"><img src="/branding/plenium-symbol.png" alt="PLENIUM" /></div><span className="eyebrow">ATIVAÇÃO DE ACESSO</span><h1>Defina sua senha PLENIUM</h1><p>Digite a nova senha e repita para confirmar. Use pelo menos 8 caracteres.</p>{ready && accessToken ? <form onSubmit={submit}><label><span>Nova senha</span><input type={visible ? "text" : "password"} minLength="8" required value={password} onChange={(e)=>setPassword(e.target.value)} autoComplete="new-password"/></label><label><span>Confirmar senha</span><input type={visible ? "text" : "password"} minLength="8" required value={confirm} onChange={(e)=>setConfirm(e.target.value)} autoComplete="new-password"/></label><button type="button" className="ghost-button" aria-pressed={visible} onClick={()=>setVisible(v=>!v)}>{visible ? "Ocultar senhas" : "Mostrar senhas"}</button><button className="primary-button" disabled={saving}>{saving ? "Salvando…" : "Salvar senha"}</button></form> : null}{message ? <div className="client-feedback">{message}</div> : null}<small>O PLENIUM identificará automaticamente seu ambiente após o login.</small></section></main>;
 }
