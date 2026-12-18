@@ -1,3 +1,4 @@
+import {db,verify,subscribed} from "@/lib/chatbot/meta-commercial.mjs";
 import { createDecipheriv } from "node:crypto";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,7 +14,8 @@ export async function POST(request) {
   const pub = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const key = process.env.META_CREDENTIAL_ENCRYPTION_KEY;
-  if (!base || !pub || !service || !/^[a-f\d]{64}$/i.test(key || "") || !process.env.META_APP_ID || !process.env.META_APP_SECRET) return respond({ error: "Configuration unavailable" }, 503);
+  const canValidate=!!key && !!process.env.META_APP_ID && !!process.env.META_APP_SECRET && /^[a-f\d]{64}$/i.test(key || "");
+  if(!base||!pub||!service) return respond({ error: "Configuration unavailable" }, 503);
   if (request.headers.get("origin") !== new URL(request.url).origin) return respond({ error: "Origin mismatch" }, 403);
   if (!request.headers.get("content-type")?.startsWith("application/json")) return respond({ error: "JSON required" }, 415);
   const session = request.cookies.get("nexus_admin_access_token")?.value;
@@ -29,6 +31,33 @@ export async function POST(request) {
     const profiles = await profileRes.json();
     if (!Array.isArray(profiles) || !profiles.some(p => p.profile === "NEXUS_ROOT" && p.active === true && p.organization_id === PLATFORM_ORG)) return respond({ error: "Forbidden" }, 403);
     const payload = await request.json();
+    if(!canValidate&&!["suspend","reject","reconnect"].includes(payload?.action))return respond({message:"Configuração de validação indisponível."},503);
+    if(payload?.action){
+      const {action,id,revision,reason}=payload;
+      if(!["validate","approve","reject","suspend","resume","reconnect"].includes(action)||![id,revision].every(x=>typeof x==="string"&&/^[a-f0-9-]{36}$/i.test(x)))return respond({},400);
+      const rows=await db("nexus_meta_whatsapp_connections?id=eq."+id+"&revision=eq."+revision+"&select=id,organization_id,credential_reference,commercial_mode,waba_id,phone_number_id",undefined,"GET");
+      const c=rows[0];
+      if(rows.length!==1||!c.commercial_mode)return respond({},409);
+      const commit=(op,actor=user.id)=>db("rpc/nexus_meta_review",{p_id:id,p_revision:revision,p_actor:actor,p_action:op,p_reason:op==="reject"?reason:null});
+      if(["validate","approve","resume"].includes(action)){
+        const credentials=await db("nexus_meta_oauth_credentials?organization_id=eq."+c.organization_id+"&id=eq."+encodeURIComponent(c.credential_reference)+"&select=encrypted_token",undefined,"GET");
+        const e=credentials[0]?.encrypted_token;
+        if(e?.algorithm!=="aes-256-gcm")return respond({},409);
+        const cipher=createDecipheriv("aes-256-gcm",Buffer.from(key,"hex"),Buffer.from(e.iv,"base64"));
+        cipher.setAuthTag(Buffer.from(e.tag,"base64"));
+        const token=Buffer.concat([cipher.update(Buffer.from(e.ciphertext,"base64")),cipher.final()]).toString("utf8");
+        try{
+          const phone=await verify(token,c.waba_id,c.phone_number_id,c.commercial_mode);
+          if(phone.status!=="CONNECTED")return respond({message:"O número ainda não está conectado na Meta."},409);
+          await subscribed(c.waba_id,token);
+        }catch(error){
+          if(error.message==="invalid")await commit("invalid",null);
+          return respond({message:"Verifique a autorização, a modalidade e a inscrição da aplicação na Meta."},422);
+        }
+        if(action!=="validate"&&![process.env.CHATBOT_COMMERCIAL_CHANNELS_ENABLED,process.env.CHATBOT_INBOUND_QUEUE_ADMISSION_ENABLED,process.env.CHATBOT_PRODUCTION_AUTO_ENABLED,process.env.CHATBOT_PRODUCTION_FINANCIAL_MUTATIONS_APPROVED,process.env.CHATBOT_PRODUCTION_META_SENDS_APPROVED].every(x=>x==="true"))return respond({message:"Controles globais de produção desabilitados."},409);
+      }
+      try{return respond({state:await commit(action)})}catch{return respond({message:"Ação recusada. Atualize a lista e confira contrato, configuração, saldo e estado da solicitação."},409)}
+    }
     if (payload?.confirm !== "ACTIVATE_META_CONNECTION_NO_SEND") return respond({ error: "Explicit confirmation required" }, 400);
     const connRes = await fetch(`${base}/rest/v1/nexus_meta_whatsapp_connections?select=id,organization_id,waba_id,phone_number_id,connection_status,credential_reference,connected_at&id=eq.${CONN}&organization_id=eq.${ORG}`, { headers: admin, cache: "no-store" });
     if (!connRes.ok) return respond({ error: "Database lookup unavailable" }, 503);
