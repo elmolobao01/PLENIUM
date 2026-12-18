@@ -1,3 +1,4 @@
+import { indicators, previousPeriod, validDate } from "../../../portal/hotel-indicators-model.mjs";
 import { validLease } from "@/lib/auth/portal-lease";
 import { commercialScope } from "@/lib/operational/scope.mjs";
 export const dynamic = "force-dynamic";
@@ -32,15 +33,35 @@ async function execute(request, mark) {
     const kind=q.get('kind'); let unit=q.get('unit');
     if(request.method==='GET' && !unit && units.length===1) unit=units[0].id;
     const table={guests:'nexus_hotel_guests',rooms:'nexus_hotel_rooms'}[kind];
-    if(!['guests','rooms','operations','rates','catalog','finance','policy','work'].includes(kind)) return reply({message:'Cadastro inválido.'},400);
+    if(!['guests','rooms','operations','rates','catalog','finance','policy','work','indicators'].includes(kind)) return reply({message:'Cadastro inválido.'},400);
     const writable=['CLIENT_ADMIN','MANAGER','SUPERVISOR','OPERATOR'].includes(role);
     const manageCatalog=['CLIENT_ADMIN','MANAGER'].includes(role);
-    if(['rooms','rates','catalog','policy'].includes(kind)&&!manageCatalog)
+    if(['rooms','rates','catalog','policy','indicators'].includes(kind)&&!manageCatalog)
       return reply({message:'Cadastros disponíveis somente para Administrador ou Gestor.'},403);
     if(kind==='finance'&&request.method==='GET'&&q.get('unitsOnly')==='1') return reply({units});
     if(request.method==='GET'&&!unit) return reply({units,writable,limit:license.limits.quartos});
     if(!units.some(u=>u.id===unit)) return reply({message:'Unidade não autorizada.'},403);
     const filter=`organization_id=eq.${org}&unit_id=eq.${encodeURIComponent(unit)}`;
+    if(kind==='indicators'){
+      if(request.method!=='GET')return reply({message:'Consulta somente para leitura.'},405);
+      const from=q.get('from'),to=q.get('to'),category=q.get('category')||'';
+      if(!validDate(from)||!validDate(to)||from>to||to>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Bahia",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())||(Date.parse(to)-Date.parse(from))/86400000>365)return reply({message:'Informe um período válido de até 366 dias.'},400);
+      const previous=previousPeriod(from,to);
+      async function all(table,select,extra=''){
+        const result=[];for(let offset=0;offset<50000;offset+=500){
+          const r=await fetch(`${base}/rest/v1/${table}?${filter}&select=${select}&order=id.asc&limit=500&offset=${offset}${extra}`,{headers,cache:'no-store'});
+          if(!r.ok)throw Error('Consulta de indicadores indisponível');const page=await r.json();if(!Array.isArray(page))throw Error('Consulta inválida');result.push(...page);if(page.length<500)return result;
+        }throw Error('Volume excedido; reduza o período.');
+      }
+      const [rooms,reservations,orders]=await Promise.all([
+        all('nexus_hotel_rooms','id,category'),
+        all('nexus_hotel_reservations','id,room_id,arrival,departure,status,created_at,tariff_nights',`&arrival=lte.${to}&departure=gte.${previous.from}`),
+        all('nexus_hotel_work_orders','id,room_id,area,status,started_at,finished_at',`&finished_at=gte.${previous.from}T00:00:00Z&finished_at=lt.${new Date(Date.parse(to)+86400000).toISOString()}`)
+      ]);
+      const categories=[...new Set(rooms.map(r=>r.category).filter(Boolean))].sort();
+      if(category&&!categories.includes(category))return reply({message:'Categoria inválida.'},400);
+      return reply({units,unit,categories,current:indicators({rooms,reservations,orders,from,to,category}),previous:indicators({rooms,reservations,orders,...previous,category}),previousPeriod:previous});
+    }
     async function catalog(action,data={}) {
       const editCategory=action==='edit'&&data.kind==='category';
       const roomFeatures=data.kind==='room_feature';
