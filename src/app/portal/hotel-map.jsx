@@ -9,6 +9,7 @@ import {GuestPicker,Companions,QuickGuest} from './hotel-guest-quick';
 import {StayAccount} from './hotel-finance';
 import HotelMapBoard,{localDate,localTime,stayStatus} from './hotel-map-board';
 import HotelCalendar from './hotel-calendar';
+import {historyLabel,mergeHistory} from './hotel-history.mjs';
 import {addDay,calendarCell} from './hotel-calendar-model.mjs';
 const states={available:['Disponível','#6B7280'],reserved:['Reservado','#EAB308'],occupied:['Ocupado','#16A34A'],checkout:['Check-out realizado','#2563EB'],cleaning:['Aguardando limpeza','#EA580C'],maintenance:['Manutenção','#DC2626'],unverified:['Situação não apurada','#64748b']};
 const money=n=>Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -38,6 +39,12 @@ function QuoteDetails({quote,compact=false}) {
   {quote.warnings?.length>0&&<ul>{quote.warnings.map(w=><li key={w.date}>{w.date} · {w.message}</li>)}</ul>}
  </section>;
 }
+function RoomHistory({events,room,unit,zone}){
+ const [work,W]=useState([]),[page,P]=useState(0),[more,M]=useState(false),[error,E]=useState(''),[loading,L]=useState(true);
+ useEffect(()=>{const c=new AbortController();L(true);E('');fetch('/api/portal/hotelaria?'+new URLSearchParams({kind:'operations',unit,roomHistory:room,page:String(page)}),{signal:c.signal,cache:'no-store'}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.message);if(!c.signal.aborted){W(old=>page?[...old,...d.events]:d.events);M(d.more);}}).catch(e=>{if(!c.signal.aborted)E(e.message);}).finally(()=>{if(!c.signal.aborted)L(false);});return()=>c.abort();},[room,unit,page]);
+ const all=mergeHistory(events,work);
+ return <div className="hotel-blocked-detail">{error&&<p role="alert">Histórico de ordens indisponível: {error}</p>}{loading&&<p>Consultando histórico…</p>}{all.length?<ol className="hotel-history-timeline">{all.map((e,i)=><li key={`${e.source}-${e.id||i}`}><strong>{historyLabel(e.action)}{e.order_title&&` · ${e.order_title}`}</strong><small>{new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:zone}).format(new Date(e.created_at))} · {e.actor_name||'Responsável não informado'}</small>{(e.detail?.reason||e.operation_detail?.reason)&&<p>{e.detail?.reason||e.operation_detail?.reason}</p>}</li>)}</ol>:!loading&&!error&&<p>Nenhum evento disponível.</p>}{more&&<button disabled={loading} onClick={()=>P(p=>p+1)}>Carregar mais eventos de ordens</button>}</div>;
+}
 function BlockedRoomPanel({room,unit,day,zone,events}){
  const [panel,setPanel]=useState(''),[orders,setOrders]=useState([]),[loading,setLoading]=useState(false),[failure,setFailure]=useState('');
  useEffect(()=>{
@@ -65,7 +72,7 @@ function BlockedRoomPanel({room,unit,day,zone,events}){
   <div className="hotel-blocked-message" role="status"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-7 7a2.1 2.1 0 0 1-3-3l7-7a6 6 0 0 1 7.9-7.9z"/></svg><div><strong>Bloqueio de manutenção vigente</strong><p>A acomodação está indisponível para reservas no período selecionado.</p></div></div>
   <div className="hotel-blocked-actions"><button type="button" aria-expanded={panel==='orders'} onClick={()=>setPanel(panel==='orders'?'':'orders')}>Consultar ordem de serviço</button><button type="button" aria-expanded={panel==='history'} onClick={()=>setPanel(panel==='history'?'':'history')}>Histórico operacional</button></div>
   {panel==='orders'&&<div className="hotel-blocked-detail">{loading?<p>Consultando ordem de serviço…</p>:failure?<p role="alert">{failure}</p>:orders.length?orders.map(o=><article key={o.id}><strong>{o.title}</strong><p>{o.details?.description||'Sem descrição registrada.'}</p><p>Início: {format(o.block_from)} · Previsão: {format(o.block_until)}</p><p>{({waiting:'Aguardando atendimento',scheduled:'Programada',running:'Em execução',inspection:'Aguardando inspeção',rework:'Retrabalho',suspended:'Suspensa',materials:'Aguardando materiais',provider:'Aguardando prestador'})[o.status]||'Ordem em aberto'}</p></article>):<p>Nenhuma ordem vinculada ao período foi localizada. Consulte a equipe de manutenção.</p>}</div>}
-  {panel==='history'&&<div className="hotel-blocked-detail">{events.length?<ul>{events.map((event,i)=><li key={i}>{format(event.created_at)} · {({maintenance:'Manutenção',maintenance_progress:'Andamento',complete_maintenance:'Manutenção concluída',release:'Liberação',reserve:'Reserva',checkin:'Check-in',checkout:'Check-out',cleaning:'Limpeza',room_incident:'Ocorrência',resolve_incident:'Ocorrência resolvida'})[event.action]||'Operação registrada'}{event.operation_detail?.reason&&` · ${event.operation_detail.reason}`}</li>)}</ul>:<p>Nenhum evento disponível.</p>}</div>}
+  {panel==='history'&&<RoomHistory events={events} room={room.id} unit={unit} zone={zone}/>}
  </section>;
 }
 export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedagem',unit='',onUnitChange,cache,onGuestSaved}){
@@ -90,11 +97,11 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
     if(!unit&&d.unit)onUnitChange(d.unit);
    }catch(e){if(live){D(null);E(e.message);}}finally{pending=false;}
   }
-  if(!hit||periodMode)load();
+  load();
   const refresh=()=>{const recent=cache?.get(key);if(!document.hidden&&(!recent||Date.now()-recent.at>CACHE_TTL))load();};
   document.addEventListener('visibilitychange',refresh);
   return()=>{live=false;document.removeEventListener('visibilitychange',refresh);};
- },[unit,version,cache]);
+ },[unit,version,cache,mode]);
  const [filter,setFilter]=useState('all');
  const referenceMap=!dashboard&&mode==='Mapa de Hospedagem';
  const periodMode=mode==='Mapa de disponibilidade';
@@ -317,7 +324,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  {reception&&data&&!data.writable&&<p>Seu perfil tem acesso de consulta.</p>}
  {periodMode&&data&&<HotelCalendar data={data} busy={busy} onCell={(candidate,day,cell)=>{
   E('');QQ(null);R(candidate.id);setCalendarDay(day);setCalendarTarget(cell.booking?.id||null);
-  const direct=data.writable&&(!cell.blocked&&cell.state==='available'||cell.booking?.status==='reserved');
+  const direct=data.writable&&!cell.blocked&&(cell.state==='available'||cell.booking?.status==='reserved');
   setCalendarDirect(direct);
   if(direct)openReservation(cell.booking||null,day);
  }}/>}
@@ -355,11 +362,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   {incident.action!=='resolve_incident'&&<label className="hotel-inline-check"><input type="checkbox" checked={incident.blocking} onChange={e=>NI({...incident,blocking:e.target.checked})}/> Impede liberação</label>}
   <button className="primary-button" disabled={busy}>Registrar</button>
  </form>}
- {events.length>0&&<details><summary>Histórico operacional</summary><ul>{events.map((event,i)=><li key={i}>
-  {new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:zone}).format(new Date(event.created_at))}
-  {' · '}{({reserve:'Reserva',checkin:'Check-in',checkout:'Check-out',transfer_room:'Troca de quarto',cancel:'Cancelamento',cleaning:'Encaminhada à limpeza',start_cleaning:'Início da limpeza',complete_cleaning:'Limpeza concluída',maintenance:'Manutenção',complete_maintenance:'Manutenção concluída',room_incident:'Ocorrência',resolve_incident:'Ocorrência resolvida',maintenance_progress:'Andamento',release:'Liberação',adjust_schedule:'Ajuste de horário',initialize:'Situação confirmada',extend:'Prorrogação',consume:'Consumo',reverse_service:'Estorno',occupants:'Ocupantes',account_split:'Divisão da conta'})[event.action]||'Operação'}
-  {event.operation_detail?.reason&&` · ${event.operation_detail.reason}`}
- </li>)}</ul></details>}
+ <details onToggle={e=>{if(e.currentTarget.open)e.currentTarget.dataset.opened='true';}}><summary>Histórico operacional</summary><RoomHistory key={room.id} events={events} room={room.id} unit={unit} zone={zone}/></details>
  {workMode?<p>Gerencie as atividades e ordens na fila do respectivo setor.</p>:<><h4>Hospedagem e reservas da acomodação</h4>
 {reservations.filter(b=>b.room_id===room.id&&(!periodMode||!calendarTarget||b.id===calendarTarget)).map(b=>{
  const total=b.tariff_total??(Number(b.nightly)*(Date.parse(b.departure)-Date.parse(b.arrival))/86400000);

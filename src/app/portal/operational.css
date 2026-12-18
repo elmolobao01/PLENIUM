@@ -471,3 +471,4 @@
 .hotel-blocked-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
 .hotel-blocked-dialog .hotel-blocked-actions button{background:#fff;border:1px solid #ddd;color:#252525;padding:9px 12px}
 .hotel-blocked-detail{margin-top:14px;font-size:14px}.hotel-blocked-detail p{margin:6px 0}
+.hotel-history-timeline{list-style:none;padding:0 0 0 14px;margin:12px 0;border-left:2px solid #d1d5db}.hotel-history-timeline li{position:relative;padding:0 0 14px 12px}.hotel-history-timeline li:before{content:'';position:absolute;left:-19px;top:5px;width:8px;height:8px;border-radius:50%;background:#a94319}.hotel-history-timeline small{display:block;margin-top:4px;color:#626b77}.hotel-history-timeline p{margin:4px 0}
