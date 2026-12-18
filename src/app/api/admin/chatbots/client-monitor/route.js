@@ -1,6 +1,7 @@
 import {displayStates} from "../../../../../lib/chatbot/automation-state.mjs";
 import {trace,describe,dispatchLabel} from "../../../../../lib/chatbot/message-trace.mjs";
-import {channelState} from "../../../../../lib/chatbot/production-dispatch.mjs";
+import {dispatchState} from "../../../../../lib/chatbot/meta-commercial.mjs";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const respond = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -92,7 +93,7 @@ export async function GET(request) {
       missing,trace:rows?.map((row,i)=>({...describe(row),job:row.job,automation:states[i]})),
       contract,
       mode: "root_client_monitor_read_only", organization_id: org,
-      connections: connections.map(x => ({ phone_number_id: x.phone_number_id, status: x.connection_status, dispatch:dispatchLabel(channelState(org,x.phone_number_id)), credential_linked: Boolean(x.credential_reference) })),
+      connections: await Promise.all(connections.map(async x => ({ phone_number_id: x.phone_number_id, status: x.connection_status, dispatch:dispatchLabel(await dispatchState(org,x.phone_number_id)), credential_linked: Boolean(x.credential_reference) }))),
       chatbot: { configured: Boolean(config), active: config?.active === true, faq_entries: faq.length, valid_faq_entries: validFaq.length, faq_ready: validFaq.length > 0 },
       wallet: wallet ? { plan_code: wallet.plan_code, cycle_start: wallet.cycle_start, cycle_end: wallet.cycle_end, included_remaining: wallet.included_remaining, prepaid_remaining: wallet.prepaid_remaining } : { exists: false },
       outbound_operations: statusCounts,
