@@ -59,7 +59,7 @@ function MessageMedia({url,kind}){
  </div>;
 }
 
-export default function ConversationCenter({endpoint,organizationId,initialFilter="",organizationSelector,diagnostics}) {
+export default function ConversationCenter({endpoint,organizationId,initialFilter="",queueOnly=false,organizationSelector,diagnostics}) {
  const [input,setInput]=useState("");
  const [search,setSearch]=useState("");
  const [offset,setOffset]=useState(0);
@@ -107,7 +107,7 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
  const seen=useRef("");
  const [moreOlder,setMoreOlder]=useState(true);
  const [loadingOlder,setLoadingOlder]=useState(false);
- const [filter,setFilter]=useState(initialFilter);
+ const [filter,setFilter]=useState(queueOnly?"waiting":initialFilter);
  const [listError,setListError]=useState("");
  const [historyError,setHistoryError]=useState("");
  const [reload,setReload]=useState(0);
@@ -242,7 +242,7 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
    if(response.status<500)releaseId.current=null;
    if(!response.ok)throw Error(result.message||"Não foi possível concluir a ação.");
    window.dispatchEvent(new Event("plenium:chatbot-queue"));
-   if(action==="assume"&&filter==="waiting"){setFilter("human");setOffset(0);}
+   if(action==="assume"&&filter==="waiting"){if(!queueOnly)setFilter("human");setOffset(0);}
    if(action==="transfer"){setTarget("");setDestination("");setReason("");setNotes("");}
    if(action==="send"){
     setDraft("");setFile(null);setRequestId("");
@@ -256,7 +256,7 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
  return <section className={styles.center} aria-label="Central de conversas">
   <div className={styles.filters}>
    {organizationSelector}
-   {role&&<nav aria-label="Gestão de atendimento" className={styles.controls}>
+   {role&&!queueOnly&&<nav aria-label="Gestão de atendimento" className={styles.controls}>
     {["Conversas","Minha equipe",...(role==="admin"?["Direcionamento","Configurações"]:[]),...(role!=="agent"?["Desempenho"]:[])].map(name=><button type="button" key={name} aria-pressed={(tab||"Conversas")===name} onClick={()=>setTab(name==="Conversas"?"":name)}>{name}</button>)}
    </nav>}
    {me?.settings&&<label>Disponibilidade<select value={me.settings.availability||"offline"} onChange={async e=>{
@@ -267,9 +267,9 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
 
    {!tab&&<>
    <label>Pesquisar contato ou mensagem<input type="search" value={input} maxLength={120} onChange={e=>setInput(e.target.value)}/></label>
-   <label>Situação<select aria-label="Situação" value={filter} onChange={e=>{setFilter(e.target.value);setOffset(0);}}>
+   {queueOnly?<strong>Aguardando atendimento</strong>:<label>Situação<select aria-label="Situação" value={filter} onChange={e=>{setFilter(e.target.value);setOffset(0);}}>
     <option value="">Todas</option><option value="unseen">Não vistas</option><option value="waiting">Aguardando atendimento</option><option value="paused">Pausadas</option><option value="mine">Meus atendimentos</option><option value="automatic">Automatizadas</option><option value="human">Atendimento humano</option><option value="closed">Encerradas</option>
-   </select></label>
+   </select></label>}
    {teams.length>0&&<label>Equipe<select aria-label="Equipe" value={teamFilter} onChange={e=>{setTeamFilter(e.target.value);setOffset(0);}}><option value="">Todas</option><option value="00000000-0000-0000-0000-000000000000">Fila geral</option>{teams.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>}
    {roster.length>0&&<label>Atendente<select aria-label="Atendente" value={agentFilter} onChange={e=>{setAgentFilter(e.target.value);setOffset(0);}}><option value="">Todos</option>{roster.map(a=><option key={a.id} value={a.id}>{roster.find(x=>x.id===a.id)?.name||a.name}</option>)}</select></label>}
    <button type="button" onClick={()=>setReload(n=>n+1)}>Atualizar</button></>}
@@ -277,7 +277,7 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
   {tab&&role&&<ChatbotTeamWorkspace key={teamTools.scope+tab} tab={tab} tools={teamTools}/>}
   {diagnostics}
   <div className={styles.indicators} role="status">
-   {wallet&&<><span>Franquia <b>{wallet.included} / {wallet.allowance}</b></span><span>Créditos adicionais <b>{wallet.extra}</b></span></>}
+   {organizationId&&wallet&&<><span>Franquia <b>{wallet.included} / {wallet.allowance}</b></span><span>Créditos adicionais <b>{wallet.extra}</b></span></>}
    {counts&&<><span>Aguardando <b>{counts.waiting}</b></span><span>Em atendimento humano <b>{counts.active}</b></span></>}
    <span>Não vistas nesta página <b>{threads.slice(0,30).reduce((total,item)=>total+Number(item.unseen||0),0)}</b></span>
   </div>
@@ -289,7 +289,7 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
      <strong>{item.name||displayPhone(item.contact)}</strong><small>{displayPhone(item.contact)} · {date(item.sent_at)}</small>
      <span>{whatsappPreview(snippet(item))}</span><small>{modeLabel(item)}{item.owner?` · ${person(item.owner_id,item.owner)}`:""}{teamName(item.team_id)?` · ${teamName(item.team_id)}`:""}{item.unseen>0&&<b className={styles.badge} aria-label={`${item.unseen} não vistas`}>{item.unseen}</b>}</small>
     </button>)}
-    {!threads.length&&!listError&&<p>Nenhuma conversa encontrada.</p>}
+    {!threads.length&&!listError&&<p>{queueOnly?"Nenhum contato aguardando atendimento.":"Nenhuma conversa encontrada."}</p>}
     {offset>0&&<button type="button" onClick={()=>setOffset(n=>n-30)}>Página anterior</button>}
     {threads.length>30&&<button type="button" onClick={()=>setOffset(n=>n+30)}>Próxima página</button>}
    </aside>
