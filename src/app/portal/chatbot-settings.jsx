@@ -2,8 +2,9 @@
 import ConversationCenter from "../components/chatbot-conversation-center";
 import { useEffect, useState, useRef } from "react";
 import { metaOnboardingError } from "@/core/comercial/meta-onboarding-errors.mjs";
+const labels={ready:"Operacional",inactive:"Organização inativa",pending:"Autorização recebida. Aguardando validação administrativa",contract:"Contrato inativo",wallet:"Franquia ou ciclo pendente de regularização",empty:"Franquia esgotada. Solicite uma recarga",invalid:"Credencial inválida. Autorize o número novamente",suspended:"Temporariamente suspenso",rejected:"Solicitação recusada. Consulte a PLENIUM",reconnect:"Reconexão necessária. Autorize o número novamente",configuration:"Erro de configuração. Consulte a PLENIUM",production_disabled:"Conectado. Operação desabilitada",channel_disabled:"Conectado. Canal desabilitado",admission_disabled:"Conectado. Recebimento automático desabilitado"};
 const initial = { assistant_name: "Assistente PLENIUM", welcome_message: "Olá! Como posso ajudar?", closing_message: "Obrigado pelo contato!", tone: "acolhedor", instructions: "", faq: [], active: false };
-export default function ChatbotSettings({ canEdit, institutional = false }) {
+export default function ChatbotSettings({ canEdit, institutional = false, onOpenInbox }) {
   const contextHeaders = institutional ? { "X-Plenium-Context": "operation" } : {};
   const [showConversations,setShowConversations] = useState(false);
   const [form, setForm] = useState(initial);
@@ -18,67 +19,97 @@ export default function ChatbotSettings({ canEdit, institutional = false }) {
   const [whatsappStatus, setWhatsappStatus] = useState("Consultando conexão WhatsApp...");
   const [connecting, setConnecting] = useState(false);
   const [metaErrorCode, setMetaErrorCode] = useState("");
+  const [checking,setChecking]=useState(false);
+  const [checkedAt,setCheckedAt]=useState("");
+  const requestNumber=useRef(0);
   async function loadWhatsapp() {
+    const number=++requestNumber.current;
+    setChecking(true);setWhatsappStatus("Consultando conexão…");
     try {
-      const r = await fetch("/api/portal/chatbot/whatsapp-connection", { credentials: "same-origin", cache: "no-store", headers: contextHeaders });
+      const r = await fetch("/api/portal/chatbot/whatsapp-connection", { credentials: "same-origin", cache: "no-store", headers: contextHeaders, signal:AbortSignal.timeout(12000) });
       const data = await r.json();
       if (!r.ok) throw Error(data.message || "Falha ao consultar conexão.");
+      if(number!==requestNumber.current)return;
       setWhatsapp(data);
-      setWhatsappStatus("Consulta concluída. Nenhum envio de WhatsApp foi ativado.");
-    } catch (e) { setWhatsappStatus(e.message); }
+      setCheckedAt(new Date().toLocaleTimeString("pt-BR"));
+      setWhatsappStatus(data.sending_enabled?"Atendimento automático habilitado.":data.connections.length?"Consulte a situação de cada número.":"Não conectado.");
+    } catch (e) {
+      if(number===requestNumber.current){setWhatsapp(null);setCheckedAt("");setWhatsappStatus(e.name==="TimeoutError"?"Consulta demorou demais. Tente novamente.":e.message);}
+    } finally { if(number===requestNumber.current)setChecking(false); }
   }
-  async function prepareCoexistence() {
+  async function prepareCoexistence(mode) {
+    if(sdkSession)cancelSignup(sdkSession.state);
     setSdkSession(null);
     setConnecting(true);
     try {
-      const r = await fetch("/api/integrations/meta/start", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "coexistence" }) });
+      const r = await fetch("/api/integrations/meta/start", { signal:AbortSignal.timeout(15000), method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode }) });
       const data = await r.json();
-      if (!r.ok || data.status !== "controlled_test_ready" || !data.sdk) throw Error(data.message || "Autorização indisponível.");
+      if (!r.ok || !["ready","controlled_test_ready"].includes(data.status) || !data.sdk) throw Error(data.message || "Autorização indisponível.");
       if (!window.FB) await new Promise((resolve, reject) => {
         const script = document.createElement("script");
         script.src = "https://connect.facebook.net/pt_BR/sdk.js";
-        script.onload = resolve; script.onerror = () => reject(Error("Não foi possível carregar o SDK Meta."));
+        const timer=setTimeout(()=>{script.remove();reject(Error("A Meta não carregou. Confira a rede e os bloqueadores do navegador."))},15000);
+        script.onload=()=>{clearTimeout(timer);resolve()};
+        script.onerror=()=>{clearTimeout(timer);script.remove();reject(Error("Não foi possível carregar o SDK Meta."))};
         document.head.appendChild(script);
       });
       if (!window.FB) throw Error("SDK Meta indisponível.");
       window.FB.init({ appId: data.sdk.appId, version: "v26.0", xfbml: false, cookie: false });
-      setSdkSession(data.sdk);
-      setWhatsappStatus("Preparado. Clique em Autorizar na Meta para abrir a janela.");
+      setSdkSession({...data.sdk,mode});
+      setWhatsappStatus("Clique em Autorizar na Meta para abrir a janela. A autorização expira em dez minutos.");
     } catch (e) { setWhatsappStatus(e.message); } finally { setConnecting(false); }
   }
   const [sdkSession, setSdkSession] = useState(null);
+  useEffect(()=>{
+    if(!sdkSession)return;
+    const timer=setTimeout(()=>{setSdkSession(null);setWhatsappStatus("Autorização expirada. Reinicie a conexão.")},600000);
+    return ()=>clearTimeout(timer);
+  },[sdkSession]);
   const signupResult = useRef(null);
   const signupActive = useRef(false);
+  function cancelSignup(state){
+    if(!state)return;
+    void fetch("/api/integrations/meta/callback",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({state,cancel:true})}).catch(()=>{});
+  }
   function authorizeCoexistence() {
     const session = sdkSession;
     if (!session || !window.FB) return;
-    signupResult.current = null; signupActive.current = true;
+    signupResult.current = null; signupActive.current = session.state;
     setSdkSession(null); setConnecting(true);
     try {
+      const timeout=window.setTimeout(()=>{if(signupActive.current===session.state){signupActive.current=false;setConnecting(false);setWhatsappStatus("Autorização expirada. Reinicie a conexão.");}},600000);
+      setWhatsappStatus("Aguardando autorização na janela da Meta.");
       window.FB.login(function (response) {
+        clearTimeout(timeout);
+        if(signupActive.current!==session.state)return;
         void (async () => {
         try {
           const code = response?.authResponse?.code;
+          if (!code) cancelSignup(session.state);
           if (!code) throw Error(metaOnboardingError(response?.error?.error_subcode, response?.error?.code, response?.error_code) || "Autorização cancelada ou não concluída. Se a Meta exibiu um código, informe-o ao suporte PLENIUM.");
           for (let i = 0; i < 20 && !signupResult.current; i++) await new Promise(resolve => setTimeout(resolve, 250));
+          if(signupActive.current!==session.state)return;
+          if(!signupResult.current){cancelSignup(session.state);throw Error("A Meta não confirmou o número. Reinicie a autorização.");}
           const r = await fetch("/api/integrations/meta/callback", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state: session.state, code, signup: signupResult.current }) });
           const message = await r.text();
           if (!r.ok) throw Error(message);
           await loadWhatsapp(); setWhatsappStatus(message);
-        } catch (e) { setWhatsappStatus(e.message); } finally { signupActive.current = false; signupResult.current = null; setConnecting(false); }
+        } catch (e) { setWhatsappStatus(e.message); } finally { if(signupActive.current===session.state){signupActive.current = false; signupResult.current = null; setConnecting(false);} }
         })();
-      }, { config_id: session.configId, response_type: "code", override_default_response_type: true, extras: { setup: {}, version: "v4", featureType: "whatsapp_business_app_onboarding", sessionInfoVersion: "3" } });
-    } catch (e) { setWhatsappStatus(e.message); setConnecting(false); }
+      }, { config_id: session.configId, response_type: "code", override_default_response_type: true, extras: { setup: {}, version: "v4", ...(session.mode==="coexistence"?{featureType:"whatsapp_business_app_onboarding"}:{}), sessionInfoVersion: "3" } });
+    } catch (e) { signupActive.current=false;setWhatsappStatus(e.message); setConnecting(false); }
   }
   async function connectWhatsapp(mode = "standard") {
-    if (!window.confirm("Iniciar autorização Meta em ambiente controlado? Isso não ativa o envio automático de mensagens.")) return;
-    if (mode === "coexistence") return prepareCoexistence();
+    if(checking||connecting||!canEdit||institutional)return;
+    if(!whatsapp?.available?.[mode]||!["commercial","controlled_test"].includes(whatsapp.authorization_mode))return;
+    setWhatsappStatus("Preparando autorização na Meta…");
+    if (mode === "coexistence"||whatsapp?.authorization_mode==="commercial") return prepareCoexistence(mode);
     const popup = window.open("about:blank", "_blank", "popup,width=760,height=780");
     if (!popup) { setWhatsappStatus("Permita pop-ups para iniciar a autorização Meta."); return; }
     popup.opener = null;
     setConnecting(true);
     try {
-      const r = await fetch("/api/integrations/meta/start", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode }) });
+      const r = await fetch("/api/integrations/meta/start", { signal:AbortSignal.timeout(15000), method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode }) });
       const data = await r.json();
       if (!r.ok) throw Error(data.message || "Não foi possível preparar autorização.");
       if (data.status !== "controlled_test_ready" || typeof data.authorization_url !== "string") throw Error("Autorização externa desabilitada no servidor. Nenhuma conexão foi iniciada.");
@@ -104,19 +135,51 @@ export default function ChatbotSettings({ canEdit, institutional = false }) {
       }
       if (!["ERROR", "CANCEL"].includes(payload.event)) return;
       const message = metaOnboardingError(payload.data?.error_code, payload.data?.error_subcode, payload.data?.code);
-      if (message) setWhatsappStatus(message);
+      if(signupActive.current){
+        cancelSignup(signupActive.current);signupActive.current=false;signupResult.current=null;setConnecting(false);
+        setWhatsappStatus(message||"Autorização cancelada ou interrompida. Tente novamente.");
+      }
     }
     if (institutional) return;
     window.addEventListener("message", onMetaMessage);
     return () => window.removeEventListener("message", onMetaMessage);
   }, [institutional]);
   useEffect(() => { loadWhatsapp(); }, []);
+  useEffect(()=>{
+    if(!whatsapp?.connections?.some(c=>c.state==="pending"))return;
+    const timer=setInterval(()=>{if(!document.hidden&&!connecting&&!sdkSession)loadWhatsapp()},30000);
+    return ()=>clearInterval(timer);
+  },[whatsapp,connecting,sdkSession]);
   async function testChatbot() { setTesting(true); setTestResult(null); try { const r = await fetch("/api/portal/chatbot/preview", { method: "POST", headers: { ...contextHeaders, "Content-Type": "application/json" }, body: JSON.stringify({ message: testMessage, public_preview: institutional && publicPreview }) }); const data = await r.json(); if (!r.ok) throw Error(data.message); setTestResult(data.reply + (institutional ? "\n\nOrigem: " + (data.ai_used ? "Gemini" : data.type === "fallback" ? "Resposta alternativa" : data.type || "Regras") + (data.ai_diagnostic ? "\nDiagnóstico IA: " + data.ai_diagnostic.code + (data.ai_diagnostic.http_status ? " (HTTP " + data.ai_diagnostic.http_status + ")" : "") + (data.ai_diagnostic.finish_reason ? " — " + data.ai_diagnostic.finish_reason : "") : "") : "")); } catch(e) { setTestResult(e.message); } finally { setTesting(false); } }
   useEffect(() => { fetch("/api/portal/chatbot", { cache: "no-store", headers: contextHeaders }).then(async r => { const data = await r.json(); if (!r.ok) throw Error(data.message); setPlan(data.plan || "NONE"); setForm({ ...initial, ...(data.config || {}) }); setStatus(data.plan === "NONE" ? (institutional ? "Produto institucional ainda não ativado. Ative o contrato no ambiente administrativo." : "Produto não contratado ou contrato inativo. Solicite a contratação à PLENIUM.") : (data.config ? "Configuração carregada." : "Nenhum chatbot configurado. Salve para criar.")); }).catch(e => { setPlan("ERROR"); setStatus(e.message); }); }, []);
   const update = (field, value) => setForm(old => ({ ...old, [field]: value }));
   async function save(e) { e.preventDefault(); setSaving(true); setStatus("Salvando..."); try { const r = await fetch("/api/portal/chatbot", { method: "PUT", headers: { ...contextHeaders, "Content-Type": "application/json" }, body: JSON.stringify(form) }); const data = await r.json(); if (!r.ok) throw Error(data.message); setForm({ ...initial, ...(data.config || {}) }); setStatus("Configuração salva no banco de dados."); } catch(e) { setStatus(e.message); } finally { setSaving(false); } }
   const field = (label, key, multiline=false) => <label style={{display:"grid",gap:7,marginBottom:16}}><strong>{label}</strong>{multiline ? <textarea disabled={!canEdit || !["CHATBOT_BASIC", "CHATBOT_AI"].includes(plan)} rows={3} value={form[key] || ""} onChange={e => update(key,e.target.value)} style={{padding:12,borderRadius:8,border:"1px solid #cbd5e1"}} /> : <input disabled={!canEdit || !["CHATBOT_BASIC", "CHATBOT_AI"].includes(plan)} value={form[key] || ""} onChange={e => update(key,e.target.value)} style={{padding:12,borderRadius:8,border:"1px solid #cbd5e1"}} />}</label>;
-  return <section className="client-panel"><div className="panel-heading"><div><span className="eyebrow">PLENIUM CHATBOT ENGINE</span><h3>Meu Chatbot</h3></div><span className="tag">Configuração individual</span></div><p><strong>Plano contratado:</strong> {plan === "CHATBOT_AI" ? "Chatbot Standard" : plan === "CHATBOT_BASIC" ? "Chatbot Básico" : plan === "NONE" ? "Não contratado" : plan === "ERROR" ? "Indisponível" : "Verificando..."}. A IA generativa somente estará disponível no plano Standard após integração e definição da franquia.</p><p>{institutional ? "Personalize o atendimento institucional. O envio depende de contrato ativo, franquia e conexão habilitada." : "Personalize o atendimento desta organização. Esta etapa salva configurações; o envio de mensagens e o WhatsApp ainda dependem de integração e homologação."}</p><div style={{margin:"20px 0",padding:20,border:"1px solid #cbd5e1",borderRadius:12}}><h4>Conexão WhatsApp Business</h4><p>Consulte o vínculo desta organização. A autorização Meta não ativa automaticamente o número nem o envio de mensagens.</p><p role="status">{whatsappStatus}</p>{whatsapp?.connections?.length > 0 ? <ul>{whatsapp.connections.map((c,i)=><li key={i}><strong>{c.display_phone_number || "Número não informado"}</strong> — {c.connection_status || "Status indisponível"}</li>)}</ul> : whatsapp ? <p>Nenhuma conexão registrada para esta organização.</p> : null}<button type="button" className="ghost-button" onClick={loadWhatsapp}>Atualizar status</button>{!institutional && canEdit && ["CHATBOT_BASIC", "CHATBOT_AI"].includes(plan) && <button type="button" className="ghost-button" disabled={connecting || whatsapp?.authorization_mode !== "controlled_test"} onClick={() => connectWhatsapp("standard")} style={{marginLeft:10}}>{connecting ? "Preparando..." : "Conectar número novo (teste controlado)"}</button>}{!institutional && canEdit && ["CHATBOT_BASIC", "CHATBOT_AI"].includes(plan) && <button type="button" className="ghost-button" disabled={connecting || whatsapp?.authorization_mode !== "controlled_test"} onClick={() => connectWhatsapp("coexistence")} style={{marginLeft:10}}>Conectar WhatsApp Business existente (teste controlado)</button>}{!institutional && canEdit && ["CHATBOT_BASIC", "CHATBOT_AI"].includes(plan) && <div style={{marginTop:12}}><label>Código de erro exibido pela Meta <input value={metaErrorCode} onChange={e=>setMetaErrorCode(e.target.value.replace(/[^0-9]/g, "").slice(0,7))} inputMode="numeric" placeholder="Ex.: 3441072" /></label>{metaErrorCode.length === 7 && <p role="status">{metaOnboardingError(metaErrorCode) || "Código não catalogado. Informe-o ao suporte PLENIUM."}</p>}</div>}{sdkSession && <button type="button" className="primary-button" disabled={connecting} onClick={authorizeCoexistence}>Autorizar na Meta</button>}{whatsapp?.authorization_mode !== "controlled_test" && <p><small>Pareamento externo ainda não liberado pela administração. O chatbot pode ser configurado e testado normalmente.</small></p>}</div>{!institutional&&["CHATBOT_BASIC","CHATBOT_AI"].includes(plan)&&<section><h4>Central de conversas</h4>
-   <button type="button" className="ghost-button" onClick={()=>setShowConversations(value=>!value)}>{showConversations?"Fechar conversas":"Abrir conversas"}</button>
+  return <section className="client-panel"><div className="panel-heading"><div><span className="eyebrow">PLENIUM CHATBOT ENGINE</span><h3>Meu Chatbot</h3></div><span className="tag">Configuração individual</span></div><p><strong>Plano contratado:</strong> {plan === "CHATBOT_AI" ? "Chatbot Standard" : plan === "CHATBOT_BASIC" ? "Chatbot Básico" : plan === "NONE" ? "Não contratado" : plan === "ERROR" ? "Indisponível" : "Verificando..."}. A IA generativa somente estará disponível no plano Standard após integração e definição da franquia.</p><p>{institutional ? "Personalize o atendimento institucional. O envio depende de contrato ativo, franquia e conexão habilitada." : "Personalize o atendimento desta organização. Para manter o aplicativo no celular, escolha WhatsApp Business existente. Autorize na janela da Meta e aguarde a aprovação da PLENIUM."}</p><div style={{margin:"20px 0",padding:20,border:"1px solid #cbd5e1",borderRadius:12}}><h4>Conexão WhatsApp Business</h4><p>Consulte o vínculo desta organização. A autorização Meta não ativa automaticamente o número nem o envio de mensagens.</p><p role="status">{whatsappStatus}</p>{whatsapp?.connections?.length > 0 ? <ul>{whatsapp.connections.map((c,i)=><li key={i}><strong>{c.display_phone_number || "Número não informado"}</strong> — {labels[c.state] || "Situação indisponível"}</li>)}</ul> : whatsapp ? <p>Nenhuma conexão registrada para esta organização.</p> : null}
+  <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
+    <button type="button" className="ghost-button" disabled={checking||connecting} onClick={loadWhatsapp}>{checking?"Consultando…":"Atualizar status"}</button>
+    {checkedAt&&<small>Última consulta às {checkedAt}</small>}
+  </div>
+  {!institutional&&canEdit&&["CHATBOT_BASIC","CHATBOT_AI"].includes(plan)&&whatsapp&&(
+    <div style={{marginTop:16}}>
+      {whatsapp.authorization_mode==="disabled"?
+        <p role="status">Autorização da Meta desabilitada neste ambiente. Solicite a liberação à administração PLENIUM e clique em Atualizar status.</p>
+        :!whatsapp.available?<p role="alert">Versão do servidor incompatível. Atualize a implantação do Portal.</p>:
+        <>
+          {whatsapp.authorization_mode==="controlled_test"&&<p>Ambiente de teste controlado</p>}
+          <div style={{display:"flex",flexWrap:"wrap",gap:10}}>
+            {Object.entries({standard:"Conectar número novo",coexistence:"Conectar WhatsApp Business existente"}).map(([mode,title])=>
+              whatsapp.available[mode]?<button type="button" key={mode} className="ghost-button" disabled={connecting||checking} onClick={()=>connectWhatsapp(mode)}>{title}</button>
+                :<small key={mode}>{title} — configuração incompleta. Consulte a administração.</small>)}
+          </div>
+          {sdkSession&&<button type="button" className="primary-button" style={{marginTop:12}} disabled={connecting||checking||!whatsapp.available[sdkSession.mode]} onClick={authorizeCoexistence}>Autorizar na Meta</button>}
+        </>}
+      <details style={{marginTop:14}}><summary>Ajuda com códigos da Meta</summary>
+        <label>Código de erro <input value={metaErrorCode} onChange={e=>setMetaErrorCode(e.target.value.replace(/[^0-9]/g,"").slice(0,7))} inputMode="numeric" /></label>
+        {metaErrorCode.length===7&&<p role="status">{metaOnboardingError(metaErrorCode)||"Código não catalogado. Informe-o ao suporte PLENIUM."}</p>}
+      </details>
+    </div>)}
+</div>{!institutional&&["CHATBOT_BASIC","CHATBOT_AI"].includes(plan)&&<section><h4>Central de conversas</h4>
+   <button type="button" className="ghost-button" onClick={()=>onOpenInbox?onOpenInbox():setShowConversations(value=>!value)}>{showConversations?"Fechar conversas":"Abrir conversas"}</button>
    {showConversations&&<ConversationCenter endpoint="/api/portal/chatbot/inbox"/>}</section>}<p role="status" className="client-feedback">{status}</p><form onSubmit={save}>{field("Nome do assistente", "assistant_name")}{field("Mensagem de boas-vindas", "welcome_message", true)}{field("Mensagem de encerramento", "closing_message", true)}<label style={{display:"grid",gap:7,marginBottom:16}}><strong>Tom do atendimento</strong><select disabled={!canEdit || !["CHATBOT_BASIC", "CHATBOT_AI"].includes(plan)} value={form.tone} onChange={e => update("tone",e.target.value)} style={{padding:12,borderRadius:8}}><option value="acolhedor">Acolhedor</option><option value="profissional">Profissional</option><option value="descontraido">Descontraído</option></select></label>{field("Orientações específicas e regras da empresa", "instructions", true)}<h4>Perguntas frequentes</h4>{(form.faq || []).map((item,i) => <div key={i} style={{display:"grid",gap:8,marginBottom:16}}><input disabled={!canEdit || !["CHATBOT_BASIC", "CHATBOT_AI"].includes(plan)} aria-label={`Pergunta ${i+1}`} placeholder="Pergunta" value={item.question} onChange={e => update("faq",form.faq.map((x,j)=>j===i?{...x,question:e.target.value}:x))}/><textarea disabled={!canEdit || !["CHATBOT_BASIC", "CHATBOT_AI"].includes(plan)} aria-label={`Resposta ${i+1}`} placeholder="Resposta" value={item.answer} onChange={e => update("faq",form.faq.map((x,j)=>j===i?{...x,answer:e.target.value}:x))}/>{canEdit && ["CHATBOT_BASIC", "CHATBOT_AI"].includes(plan) && <button type="button" className="ghost-button" onClick={()=>update("faq",form.faq.filter((_,j)=>j!==i))}>Excluir pergunta</button>}</div>)}{canEdit && ["CHATBOT_BASIC", "CHATBOT_AI"].includes(plan) && <button type="button" className="ghost-button" onClick={()=>update("faq",[...(form.faq||[]),{question:"",answer:""}])}>+ Pergunta frequente</button>}<div style={{margin:"20px 0"}}><label><input type="checkbox" disabled={!canEdit || !["CHATBOT_BASIC", "CHATBOT_AI"].includes(plan)} checked={!!form.active} onChange={e=>update("active",e.target.checked)}/> Configuração habilitada (não ativa WhatsApp automaticamente)</label></div>{canEdit && ["CHATBOT_BASIC", "CHATBOT_AI"].includes(plan) && <button className="primary-button" disabled={saving}>{saving?"Salvando...":"Salvar configurações"}</button>}</form>{["CHATBOT_BASIC", "CHATBOT_AI"].includes(plan) && <div style={{marginTop:24,padding:20,border:"1px solid #cbd5e1",borderRadius:12}}><h4>Testar {plan === "CHATBOT_AI" ? "Chatbot Standard" : "Chatbot Básico"}</h4><p>{institutional && plan === "CHATBOT_AI" ? "Simulação com configurações salvas. Perguntas sem resposta no catálogo ou FAQ podem consumir quota Gemini se autorizadas abaixo. Não envia WhatsApp." : "Simulação com configurações salvas. Não envia WhatsApp nem consome IA."}</p>{institutional && plan === "CHATBOT_AI" && <label style={{display:"block",marginBottom:12}}><input type="checkbox" checked={publicPreview} onChange={e=>setPublicPreview(e.target.checked)}/> Autorizo enviar esta pergunta pública ou fictícia ao Gemini gratuito. Não inclua dados pessoais ou confidenciais.</label>}<input aria-label="Mensagem de teste" value={testMessage} maxLength={1000} onChange={e=>{setTestMessage(e.target.value);setPublicPreview(false);}} placeholder="Digite uma pergunta" style={{padding:12,width:"100%",boxSizing:"border-box"}}/><button type="button" className="ghost-button" disabled={testing || !testMessage.trim()} onClick={testChatbot} style={{marginTop:12}}>{testing?"Testando...":"Testar resposta"}</button>{testResult !== null && <p role="status" style={{whiteSpace:"pre-wrap",marginTop:12}}><strong>Resposta:</strong> {testResult}</p>}</div>}</section>;
 }
