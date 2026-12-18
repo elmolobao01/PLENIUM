@@ -38,6 +38,36 @@ function QuoteDetails({quote,compact=false}) {
   {quote.warnings?.length>0&&<ul>{quote.warnings.map(w=><li key={w.date}>{w.date} · {w.message}</li>)}</ul>}
  </section>;
 }
+function BlockedRoomPanel({room,unit,day,zone,events}){
+ const [panel,setPanel]=useState(''),[orders,setOrders]=useState([]),[loading,setLoading]=useState(false),[failure,setFailure]=useState('');
+ useEffect(()=>{
+  if(panel!=='orders')return;
+  const controller=new AbortController();setLoading(true);setFailure('');setOrders([]);
+  (async()=>{try{
+   const found=[];let page=0;
+   const local=value=>new Intl.DateTimeFormat('sv-SE',{timeZone:zone}).format(new Date(value));
+   while(true){
+    const params=new URLSearchParams({kind:'work',area:'maintenance',unit,page:String(page)});
+    const response=await fetch('/api/portal/hotelaria?'+params,{signal:controller.signal,cache:'no-store'});
+    const result=await response.json();if(!response.ok)throw Error(result.message||'Consulta indisponível.');
+    const rows=result.orders||[];
+    found.push(...rows.slice(0,30).filter(o=>o.room_id===room.id&&o.block_from&&o.block_until&&local(o.block_from)<=day&&(o.block_until==='infinity'||Date.parse(o.block_until)<=Date.now()||local(o.block_until)>=day)));
+    if(rows.length<=30)break;page++;
+   }
+   if(!controller.signal.aborted)setOrders(found);
+  }catch(e){if(!controller.signal.aborted)setFailure(e.message);}finally{if(!controller.signal.aborted)setLoading(false);}})();
+  return()=>controller.abort();
+ },[panel,room.id,unit,day,zone]);
+ const format=value=>value==='infinity'?'Sem previsão':value?new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:zone}).format(new Date(value)):'Não informado';
+ return <section className="hotel-blocked-content">
+  <div className="hotel-blocked-status"><span aria-hidden="true"/>Bloqueada para manutenção</div>
+  <p className="hotel-room-meta">{[room.category,room.occupancy_type,room.accommodation_type,room.floor].filter(Boolean).join(' · ')} · Capacidade {room.capacity}</p>
+  <div className="hotel-blocked-message" role="status"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-7 7a2.1 2.1 0 0 1-3-3l7-7a6 6 0 0 1 7.9-7.9z"/></svg><div><strong>Bloqueio de manutenção vigente</strong><p>A acomodação está indisponível para reservas no período selecionado.</p></div></div>
+  <div className="hotel-blocked-actions"><button type="button" aria-expanded={panel==='orders'} onClick={()=>setPanel(panel==='orders'?'':'orders')}>Consultar ordem de serviço</button><button type="button" aria-expanded={panel==='history'} onClick={()=>setPanel(panel==='history'?'':'history')}>Histórico operacional</button></div>
+  {panel==='orders'&&<div className="hotel-blocked-detail">{loading?<p>Consultando ordem de serviço…</p>:failure?<p role="alert">{failure}</p>:orders.length?orders.map(o=><article key={o.id}><strong>{o.title}</strong><p>{o.details?.description||'Sem descrição registrada.'}</p><p>Início: {format(o.block_from)} · Previsão: {format(o.block_until)}</p><p>{({waiting:'Aguardando atendimento',scheduled:'Programada',running:'Em execução',inspection:'Aguardando inspeção',rework:'Retrabalho',suspended:'Suspensa',materials:'Aguardando materiais',provider:'Aguardando prestador'})[o.status]||'Ordem em aberto'}</p></article>):<p>Nenhuma ordem vinculada ao período foi localizada. Consulte a equipe de manutenção.</p>}</div>}
+  {panel==='history'&&<div className="hotel-blocked-detail">{events.length?<ul>{events.map((event,i)=><li key={i}>{format(event.created_at)} · {({maintenance:'Manutenção',maintenance_progress:'Andamento',complete_maintenance:'Manutenção concluída',release:'Liberação',reserve:'Reserva',checkin:'Check-in',checkout:'Check-out',cleaning:'Limpeza',room_incident:'Ocorrência',resolve_incident:'Ocorrência resolvida'})[event.action]||'Operação registrada'}{event.operation_detail?.reason&&` · ${event.operation_detail.reason}`}</li>)}</ul>:<p>Nenhum evento disponível.</p>}</div>}
+ </section>;
+}
 export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedagem',unit='',onUnitChange,cache,onGuestSaved}){
  const [units,U]=useState([]),[data,D]=useState(null),[selected,R]=useState(''),[error,E]=useState(''),[busy,B]=useState(false),[version,V]=useState(0),[extensions,X]=useState({}),[form,F]=useState({guest:'',arrival:'',departure:'',nightly:'',adults:1,children:0});
  useEffect(()=>{
@@ -294,9 +324,10 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  {!reception&&!periodMode&&<HotelMapBoard data={data} states={states} selected={selected}
   onRoom={id=>{E('');QQ(null);R(id)}} reference={referenceMap}
   filter={filter} onFilter={setFilter} mode={mode}/>}
- {room&&<dialog className="hotel-guest-modal hotel-room-dialog" ref={roomDialog} onCancel={e=>{e.preventDefault();if(!busy){R('');}}} aria-labelledby="hotel-room-dialog-title">
- <div className="hotel-modal-heading"><h3 id="hotel-room-dialog-title">Acomodação {room.name} · {states[roomDisplay]?.[0]}</h3>
+ {room&&<dialog className={`hotel-guest-modal hotel-room-dialog${selectedBlocked?' hotel-blocked-dialog':''}`} ref={roomDialog} onCancel={e=>{e.preventDefault();if(!busy){R('');}}} aria-labelledby="hotel-room-dialog-title">
+ <div className="hotel-modal-heading"><h3 id="hotel-room-dialog-title">Acomodação {room.name}{!selectedBlocked&&` · ${states[roomDisplay]?.[0]||''}`}</h3>
   <button type="button" aria-label="Fechar acomodação" onClick={()=>{R('');E('')}} disabled={busy}>×</button></div>
+ {selectedBlocked?<BlockedRoomPanel key={`${room.id}-${calendarDay||today}`} room={room} unit={unit} day={periodMode&&calendarDay?calendarDay:today} zone={zone} events={events}/>:<>
  <section className="hotel-room-content"><p className="hotel-room-meta">{[room.category,room.occupancy_type,room.accommodation_type,room.floor].filter(Boolean).join(' · ')} · capacidade {room.capacity}</p>
  <RoomFeatureIcons items={room.room_features} details/>
  {error&&<p role="alert">{error}</p>}
@@ -406,7 +437,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   <button type="button" className="ghost-button" disabled={busy||serviceBusy} onClick={()=>openAction('transfer')}>Mudar quarto</button>
   <button type="button" className="ghost-button" disabled={busy||serviceBusy} onClick={()=>openAction('renewal')}>Adicionar diária</button>
   <button type="button" className="ghost-button" disabled={busy||serviceBusy} onClick={()=>setConsumeRequest(value=>value+1)}>Registrar consumo</button>
- </footer>}
+ </footer>}</>}
  </dialog>}{room&&reservationOpen&&<dialog className="hotel-guest-modal hotel-reservation-modal" ref={reservationDialog} onCancel={e=>{
   e.preventDefault();if(!busy&&!quickGuest){E('');setReservationOpen(false);if(calendarDirect){R('');setCalendarDirect(false);setCalendarTarget(null);}}
  }}>
