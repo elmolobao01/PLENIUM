@@ -4,6 +4,35 @@ import { useEffect, useMemo, useState } from "react";
 import "./clients-responsaveis.css";
 import { normalizeDocument, isValidDocument, isRequiredDocument } from "../../core/clientes/documentos.mjs";
 
+function PortalPassword({ email, unchanged }) {
+  const [status, setStatus] = useState("idle");
+  async function requestReset() {
+    if (!unchanged || status === "sending" || status === "requested") return;
+    if (!window.confirm("Solicitar um link de redefinição de senha para " + email + "?")) return;
+    setStatus("sending");
+    try {
+      const response = await fetch("/api/auth/recuperar-senha", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }), cache: "no-store",
+      });
+      setStatus(response.ok ? "requested" : "error");
+    } catch { setStatus("error"); }
+  }
+  return (
+    <div className="nexus-access-note">
+      <strong>Senha do Portal</strong>
+      <p>A senha atual é privada. O titular pode definir uma nova senha pelo link recebido no e-mail de acesso.</p>
+      <button type="button" className="ghost-button" onClick={requestReset}
+        disabled={!unchanged || status === "sending" || status === "requested"}>
+        {status === "sending" ? "Solicitando…" : "Solicitar redefinição de senha"}
+      </button>
+      <p role="status">{!unchanged ? "Salve o novo e-mail e reabra a ficha para continuar."
+        : status === "requested" ? "Solicitação registrada. Peça ao titular para verificar a caixa de entrada e o spam."
+        : status === "error" ? "Não foi possível confirmar a solicitação. Tente novamente." : ""}</p>
+    </div>
+  );
+}
+
 const SEGMENTOS = [
   "Governamental",
   "Educação",
@@ -223,6 +252,7 @@ export default function ClientsSection() {
       })));
       const access = data.access || null;
       setAccessConfig(access ? {
+        savedEmail: access.email?.trim().toLowerCase() || "",
         enabled: Boolean(access.enabled),
         displayName: access.display_name || "",
         email: access.email || "",
@@ -963,6 +993,10 @@ export default function ClientsSection() {
                     </label>
                   </div>
 
+                  {editingClientId && accessConfig.enabled && accessConfig.provisionStatus === "ACTIVE" && accessConfig.savedEmail && (
+                    <PortalPassword key={editingClientId} email={accessConfig.savedEmail}
+                      unchanged={accessConfig.email.trim().toLowerCase() === accessConfig.savedEmail} />
+                  )}
                   <div className="nexus-access-note">
                     <div className="nexus-access-status-line">
                       <strong>Status do acesso</strong>
