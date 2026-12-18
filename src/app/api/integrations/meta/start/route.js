@@ -1,4 +1,5 @@
-import { validLease } from "@/lib/auth/portal-lease";
+import {db} from "../../../../../lib/chatbot/meta-commercial.mjs";
+import { validLease } from "../../../../../lib/auth/portal-lease.js";
 import { randomBytes, createHmac, createHash } from "node:crypto";
 
 export const runtime = "nodejs";
@@ -15,6 +16,9 @@ export async function POST(request) {
   const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const secret = process.env.META_OAUTH_STATE_SECRET;
   const appId = process.env.META_APP_ID;
+  const commercial = request.headers.get("X-Nexus-Scope") !== "admin" && process.env.META_COMMERCIAL_SIGNUP_ENABLED === "true";
+  if(commercial && request.headers.get("origin")!==new URL(request.url).origin)return json("Origem inválida.",403);
+  if(commercial && mode==="coexistence" && !process.env.META_COEXISTENCE_CONFIG_ID)return json("Coexistência indisponível.",503);
   const configId = mode === "coexistence" ? (process.env.META_COEXISTENCE_CONFIG_ID || process.env.META_EMBEDDED_SIGNUP_CONFIG_ID) : process.env.META_EMBEDDED_SIGNUP_CONFIG_ID;
   if (![url, anon, service, secret, appId, configId].every(Boolean)) return json("Integração Meta ainda não configurada.", 503);
   const bearer = request.cookies.get(request.headers.get("X-Nexus-Scope") === "admin" ? "nexus_admin_access_token" : "nexus_portal_access_token")?.value;
@@ -45,13 +49,18 @@ export async function POST(request) {
     if (!org.ok) return json("Não foi possível validar a organização.", 503);
     const organization = (await org.json())?.[0];
     if (!organization || organization.status !== "active") return json("Organização inexistente ou inativa.", 403);
+    if(commercial){
+      if(!eligible.some(x=>["CLIENT_ADMIN","MANAGER"].includes(x.profile)))return json("Perfil de cliente necessário.",403);
+      const contracts=await Promise.all(["CHATBOT_BASIC","CHATBOT_AI"].map(p_plan_code=>db("rpc/nexus_chatbot_has_active_contract",{p_organization_id:organizationId,p_plan_code})));
+      if(!contracts.includes(true))return json("Contrato inativo. Consulte a PLENIUM.",409);
+    }
     const issuedAt = String(Math.floor(Date.now() / 1000));
     const nonce = randomBytes(32).toString("base64url");
     const payload = `${issuedAt}.${nonce}`;
     const state = `${payload}.${createHmac("sha256", secret).update(payload).digest("hex")}`;
     const stateDigest = createHash("sha256").update(state).digest("hex");
     const adminHeaders = { apikey: service, Authorization: `Bearer ${service}`, "Content-Type": "application/json", Prefer: "return=minimal" };
-    const saved = await fetch(`${url}/rest/v1/nexus_meta_oauth_sessions`, { method: "POST", headers: adminHeaders, cache: "no-store", body: JSON.stringify({ organization_id: organizationId, initiated_by: user.id, state_digest: stateDigest, expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString() }) });
+    const saved = await fetch(`${url}/rest/v1/nexus_meta_oauth_sessions`, { method: "POST", headers: adminHeaders, cache: "no-store", body: JSON.stringify({ organization_id: organizationId, initiated_by: user.id, ...(commercial?{signup_mode:mode}:{}), state_digest: stateDigest, expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString() }) });
     if (!saved.ok) return json("Não foi possível registrar a autorização.", 503);
     // This URL is an authorization preparation only. It must be tested against
     // the actual Meta Embedded Signup configuration before customer use.
@@ -66,11 +75,11 @@ export async function POST(request) {
     if (mode === "coexistence") {
       authorization.searchParams.set("extras", JSON.stringify({ setup: {}, featureType: "whatsapp_business_app_onboarding", sessionInfoVersion: "3" }));
     }
-    const enabled = process.env.META_OAUTH_CONTROLLED_TEST_ENABLED === "true";
+    const enabled = commercial || process.env.META_OAUTH_CONTROLLED_TEST_ENABLED === "true";
     return Response.json({
       // Return the one-time URL only when explicitly enabled by server configuration.
-      ...(enabled ? (mode === "coexistence" ? { sdk: { appId, configId, state } } : { authorization_url: authorization.toString() }) : {}),
-      status: enabled ? "controlled_test_ready" : "prepared_not_enabled",
+      ...(commercial ? {sdk:{appId,configId,state,mode}} : enabled ? (mode === "coexistence" ? { sdk: { appId, configId, state } } : { authorization_url: authorization.toString() }) : {}),
+      status: commercial ? "ready" : enabled ? "controlled_test_ready" : "prepared_not_enabled",
     }, { headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
   } catch { return json("Não foi possível iniciar a autorização.", 500); }
 }
