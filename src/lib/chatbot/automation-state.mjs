@@ -1,4 +1,5 @@
-import { channelState } from "./channel-state.mjs";
+import {dispatchState} from "./meta-commercial.mjs";
+
 
 const labels = {
   available: ["Automatizado", "Central", "Nenhuma ação necessária"],
@@ -89,10 +90,12 @@ export async function readStates({
   const rows = await r.json();
   if (!Array.isArray(rows) || rows.length !== items.length)
     throw Error("automation_invalid");
+  const channels=new Map();
+  if(checkPlan)await Promise.all([...new Set(items.map(x=>x.channel))].map(async phone=>channels.set(phone,await dispatchState(organizationId,phone))));
   return rows.map((row, i) =>
     presentState(
       row,
-      !checkPlan || channelState(organizationId, items[i].channel) === "ready",
+      !checkPlan || channels.get(items[i].channel) === "ready",
     ),
   );
 }

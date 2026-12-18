@@ -8,6 +8,7 @@ import { createTransactionalProductionReader } from './transactional-production-
 import { processAlreadyClaimedBatch } from './transactional-batch-runner.js';
 import { validateChatbotRpcPayload } from './transactional-rpc-contract.js';
 import { createScopedClaimBatch } from './scoped-claim-adapter.js';
+import {db,diagnosis} from "./meta-commercial.mjs";
 import { operationalGate } from './automation-state.mjs';
 import { checkHumanPauseBeforeMetaSend } from './human-pause-send-guard.js';
 
@@ -54,12 +55,19 @@ export function createTransactionalLiveAdapters({
     return response.json();
   };
   const claimBatch = createScopedClaimBatch({ rpc:scopedRpc, organizationId, phoneNumberId });
+  let commercialRevision;
   const humanPause = async job => {
     // Fresh validation immediately before reserve and send.
     if (job.organization_id !== organizationId || job.phone_number_id !== phoneNumberId)
       return { allow:false, reason:'pilot_scope_mismatch' };
     // Do NOT revalidate the wallet/outbound operation here: after reservation
     // the outbound operation necessarily exists, so that would block every send.
+    if(production&&process.env.CHATBOT_COMMERCIAL_CHANNELS_ENABLED==="true"&&organizationId!=="11de735a-4dfb-4b8d-b817-bda83d6df03a"){
+      const d=await diagnosis(organizationId,phoneNumberId);
+      if(d.mode)commercialRevision={p_id:d.id,p_revision:d.revision};
+      // A última unidade pode já estar reservada pela operação em curso.
+      if(!d.id||(d.mode&&(!["ready","empty"].includes(d.block)||d.review!=="approved")))return {allow:false,reason:"connection_inactive"};
+    }
     const checked = await checkPause({
       organizationId:job.organization_id, phoneNumberId:job.phone_number_id,
       contactPhone:job.contact_phone, fetchImpl, supabaseUrl:base, serviceRoleKey,
@@ -82,6 +90,9 @@ export function createTransactionalLiveAdapters({
     const data = await response.json().catch(()=>null);
     const metaId = data?.messages?.[0]?.id;
     if (response.ok && typeof metaId === 'string' && metaId) return { outcome:'accepted', meta_message_id:metaId, sent:payload };
+    if(data?.error?.code===190&&commercialRevision){
+      await db("rpc/nexus_meta_review",{...commercialRevision,p_actor:null,p_action:"invalid",p_reason:null}).catch(()=>null);
+    }
     // Meta HTTP errors are not assumed safe to retry or refund automatically.
     return { outcome:'uncertain', error_code:`meta_http_${response.status}` };
   };

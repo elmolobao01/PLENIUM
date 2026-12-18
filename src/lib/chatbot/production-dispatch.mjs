@@ -1,3 +1,4 @@
+import {dispatchState} from "./meta-commercial.mjs";
 import { resolveWhatsAppToken } from "./human-transport.mjs";
 import { createTransactionalLiveAdapters } from "./transactional-live-adapters.js";
 import {channelState} from './channel-state.mjs';
@@ -11,7 +12,7 @@ export async function runMessage(
   env = process.env,
   resolve = resolveWhatsAppToken,
 ) {
-  const reason = channelState(org, channel, env);
+  const reason = await dispatchState(org,channel,env);
   if (reason !== "ready") return { state: reason };
   const official =
     org === "11de735a-4dfb-4b8d-b817-bda83d6df03a" &&
@@ -102,7 +103,7 @@ export async function dispatchRecords(
   for (const record of records) {
     const org = record.organization_id,
       channel = record.phone_number_id;
-    const state = channelState(org, channel, env);
+    const state = await dispatchState(org,channel,env);
     if (state !== "ready") {
       count(state);
       continue;
