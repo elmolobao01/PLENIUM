@@ -237,6 +237,18 @@ async function execute(request, mark) {
       if(!response.ok)return reply({message:'Não foi possível consultar as ocorrências.'},response.status>=500?503:400);
       return reply({...result,units,unit,writable});
     }
+    if(kind==='operations'&&request.method==='GET'&&q.get('roomHistory')){
+      const room=q.get('roomHistory');
+      if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(room))return reply({message:'Acomodação inválida.'},400);
+      const page=Number(q.get('page')||0);
+      if(!Number.isSafeInteger(page)||page<0||page>10000)return reply({message:'Página inválida.'},400);
+      const scoped=await rows(`nexus_hotel_rooms?${filter}&id=eq.${room}&select=id&limit=1`);
+      if(!scoped.length)return reply({message:'Acomodação não localizada.'},404);
+      const entries=await rows(`nexus_hotel_work_events?select=id,action,detail,created_at,actor,nexus_hotel_work_orders!inner(id,title,area,room_id,organization_id,unit_id)&nexus_hotel_work_orders.organization_id=eq.${org}&nexus_hotel_work_orders.unit_id=eq.${encodeURIComponent(unit)}&nexus_hotel_work_orders.room_id=eq.${room}&order=created_at.desc,id.desc&limit=31&offset=${page*30}`);
+      const actors=[...new Set(entries.map(e=>e.actor).filter(Boolean))];
+      const names=actors.length?await rows(`nexus_user_profiles?organization_id=eq.${org}&user_id=in.(${actors.join(',')})&select=user_id,full_name`):[];
+      return reply({events:entries.slice(0,30).map(e=>({id:e.id,action:e.action,detail:e.detail,created_at:e.created_at,actor_name:names.find(n=>n.user_id===e.actor)?.full_name,order_title:e.nexus_hotel_work_orders?.title,area:e.nexus_hotel_work_orders?.area})),more:entries.length>30});
+    }
     if(kind==='operations') {
       if(request.method!=='GET' && (request.headers.get('origin')!==new URL(request.url).origin)) return reply({message:'Operação não autorizada.'},403);
       const b=request.method==='GET'?{include_checkout:q.get('history')==='1',compact_guests:q.get('compactGuests')==='1'}:await request.json();
