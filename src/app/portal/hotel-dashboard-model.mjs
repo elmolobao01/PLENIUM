@@ -4,7 +4,7 @@ export function dashboardModel(data){
  const today=data.today,zone=data.policy?.timezone||'America/Bahia';
  const states={available:0,reserved:0,occupied:0,checkout:0,cleaning:0,maintenance:0,unverified:0};
  for(const r of rooms){const state=r.work?.blocked&&r.display_state==='available'?'maintenance':r.display_state;states[state in states?state:'unverified']++;}
- const days=Array.from({length:7},(_,i)=>{const date=addDay(today,i);let booked=0,blocked=0;for(const room of rooms){const c=calendarCell(room,bookings.filter(b=>b.room_id===room.id),date,today,zone);if(c.booking||c.state==='occupied')booked++;if(c.blocked||c.state==='maintenance')blocked++;}return {date,booked,blocked,capacity:rooms.length,percent:rooms.length?Math.round(booked/rooms.length*100):null};});
+ const days=Array.from({length:7},(_,i)=>{const date=addDay(today,i);let booked=0,blocked=0,commercialBooked=0,free=0,other=0;for(const room of rooms){const c=calendarCell(room,bookings.filter(b=>b.room_id===room.id),date,today,zone);const b=!!c.booking||c.state==='occupied', x=!!c.blocked||c.state==='maintenance';if(b)booked++;if(x)blocked++;else if(b)commercialBooked++;else if(c.state==='available')free++;else other++;}return {date,booked,blocked,commercialBooked,free,other,commercialCapacity:rooms.length-blocked,commercialPercent:rooms.length>blocked?Math.round(commercialBooked/(rooms.length-blocked)*100):null,capacity:rooms.length,percent:rooms.length?Math.round(booked/rooms.length*100):null};});
  const arrivals=day=>bookings.filter(b=>b.status==='reserved'&&b.arrival===day).length;
  const departures=day=>bookings.filter(b=>b.departure===day).length;
  let projected=0,priced=0,missing=0;
