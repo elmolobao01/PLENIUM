@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import MetaSystemTokenValidation from "./meta-system-token-validation";
 import WhatsAppConversations from "./whatsapp-conversations";
 import ChatbotOperations from "./chatbot-operations";
+import ChatbotWallet from "../components/chatbot-wallet";
 import WhatsappWalletPanel from "./whatsapp-wallet-panel";
 
-const sections = ["Visão geral", "Conexões Meta", "Chatbots", "Conversas", "Clientes", "Monitoramento", "Configurações"];
+const sections = ["Visão geral", "Conexões Meta", "Chatbots", "Conversas", "Clientes", "Monitoramento", "Recargas e upgrades", "Configurações"];
 const activeStatuses = new Set(["active", "connected"]);
 const formatDate = (date) => date ? new Date(date).toLocaleDateString("pt-BR") : "—";
 
@@ -206,7 +207,7 @@ export default function ChatbotsSection({queueOrganization}={}) {
               </tr>)}</tbody>
             </table>
           </div>}
-        </> : tab === "Conversas" ? <WhatsAppConversations queueOrganization={queueOrganization}/> : ["Visão geral", "Chatbots", "Clientes", "Monitoramento"].includes(tab) ? <ChatbotOperations connections={connections} connectionState={state} connectionError={error} retryConnections={()=>setReload(v=>v+1)} onNavigate={setTab} tab={tab} /> : tab === "Configurações" ? <WhatsappWalletPanel /> :
+        </> : tab === "Conversas" ? <WhatsAppConversations queueOrganization={queueOrganization}/> : ["Visão geral", "Chatbots", "Clientes", "Monitoramento"].includes(tab) ? <ChatbotOperations connections={connections} connectionState={state} connectionError={error} retryConnections={()=>setReload(v=>v+1)} onNavigate={setTab} tab={tab} /> : tab === "Recargas e upgrades" ? <ChatbotWallet root/> : tab === "Configurações" ? <WhatsappWalletPanel /> :
           <p>Área preparada para integração com os dados e as permissões da PLENIUM. As operações ainda não estão habilitadas.</p>}
       </div>
     </section>
