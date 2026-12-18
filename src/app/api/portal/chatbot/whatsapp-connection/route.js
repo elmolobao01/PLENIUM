@@ -44,6 +44,13 @@ export async function GET(request) {
       const {state,sending_enabled,mode}=await diagnosis(organizationId,phone_number_id);
       return {...row,state,sending_enabled,mode};
     }));
-    return reply({ connections:list, authorization_mode: !institutional && process.env.META_COMMERCIAL_SIGNUP_ENABLED==="true"?"commercial": !institutional && process.env.META_OAUTH_CONTROLLED_TEST_ENABLED === "true" ? "controlled_test" : "disabled", sending_enabled:list.some(x=>x.sending_enabled) });
+    const commercial = process.env.META_COMMERCIAL_SIGNUP_ENABLED === "true";
+    const controlled = process.env.META_OAUTH_CONTROLLED_TEST_ENABLED === "true";
+    const authorization_mode = institutional ? "disabled" : commercial ? "commercial" : controlled ? "controlled_test" : "disabled";
+    const configured = authorization_mode !== "disabled" && !!process.env.META_APP_ID && !!process.env.META_APP_SECRET &&
+      !!process.env.META_OAUTH_STATE_SECRET && /^[a-f0-9]{64}$/i.test(process.env.META_CREDENTIAL_ENCRYPTION_KEY || "");
+    const standard = configured && !!process.env.META_EMBEDDED_SIGNUP_CONFIG_ID;
+    const coexistence = configured && (!!process.env.META_COEXISTENCE_CONFIG_ID || (!commercial && standard));
+    return reply({connections:list, authorization_mode, available:{standard,coexistence}, sending_enabled:list.some(x=>x.sending_enabled)});
   } catch { return reply({ message: "Falha ao consultar conexão." }, 500); }
 }
