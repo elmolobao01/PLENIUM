@@ -453,24 +453,6 @@
 .hotel-type-tools{display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0}
 @media(max-width:600px){.hotel-type-options{grid-template-columns:1fr}}
 
-.plenium-queue-count {
- display: inline-block;
- margin-inline-start: .45rem;
- padding: .1rem .5rem;
- border-radius: 1rem;
- background: #b42318;
- color: white;
- font-weight: 700;
-}
-
-.plenium-inbox-workspace .client-topbar { margin-bottom: .4rem; padding-block: .35rem; }
-.plenium-inbox-workspace .client-topbar h1 { font-size: 1.35rem; margin: 0; }
-.plenium-inbox-workspace .client-topbar :is(.eyebrow,p) { display: none; }
-.plenium-inbox-workspace .plenium-inbox-panel { padding: .6rem; }
-.plenium-work-area:has(.plenium-inbox-panel) { min-height: 0; }
-.plenium-work-area > .plenium-inbox-workspace:has(.plenium-inbox-panel) { position: relative; padding-block: .6rem; }
-.plenium-inbox-workspace:has(.plenium-inbox-panel) .client-topbar { min-height: 2.5rem; padding-inline-end: 9rem; }
-.plenium-inbox-workspace:has(.plenium-inbox-panel) .plenium-chat-launch { position: absolute; top: .6rem; right: 1.9rem; bottom: auto; }
-@media (max-width: 720px) {
- .plenium-inbox-workspace:has(.plenium-inbox-panel) .plenium-chat-launch { right: 1rem; }
-}
+/* Calendário de disponibilidade */
+.hotel-calendar-tools{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin:16px 0}.hotel-calendar-tools label{display:grid;gap:4px;font-size:13px}.hotel-calendar-tools button,.hotel-calendar-tools input,.hotel-calendar-tools select{border:1px solid #d6d8dd;border-radius:8px;background:#fff;color:#243044;padding:9px;min-height:38px}.hotel-calendar-legend{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0;font-size:12px}.hotel-calendar-legend span{display:flex;align-items:center;gap:5px}.hotel-calendar-legend i{width:12px;height:12px;border-radius:3px;background:#e5e7eb}.hotel-calendar-scroll{overflow:auto;max-height:65vh;border:1px solid #dce0e5;border-radius:8px}.hotel-calendar-scroll table{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%;table-layout:fixed}.hotel-calendar-scroll th,.hotel-calendar-scroll td{border-bottom:1px solid #e5e7eb;border-right:1px solid #e5e7eb;padding:0;min-width:68px;text-align:center}.hotel-calendar-scroll thead th{position:sticky;top:0;z-index:2;background:#eef1f5;padding:8px 3px}.hotel-calendar-scroll tr>th:first-child{position:sticky;left:0;z-index:1;background:#fff;min-width:145px;max-width:180px;text-align:left;padding:8px}.hotel-calendar-scroll thead tr>th:first-child{z-index:3;background:#eef1f5}.hotel-calendar-scroll th small{display:block;font-weight:400}.hotel-calendar-scroll [data-today=true]{box-shadow:inset 0 2px #b8430c}.hotel-calendar-scroll [data-weekend=true]{background:#e2e6ec}.hotel-calendar-category th,.hotel-calendar-category td{background:#eef1f5!important;font-size:12px}.hotel-calendar-scroll td button{display:block;width:100%;height:42px;border:0;border-radius:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;padding:4px;cursor:pointer;color:#172033;background:#f3f4f6}.hotel-calendar-scroll td button[data-join-left=true]{border-top-left-radius:0;border-bottom-left-radius:0}.hotel-calendar-scroll td button[data-join-right=true]{border-top-right-radius:0;border-bottom-right-radius:0}.hotel-calendar [data-state=reserved]{background:#eab308;color:#242000}.hotel-calendar [data-state=occupied]{background:#15803d;color:white}.hotel-calendar [data-state=maintenance]{background:#dc2626;color:white}.hotel-calendar [data-state=cleaning]{background:#ea580c;color:white}.hotel-calendar [data-state=unverified]{background:#64748b;color:white}.hotel-calendar [data-state=past]{background:#e5e7eb;color:#64748b}.hotel-calendar-scroll button:focus-visible{outline:3px solid #b8430c;outline-offset:-3px}.hotel-calendar-scroll button:disabled{cursor:default;opacity:.65}
+.hotel-calendar-scroll td button[data-state=reserved]{background:#eab308;color:#242000}.hotel-calendar-scroll td button[data-state=occupied]{background:#15803d;color:#fff}.hotel-calendar-scroll td button[data-state=maintenance]{background:#dc2626;color:#fff}.hotel-calendar-scroll td button[data-state=cleaning]{background:#ea580c;color:#fff}.hotel-calendar-scroll td button[data-state=unverified]{background:#64748b;color:#fff}.hotel-calendar-scroll td button[data-state=past]{background:#e5e7eb;color:#64748b}

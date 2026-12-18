@@ -8,7 +8,8 @@ import {ServiceItems,ServiceLines,StayServices} from './hotel-services';
 import {GuestPicker,Companions,QuickGuest} from './hotel-guest-quick';
 import {StayAccount} from './hotel-finance';
 import HotelMapBoard,{localDate,localTime,stayStatus} from './hotel-map-board';
-import {availability} from './hotel-availability.mjs';
+import HotelCalendar from './hotel-calendar';
+import {addDay} from './hotel-calendar-model.mjs';
 const states={available:['Disponível','#6B7280'],reserved:['Reservado','#EAB308'],occupied:['Ocupado','#16A34A'],checkout:['Check-out realizado','#2563EB'],cleaning:['Aguardando limpeza','#EA580C'],maintenance:['Manutenção','#DC2626'],unverified:['Situação não apurada','#64748b']};
 const money=n=>Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const dateLabel=new Intl.DateTimeFormat('pt-BR',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric',timeZone:'UTC'});
@@ -59,24 +60,21 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
     if(!unit&&d.unit)onUnitChange(d.unit);
    }catch(e){if(live){D(null);E(e.message);}}finally{pending=false;}
   }
-  if(!hit)load();
+  if(!hit||periodMode)load();
   const refresh=()=>{const recent=cache?.get(key);if(!document.hidden&&(!recent||Date.now()-recent.at>CACHE_TTL))load();};
   document.addEventListener('visibilitychange',refresh);
   return()=>{live=false;document.removeEventListener('visibilitychange',refresh);};
  },[unit,version,cache]);
  const [filter,setFilter]=useState('all');
- const [period,P]=useState({arrival:'',departure:''});
  const referenceMap=!dashboard&&mode==='Mapa de Hospedagem';
  const periodMode=mode==='Mapa de disponibilidade';
  const reception=mode==='Recepção';
- const [availabilityView,setAvailabilityView]=useState('');
  const [receptionAction,setReceptionAction]=useState('');
  const [receptionMessage,setReceptionMessage]=useState('');
  const [receptionRegistration,setReceptionRegistration]=useState(false);
  const consumeRoom=useRef(null);
  const workMode=['Limpeza e Governança','Manutenção'].includes(mode);
  const rooms=data?.rooms||[], room=rooms.find(r=>r.id===selected), reservations=data?.reservations||[];
- const result=availability(rooms,reservations,period);
  const rate=data?.rates?.find(t=>t.active!==false&&t.category===room?.category);
  const [serviceItems,setServiceItems]=useState([]),[extensionServices,setExtensionServices]=useState({});
  const [override,O]=useState(false);
@@ -97,12 +95,14 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  const [adjust,J]=useState(null);
  const [incident,NI]=useState(null);
  const roomDialog=useRef(null);
+ const [calendarTarget,setCalendarTarget]=useState(null);
+ const [calendarDirect,setCalendarDirect]=useState(false);
  const zone=data?.policy?.timezone||'America/Bahia';
  useEffect(()=>{
   const dialog=roomDialog.current;
-  if(selected&&dialog&&!dialog.open)dialog.showModal();
-  if(!selected&&dialog?.open)dialog.close();
- },[selected,!!room]);
+  if(selected&&dialog&&!dialog.open&&!calendarDirect)dialog.showModal();
+  if((!selected||calendarDirect)&&dialog?.open)dialog.close();
+ },[selected,!!room,calendarDirect]);
  useEffect(()=>{
   if(!selected||!unit)return;
   const controller=new AbortController();
@@ -119,14 +119,14 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   }).catch(e=>{if(!controller.signal.aborted)E(e.message)});
   return()=>controller.abort();
  },[selected,unit]);
- function openReservation(booking=null){
+ function openReservation(booking=null,day=null){
   E('');setReserveResult(null);setImmediate(false);setEditing(booking?.id||null);setServiceItems([]);
   if(booking){
    F(f=>({...f,arrival:booking.arrival,departure:booking.departure,guest:booking.guest_id,
     adults:booking.occupancy_snapshot?.adults||1,children:booking.occupancy_snapshot?.children||0}));
    setCompanions(booking.occupancy_snapshot?.companions||[]);setPayer(booking.occupancy_snapshot?.payer||'');
    SV(booking.tariff_nights?.[0]?.daily_variant||'');
-  }else{setCompanions([]);setPayer('');}
+  }else{setCompanions([]);setPayer('');if(day)F({guest:'',arrival:day,departure:addDay(day,1),nightly:'',adults:1,children:0});}
 
   setReservationOpen(true);
  }
@@ -199,7 +199,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   },300);
   return()=>{clearTimeout(timer);controller.abort()};
  },[quoteReady,reserveKey,selected,unit,refreshQuote]);
- useEffect(()=>{O(false);SV('');setOverrideReason('');F(f=>({...f,nightly:rate?String(rate.nightly):''}));},[selected,unit,rate?.nightly]);
+ useEffect(()=>{O(false);if(!editing)SV('');setOverrideReason('');F(f=>({...f,nightly:rate?String(rate.nightly):''}));},[selected,unit,rate?.nightly]);
  const [cancellation,setCancellation]=useState(null);
  useEffect(()=>setCancellation(null),[selected,unit]);
  const [consumeRequest,setConsumeRequest]=useState(0);
@@ -213,7 +213,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   consumeRoom.current=null;
  },[selected,unit]);
  function openAction(action){E('');setRoomAction(action);}
- async function act(action,extra={}){if(busy||serviceBusy)return;if(['reserve','quote'].includes(action)&&(!extra.arrival||!extra.departure||extra.departure<=extra.arrival||(extra.rate_override&&(extra.nightly===''||!Number.isFinite(Number(extra.nightly))||Number(extra.nightly)<0)))){E('Informe um período válido e uma diária válida.');return;}B(true);E('');const previousAt=cache?.get(unit)?.at||0;if(!action.startsWith('quote'))cache?.clear();try{const r=await fetch(`/api/portal/hotelaria?kind=operations&unit=${encodeURIComponent(unit)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...extra,action,room:selected})});const d=await r.json();if(!r.ok)throw Error(d.message);if(action.startsWith('quote')){QQ({...d,key:signature(action,extra)});return;}QQ(null);if(action==='transfer_room'&&d.destination){R(d.destination);V(v=>v+1);return;}if(action==='cancel')setCancellation(null);if(d.events)setEvents(d.events);J(null);NI(null);if(action==='extend'){setRoomAction(null);setExtensionServices(items=>({...items,[extra.reservation]:[]}));}if(action==='reserve'){setReservationOpen(false);setReserveResult(null);setServiceItems([]);setCompanions([]);setPayer('');}if(d.room?.id===selected&&Array.isArray(d.reservations)&&data?.unit===unit){const next={...data,rooms:data.rooms.map(x=>x.id===selected?d.room:x),reservations:[...data.reservations.filter(x=>x.room_id!==selected),...d.reservations]};D(next);cache?.set(unit,{data:next,at:previousAt});}else V(v=>v+1);}catch(e){QQ(null);if(action==='reserve')setReserveResult(null);E(e.message)}finally{B(false)}}
+ async function act(action,extra={}){if(busy||serviceBusy)return;if(['reserve','quote'].includes(action)&&(!extra.arrival||!extra.departure||extra.departure<=extra.arrival||(extra.rate_override&&(extra.nightly===''||!Number.isFinite(Number(extra.nightly))||Number(extra.nightly)<0)))){E('Informe um período válido e uma diária válida.');return;}B(true);E('');const previousAt=cache?.get(unit)?.at||0;if(!action.startsWith('quote'))cache?.clear();try{const r=await fetch(`/api/portal/hotelaria?kind=operations&unit=${encodeURIComponent(unit)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...extra,action,room:selected})});const d=await r.json();if(!r.ok)throw Error(d.message);if(action.startsWith('quote')){QQ({...d,key:signature(action,extra)});return;}QQ(null);if(action==='transfer_room'&&d.destination){R(d.destination);V(v=>v+1);return;}if(action==='cancel')setCancellation(null);if(d.events)setEvents(d.events);J(null);NI(null);if(action==='extend'){setRoomAction(null);setExtensionServices(items=>({...items,[extra.reservation]:[]}));}if(action==='reserve'){if(calendarDirect){R('');setCalendarDirect(false);setCalendarTarget(null);}setReservationOpen(false);setReserveResult(null);setServiceItems([]);setCompanions([]);setPayer('');}if(d.room?.id===selected&&Array.isArray(d.reservations)&&data?.unit===unit){const next={...data,rooms:data.rooms.map(x=>x.id===selected?d.room:x),reservations:[...data.reservations.filter(x=>x.room_id!==selected),...d.reservations]};D(next);cache?.set(unit,{data:next,at:0});}else V(v=>v+1);}catch(e){QQ(null);if(action==='reserve')setReserveResult(null);E(e.message)}finally{B(false)}}
  const button=(label,action,extra)=> <button type="button" disabled={busy} onClick={()=>act(action,extra)}>{label}</button>;
  const [accountFooter,setAccountFooter]=useState(null);
  const activeStay=room?reservations.find(booking=>booking.room_id===room.id&&booking.status==='occupied'):null;
@@ -279,15 +279,15 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   </div>}
  </section>}
  {reception&&data&&!data.writable&&<p>Seu perfil tem acesso de consulta.</p>}
- {periodMode&&<div className="hotel-actions" aria-label="Visões por situação">
-  {[['','Todas as acomodações'],['Check-in','Check-ins pendentes'],['Hospedagens em andamento','Em andamento'],['Check-out','Saídas pendentes']].map(([key,label])=>
-   <button key={key} type="button" className="ghost-button" aria-pressed={availabilityView===key}
-    onClick={()=>{setAvailabilityView(key);setFilter('all');}}>{label}</button>)}
- </div>}
- {!reception&&<HotelMapBoard key={availabilityView} data={data} states={states} selected={selected}
+ {periodMode&&data&&<HotelCalendar data={data} busy={busy} onCell={(candidate,day,cell)=>{
+  E('');QQ(null);R(candidate.id);setCalendarTarget(cell.booking?.id||null);
+  const direct=data.writable&&(cell.state==='available'||cell.booking?.status==='reserved');
+  setCalendarDirect(direct);
+  if(direct)openReservation(cell.booking||null,day);
+ }}/>}
+ {!reception&&!periodMode&&<HotelMapBoard data={data} states={states} selected={selected}
   onRoom={id=>{E('');QQ(null);R(id)}} reference={referenceMap}
-  filter={filter} onFilter={setFilter} mode={periodMode?availabilityView:mode} informative={periodMode}/>}
-{periodMode&&<section className="client-panel"><h3>Consultar disponibilidade por período</h3><div className="inline-unit-form"><label>Entrada <input type="date" value={period.arrival} onChange={e=>P(p=>({...p,arrival:e.target.value}))}/></label><label>Saída <input type="date" min={period.arrival||undefined} value={period.departure} onChange={e=>P(p=>({...p,departure:e.target.value}))}/></label></div>{!result.valid?<p>Informe entrada e saída posteriores à entrada.</p>:<><p>Consulta indicativa dos registros carregados. A confirmação depende da validação no servidor.</p><div className="activity-list">{result.items.map(item=><div key={item.room.id}><div><strong>{item.room.name} · {item.label}</strong><small>{item.room.category}</small></div><button type="button" disabled={busy} onClick={()=>{R(item.room.id);F(f=>({...f,...period}));}}>Consultar apartamento</button></div>)}</div></>}</section>}
+  filter={filter} onFilter={setFilter} mode={mode}/>}
  {room&&<dialog className="hotel-guest-modal hotel-room-dialog" ref={roomDialog} onCancel={e=>{e.preventDefault();if(!busy){R('');}}} aria-labelledby="hotel-room-dialog-title">
  <div className="hotel-modal-heading"><h3 id="hotel-room-dialog-title">Acomodação {room.name} · {states[room.display_state]?.[0]}</h3>
   <button type="button" aria-label="Fechar acomodação" onClick={()=>{R('');E('')}} disabled={busy}>×</button></div>
@@ -324,7 +324,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   {event.operation_detail?.reason&&` · ${event.operation_detail.reason}`}
  </li>)}</ul></details>}
  {workMode?<p>Gerencie as atividades e ordens na fila do respectivo setor.</p>:<><h4>Hospedagem e reservas da acomodação</h4>
-{reservations.filter(b=>b.room_id===room.id).map(b=>{
+{reservations.filter(b=>b.room_id===room.id&&(!periodMode||!calendarTarget||b.id===calendarTarget)).map(b=>{
  const total=b.tariff_total??(Number(b.nightly)*(Date.parse(b.departure)-Date.parse(b.arrival))/86400000);
  const guestName=b.guest_name||data.guests.find(g=>g.id===b.guest_id)?.name||'Hóspede titular';
  return <article className="hotel-stay-card" key={b.id}>
@@ -402,13 +402,14 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   <button type="button" className="ghost-button" disabled={busy||serviceBusy} onClick={()=>setConsumeRequest(value=>value+1)}>Registrar consumo</button>
  </footer>}
  </dialog>}{room&&reservationOpen&&<dialog className="hotel-guest-modal hotel-reservation-modal" ref={reservationDialog} onCancel={e=>{
-  e.preventDefault();if(!busy&&!quickGuest){E('');setReservationOpen(false);}
+  e.preventDefault();if(!busy&&!quickGuest){E('');setReservationOpen(false);if(calendarDirect){R('');setCalendarDirect(false);setCalendarTarget(null);}}
  }}>
  <form onSubmit={e=>{e.preventDefault();if(quoteReady&&currentQuote?.data)act('reserve',{...quoteInput,quote:currentQuote.data.quote})}}>
   <div className="hotel-modal-heading"><h3>{editing?'Editar reserva':'Reserva'} · {room.name}</h3>
-   <button type="button" disabled={busy} onClick={()=>{E('');setReservationOpen(false)}} aria-label="Fechar reserva">×</button>
+   <button type="button" disabled={busy} onClick={()=>{E('');setReservationOpen(false);if(calendarDirect){R('');setCalendarDirect(false);setCalendarTarget(null);}}} aria-label="Fechar reserva">×</button>
   </div>
   <div className="hotel-reservation-body">
+  {periodMode&&calendarDirect&&editing&&<button type="button" className="ghost-button" disabled={busy} onClick={()=>{setReservationOpen(false);setCalendarDirect(false);}}>Consultar outras ações da reserva</button>}
   {error&&<p role="alert">{error}</p>}
   <section><h4>Acomodação</h4><dl className="hotel-folio-totals">
    {[['Identificação',room.name],['Tipo',room.accommodation_type],['Categoria',room.category],['Tipo de ocupação da acomodação',room.occupancy_type],
@@ -421,7 +422,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
     <button type="button" onClick={()=>openNewGuest(g=>F(f=>({...f,guest:g.id})))}>Cadastrar novo hóspede</button>
     {form.guest&&<button type="button" onClick={()=>openNewGuest(g=>F(f=>({...f,guest:g.id})),guests.find(g=>g.id===form.guest))}>Atualizar hóspede</button>}
    </div>
-   {!editing&&room.state==='available'&&data?.today&&<label className="hotel-inline-check">
+   {!editing&&room.state==='available'&&data?.today&&(!periodMode||form.arrival===data.today)&&<label className="hotel-inline-check">
     <input type="checkbox" checked={immediate} onChange={event=>{
      setImmediate(event.target.checked);
      if(event.target.checked){

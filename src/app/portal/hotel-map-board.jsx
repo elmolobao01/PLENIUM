@@ -97,7 +97,7 @@ export default function HotelMapBoard({data,states,selected,onRoom,filter,onFilt
  ]:ongoing?[
   ['all','Em andamento',()=>true],
   ...eventFilters.filter(([id])=>['exit-today','exit-tomorrow','overdue'].includes(id)),
- ]:[['all','Todos',()=>true],...Object.entries(states).map(([key,[name]])=>[key,name,r=>r.room.display_state===key]),...eventFilters];
+ ]:[['all','Todos',()=>true],...Object.entries(states).map(([key,[name]])=>[key,name,r=>(r.room.work?.blocked&&r.room.display_state==='available'?'maintenance':r.room.display_state)===key]),...eventFilters];
  const statusFilters=reference?filters.filter(([id])=>!eventFilters.some(([event])=>event===id)):filters;
  const match=filters.find(x=>x[0]===filter)?.[2]||filters[0][2];
  const view=queueRows.filter(r=>match(r)&&fields.every(([key])=>!criteria[key]||r.room[key]===criteria[key])&&
