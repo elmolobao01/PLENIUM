@@ -1,3 +1,4 @@
+import {db,diagnosis} from "@/lib/chatbot/meta-commercial.mjs";
 import {humanAction,humanMedia} from "@/lib/chatbot/human-api.mjs";
 import {readInbox,readOperationalCounts} from "@/lib/chatbot/inbox-api.mjs";
 export const runtime = "nodejs";
@@ -66,9 +67,14 @@ async function handler(request) {
     const names = new Map(organizations.map((org) => [org.id, org.name]));
     const org = new URL(request.url).searchParams.get("organization_id");
     if (request.method==="GET" && !org && !query.has("view")) {
-      return reply({connections:connections.map(({id,organization_id,waba_id,phone_number_id,display_phone_number,connection_status,connected_at})=>({
+      const clients=await db("nexus_clients?select=organization_id,trade_name,legal_name",undefined,"GET");
+      const namesByOrg=new Map(clients.map(x=>[x.organization_id,x.trade_name||x.legal_name]));
+      const result=[];
+      for(let i=0;i<connections.length;i+=8)result.push(...await Promise.all(connections.slice(i,i+8).map(async ({id,organization_id,waba_id,phone_number_id,display_phone_number,connection_status,connected_at})=>({
+        client:namesByOrg.get(organization_id), diagnostic:await diagnosis(organization_id,phone_number_id),
         id,organization_id,organization_name:names.get(organization_id)||"Organização sem nome",waba_id,phone_number_id,display_phone_number,connection_status,connected_at
-      }))});
+      }))));
+      return reply({connections:result});
     }
     if (!org || !/^[0-9a-f-]{36}$/i.test(org)) return reply({message:"Selecione uma organização válida."},400);
     if (!names.has(org)) return reply({message:"Organização não encontrada."},404);
