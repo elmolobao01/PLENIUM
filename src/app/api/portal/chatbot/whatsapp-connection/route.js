@@ -1,3 +1,4 @@
+import {diagnosis} from "@/lib/chatbot/meta-commercial.mjs";
 import { validLease } from "@/lib/auth/portal-lease";
 import { master, OPERATION } from "@/lib/auth/master-context";
 export const runtime = "nodejs";
@@ -35,10 +36,14 @@ export async function GET(request) {
     if (!orgResponse.ok) return reply({ message: "Falha ao validar organização." }, 503);
     const org = (await orgResponse.json())?.[0];
     if (!org || org.status !== "active") return reply({ message: "Organização inativa ou inexistente." }, 403);
-    const connectionResponse = await fetch(`${base}/rest/v1/nexus_meta_whatsapp_connections?select=display_phone_number,connection_status,connected_at,updated_at&organization_id=eq.${encodeURIComponent(organizationId)}&order=updated_at.desc&limit=10`, { headers: adminHeaders, cache: "no-store" });
+    const connectionResponse = await fetch(`${base}/rest/v1/nexus_meta_whatsapp_connections?select=phone_number_id,display_phone_number,connection_status,connected_at,updated_at&organization_id=eq.${encodeURIComponent(organizationId)}&order=updated_at.desc&limit=10`, { headers: adminHeaders, cache: "no-store" });
     if (!connectionResponse.ok) return reply({ message: "Não foi possível consultar conexões." }, 503);
     const connections = await connectionResponse.json();
     if (!Array.isArray(connections)) return reply({ message: "Resposta inválida." }, 503);
-    return reply({ connections, authorization_mode: !institutional && process.env.META_OAUTH_CONTROLLED_TEST_ENABLED === "true" ? "controlled_test" : "disabled", sending_enabled: false });
+    const list=await Promise.all(connections.map(async ({phone_number_id,...row})=>{
+      const {state,sending_enabled,mode}=await diagnosis(organizationId,phone_number_id);
+      return {...row,state,sending_enabled,mode};
+    }));
+    return reply({ connections:list, authorization_mode: !institutional && process.env.META_COMMERCIAL_SIGNUP_ENABLED==="true"?"commercial": !institutional && process.env.META_OAUTH_CONTROLLED_TEST_ENABLED === "true" ? "controlled_test" : "disabled", sending_enabled:list.some(x=>x.sending_enabled) });
   } catch { return reply({ message: "Falha ao consultar conexão." }, 500); }
 }
