@@ -431,7 +431,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   </HotelActionDialog>}
   {stayAccount(activeStay,true)}
  </div>}
- {data.writable&&!selectedBlocked&&!periodMode&&room.state!=='occupied'&&!activeStay&&['available','checkout','cleaning'].includes(room.state)&&
+ {data.writable&&!selectedBlocked&&!periodMode&&roomDisplay!=='reserved'&&!reservations.some(b=>b.room_id===room.id&&b.status==='reserved'&&b.arrival<=today&&today<b.departure)&&room.state!=='occupied'&&!activeStay&&['available','checkout','cleaning'].includes(room.state)&&
  <button type="button" disabled={busy} className="primary-button" onClick={()=>openReservation()}>Reserva</button>}
 
  </>}
