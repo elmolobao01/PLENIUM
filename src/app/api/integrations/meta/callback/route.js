@@ -1,4 +1,5 @@
-import { validLease } from "@/lib/auth/portal-lease";
+import {db,verify,subscribed,synchronize} from "../../../../../lib/chatbot/meta-commercial.mjs";
+import { validLease } from "../../../../../lib/auth/portal-lease.js";
 import { createHmac, createHash, timingSafeEqual, randomBytes, createCipheriv } from "node:crypto";
 
 export const runtime = "nodejs";
@@ -30,14 +31,15 @@ function encrypt(value, key) {
 }
 export async function GET(request) { return complete(request, new URL(request.url).searchParams, false); }
 export async function POST(request) {
-  if (process.env.META_OAUTH_CONTROLLED_TEST_ENABLED !== "true") return reply("Autorização desabilitada.", 403);
+  if (process.env.META_OAUTH_CONTROLLED_TEST_ENABLED !== "true" && process.env.META_COMMERCIAL_SIGNUP_ENABLED !== "true") return reply("Autorização desabilitada.", 403);
   if (request.headers.get("origin") !== new URL(request.url).origin) return reply("Origem inválida.", 403);
   let body; try { body = await request.json(); } catch { return reply("Solicitação inválida.", 400); }
+  if(body?.cancel===true && typeof body.state==="string")return complete(request,new URLSearchParams({state:body.state,error:"cancelled"}),true);
   if (typeof body?.state !== "string" || typeof body?.code !== "string") return reply("Solicitação inválida.", 400);
   return complete(request, new URLSearchParams({ state: body.state, code: body.code }), true, body.signup);
 }
 async function complete(request, params, sdk, signup) {
-  if (process.env.META_OAUTH_CONTROLLED_TEST_ENABLED !== "true") return reply("Autorização desabilitada.", 403);
+  if (process.env.META_OAUTH_CONTROLLED_TEST_ENABLED !== "true" && process.env.META_COMMERCIAL_SIGNUP_ENABLED !== "true") return reply("Autorização desabilitada.", 403);
   const state = params.get("state");
   if (!validState(state, process.env.META_OAUTH_STATE_SECRET)) return reply("Solicitação inválida ou expirada.", 400);
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -74,14 +76,16 @@ async function complete(request, params, sdk, signup) {
   const digest = createHash("sha256").update(state).digest("hex");
   const headers = { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", Prefer: "return=representation" };
   try {
+    const commercial=process.env.META_COMMERCIAL_SIGNUP_ENABLED==="true";
+    const modeFilter=commercial?(sdk?"&signup_mode=not.is.null":"&signup_mode=is.null"):"&signup_mode=is.null";
     // Conditional PATCH claims this one-time state before any exchange.
-    const update = await fetch(`${url}/rest/v1/nexus_meta_oauth_sessions?state_digest=eq.${digest}${userFilter}&status=eq.pending&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&select=id,organization_id,initiated_by`, {
+    const update = await fetch(`${url}/rest/v1/nexus_meta_oauth_sessions?state_digest=eq.${digest}${userFilter}${modeFilter}&status=eq.pending&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&select=id,organization_id,initiated_by,signup_mode`, {
       method: "PATCH", headers, body: JSON.stringify({ status: params.has("error") ? "cancelled" : "consumed", consumed_at: new Date().toISOString() }), cache: "no-store"
     });
     if (!update.ok) return reply("Falha ao validar sessão de autorização.", 503);
     const rows = await update.json();
     if (!Array.isArray(rows) || rows.length !== 1) return reply("Autorização já utilizada, inexistente ou expirada.", 400);
-    if (params.has("error")) return reply("Autorização cancelada. Retorne à PLENIUM.", 400);
+    if (params.has("error")) return reply("Autorização cancelada. Retorne à PLENIUM.", sdk?200:400);
     const code = params.get("code");
     if (!code || code.length > 4096) return reply("Código de autorização ausente ou inválido.", 400);
     const tokenUrl = new URL("https://graph.facebook.com/v26.0/oauth/access_token");
@@ -111,6 +115,24 @@ async function complete(request, params, sdk, signup) {
     // Store encrypted credential as PENDING: WABA, phone ownership and embedded signup
     // completion still need independent validation before activation.
     const encrypted = encrypt(token.access_token, vaultKey);
+    if(sdk && commercial){
+      const {id,organization_id,initiated_by,signup_mode:mode}=rows[0];
+      const {phone_number_id:phone,waba_id:waba}=signup||{};
+      let asset;
+      try { asset=await verify(token.access_token,waba,phone,mode); }
+      catch{return reply("Não foi possível confirmar a conta, o número e a modalidade na Meta. Confira as permissões e reinicie.",422)}
+      let revision;
+      try{
+        revision=await db("rpc/nexus_meta_request",{p_session:id,p_org:organization_id,p_actor:initiated_by,p_phone:phone,p_waba:waba,p_display:asset.display_phone_number,p_token:encrypted,p_ttl:Number.isInteger(token.expires_in)?token.expires_in:null,p_mode:mode});
+      }catch{return reply("Não foi possível vincular o número. Confira o contrato e solicite a revisão do vínculo à PLENIUM.",409)}
+      let ok=false, sync=null;
+      try{
+        await subscribed(waba,token.access_token,true); ok=true;
+        if(mode==="coexistence")sync=await synchronize(phone,token.access_token);
+      }catch{}
+      await db("nexus_meta_whatsapp_connections?revision=eq."+revision+"&organization_id=eq."+organization_id+"&select=id",{webhook_verified_at:ok?new Date().toISOString():null,sync_result:sync},"PATCH");
+      return reply(!ok?"Solicitação registrada. A inscrição na Meta requer revisão pela PLENIUM.":Object.values(sync||{}).includes("review")?"Solicitação registrada. A sincronização precisa de revisão.":"Autorização recebida. Aguarde a validação administrativa.",200);
+    }
     const stored = await fetch(`${url}/rest/v1/nexus_meta_oauth_credentials`, {
       method: "POST", headers: { ...headers, Prefer: "return=minimal" }, cache: "no-store",
       body: JSON.stringify({ oauth_session_id: rows[0].id, organization_id: rows[0].organization_id, initiated_by: rows[0].initiated_by, encrypted_token: encrypted, token_type: typeof token.token_type === "string" ? token.token_type.slice(0, 50) : null, expires_in_seconds: Number.isSafeInteger(token.expires_in) && token.expires_in >= 0 ? token.expires_in : null, status: "pending_verification" })
