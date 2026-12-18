@@ -23,6 +23,19 @@ export default function ChatbotsSection({queueOrganization}={}) {
   const [oauthLaunchState, setOauthLaunchState] = useState("idle");
   const [oauthLaunchMessage, setOauthLaunchMessage] = useState("");
 
+  async function review(item,action,label){
+    const reason=action==="reject"?window.prompt("Justificativa da recusa (3 a 300 caracteres)")?.trim():null;
+    if(action==="reject"&&(!reason||reason.length<3||reason.length>300))return;
+    if(!window.confirm(label+" — "+item.organization_name+" • "+item.display_phone_number+"?"))return;
+    setActivationBusy(true);
+    try{
+      const r=await fetch("/api/admin/chatbots/meta-activate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,id:item.id,revision:item.diagnostic.revision,reason})});
+      const data=await r.json();
+      window.alert(r.ok?"Ação registrada.":data.message||"Solicitação desatualizada ou indisponível.");
+    }catch{window.alert("Resultado incerto. Consulte a situação antes de tentar novamente.")}
+    finally{setActivationBusy(false);setReload(x=>x+1)}
+  }
+  const pending=connections.filter(x=>x.diagnostic?.review==="pending").length;
   async function activateOfficialConnection() {
     if (activationBusy) return;
     if (!window.confirm("Ativar a conexão oficial +55 71 99941-2478? O servidor revalidará o token na Meta, registrará auditoria e manterá o envio automático desativado.")) return;
@@ -125,7 +138,7 @@ export default function ChatbotsSection({queueOrganization}={}) {
       </div></div>}
       <nav aria-label="Seções de PLENIUM Chatbots" style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: tab==="Conversas"?6:12, border: "1px solid #dce5f2", borderRadius: 12, background: "white" }}>
         {sections.map((name) => <button key={name} type="button" onClick={() => setTab(name)} aria-current={tab === name ? "page" : undefined}
-          style={{ padding: "10px 13px", border: "1px solid #dce5f2", borderRadius: 9, background: tab === name ? "#eaf2ff" : "#fff", color: "#163a70", cursor: "pointer", fontWeight: tab === name ? 700 : 500 }}>{name}</button>)}
+          style={{ padding: "10px 13px", border: "1px solid #dce5f2", borderRadius: 9, background: tab === name ? "#eaf2ff" : "#fff", color: "#163a70", cursor: "pointer", fontWeight: tab === name ? 700 : 500 }}>{name}{name==="Conexões Meta"&&pending>0?" ("+pending+" pendentes)":""}</button>)}
       </nav>
       <div style={{ background: "white", border: "1px solid #dce5f2", borderRadius: 14, padding: tab==="Conversas"?10:24, minHeight: tab==="Conversas"?0:220 }}>
         {tab!=="Conversas"&&<><small style={{ color: "#416da4", fontWeight: 700 }}>PLENIUM CHATBOTS</small>
@@ -159,9 +172,22 @@ export default function ChatbotsSection({queueOrganization}={}) {
           </div>
           {state === "ready" && connections.length > 0 && <div style={{ overflowX: "auto", marginTop: 16 }}>
             <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
-              <thead><tr>{["Organização", "Número", "WABA ID", "Phone Number ID", "Status", "Conectado em"].map((title) => <th key={title} scope="col" style={{ padding: 10, borderBottom: "1px solid #dce5f2" }}>{title}</th>)}</tr></thead>
+              <thead><tr>{["Organização", "Número", "WABA ID", "Phone Number ID", "Status", "Conectado em","Diagnóstico e ações"].map((title) => <th key={title} scope="col" style={{ padding: 10, borderBottom: "1px solid #dce5f2" }}>{title}</th>)}</tr></thead>
               <tbody>{connections.map((item) => <tr key={item.id}>
                 {[item.organization_name, item.display_phone_number || "—", item.waba_id || "—", item.phone_number_id || "—", ({active:"Ativa",connected:"Conectada",pending:"Pendente",inactive:"Inativa",disconnected:"Desconectada",error:"Erro"}[item.connection_status] || item.connection_status || "—"), formatDate(item.connected_at)].map((value, index) => <td key={index} style={{ padding: 10, borderBottom: "1px solid #edf1f7" }}>{value}</td>)}
+                <td style={{minWidth:270,padding:10}}>
+                  <details><summary>{item.diagnostic?.review||item.connection_status} · {item.diagnostic?.state}</summary>
+                    <p>{item.client||item.organization_name} · {item.diagnostic?.plan||"Sem plano"} · Saldo {item.diagnostic?.balance??"—"}</p>
+                    <p>{item.diagnostic?.mode||"Legado"} · Solicitação {formatDate(item.diagnostic?.requested)} · Último evento {formatDate(item.diagnostic?.last_event)}</p>
+                    <p>Credencial {item.diagnostic?.credential||"—"} · Inscrição verificada em {formatDate(item.diagnostic?.webhook)}</p>
+                    <p>Histórico {item.diagnostic?.progress!=null?item.diagnostic.progress+"%":item.diagnostic?.sync?.history||"—"} · Contatos {item.diagnostic?.contacts?formatDate(item.diagnostic.contacts):item.diagnostic?.sync?.smb_app_state_sync||"—"}</p>
+                  </details>
+                  {item.diagnostic?.mode&&Object.entries({validate:"Validar",approve:"Aprovar",reject:"Recusar",suspend:"Suspender",resume:"Reativar",reconnect:"Solicitar reconexão"}).map(([action,label])=>{
+                    const s=item.diagnostic.review;
+                    if(!({validate:["pending","approved","suspended"],approve:["pending"],reject:["pending"],suspend:["approved"],resume:["suspended"],reconnect:["approved","pending","invalid","suspended"]})[action].includes(s))return null;
+                    return <button type="button" key={action} disabled={activationBusy} style={{margin:4,padding:6}} onClick={()=>review(item,action,label)}>{label}</button>
+                  })}
+                </td>
               </tr>)}</tbody>
             </table>
           </div>}
