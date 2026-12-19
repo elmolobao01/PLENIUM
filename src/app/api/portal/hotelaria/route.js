@@ -1,3 +1,4 @@
+import { accountReport } from "../../../portal/hotel-report-model.mjs";
 import { indicators, previousPeriod, validDate } from "../../../portal/hotel-indicators-model.mjs";
 import { validLease } from "@/lib/auth/portal-lease";
 import { commercialScope } from "@/lib/operational/scope.mjs";
@@ -55,24 +56,28 @@ async function execute(request, mark) {
         }throw Error('Volume excedido; reduza o período.');
       }
       async function rpc(name,args){const r=await fetch(`${base}/rest/v1/rpc/${name}`,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,...args}),cache:'no-store'});if(!r.ok)throw Error('Consulta de relatório indisponível.');return r.json();}
-      let items=[],note='';
-      if(['Hospedagem','Reservas','Hóspedes'].includes(group)){
+      let items=[],note='',details={};
+      if(['Hospedagem','Reservas'].includes(group)){
         const [rs,rooms,guests]=await Promise.all([all('nexus_hotel_reservations','id,room_id,guest_id,arrival,departure,status,tariff_total',{arrival:`lte.${to}`,departure:`gte.${from}`}),all('nexus_hotel_rooms','id,name,category'),all('nexus_hotel_guests','id,name')]);
         const rm=new Map(rooms.map(x=>[x.id,x])),gm=new Map(guests.map(x=>[x.id,x.name]));
         items=rs.filter(x=>group==='Reservas'?x.arrival>=from: ['occupied','checkout'].includes(x.status)).map(x=>({id:x.id,guest:gm.get(x.guest_id),room:rm.get(x.room_id)?.name,category:rm.get(x.room_id)?.category,arrival:x.arrival,departure:x.departure,status:x.status,total:x.tariff_total}));
         note=group==='Reservas'?'Reservas por chegada prevista.':'Hospedagens iniciadas com período contratado sobreposto ao filtro; não comprova presença diária.';
+      }else if(group==='Hóspedes'){
+        const [guests,rs]=await Promise.all([all('nexus_hotel_guests','id,name'),all('nexus_hotel_reservations','id,guest_id,arrival,departure,status',{arrival:`lte.${to}`,departure:`gte.${from}`})]);
+        items=guests.map(g=>{const stays=rs.filter(r=>r.guest_id===g.id&&['occupied','checkout'].includes(r.status));return {...g,visits:stays.length,last_arrival:stays.map(r=>r.arrival).sort().at(-1)};}).filter(g=>g.visits);note='Hóspedes titulares distintos com hospedagem iniciada no período contratado; não inclui acompanhantes.';
       }else if(group==='Acomodações'){
-        items=await all('nexus_hotel_rooms','id,name,category');note='Inventário cadastral atual; não representa disponibilidade histórica.';
+        items=await all('nexus_hotel_rooms','id,name,category,accommodation_type,occupancy_type,floor,capacity');note='Inventário cadastral atual; não representa disponibilidade histórica.';
       }else if(group==='Financeiro'){
-        const d=await rpc('nexus_hotel_financial_conference',{p_action:'overview',p_data:{from,to}});items=d.accounts||[];note='Contas com saída no período, não fluxo de caixa.';
+        const d=await rpc('nexus_hotel_financial_conference',{p_action:'overview',p_data:{from,to}});const accounts=d.accounts||[];const reports=[];for(let i=0;i<accounts.length;i+=6){reports.push(...await Promise.all(accounts.slice(i,i+6).map(async row=>accountReport(row,await rpc('nexus_hotel_finance',{p_action:'account',p_data:{reservation:row.id}})))));}
+        items=reports.map(r=>r.row);details={entries:reports.flatMap(r=>r.entries),payments:reports.flatMap(r=>r.payments),methods:d.methods||[]};note='Contas com saída no período; consumos e serviços líquidos, sem duplicar inclusões. Recebimentos das contas não equivalem ao fluxo de caixa do período.';
       }else if(group==='Caixa'){
         const d=await rpc('nexus_hotel_finance',{p_action:'cash_list',p_data:{}});items=(d.sessions||[]).filter(x=>x.created_at>=new Date(start).toISOString()&&x.created_at<new Date(end).toISOString()).map(x=>({id:x.id,created_at:x.created_at,closed_at:x.closed_at,status:x.closed_at?'Fechado':'Aberto',expected_cash:x.expected_cash,difference:x.difference}));note='Sessões retornadas pela consulta operacional, filtradas pela abertura; histórico integral não garantido.';
       }else if(['Limpeza e Governança','Manutenção'].includes(group)){
-        items=await all('nexus_hotel_work_orders','id,title,room_id,status,created_at,started_at,finished_at',{area:`eq.${group==='Manutenção'?'maintenance':'cleaning'}`,created_at:`gte.${start}`,and:`(created_at.lt.${end})`});const rooms=await all('nexus_hotel_rooms','id,name');const rm=new Map(rooms.map(x=>[x.id,x.name]));items=items.map(x=>({...x,room:rm.get(x.room_id)}));note='Ordens por data de criação.';
+        items=await all('nexus_hotel_work_orders','id,title,room_id,status,created_at,started_at,finished_at,assignee,priority',{area:`eq.${group==='Manutenção'?'maintenance':'cleaning'}`,created_at:`gte.${start}`,and:`(created_at.lt.${end})`});const rooms=await all('nexus_hotel_rooms','id,name');const rm=new Map(rooms.map(x=>[x.id,x.name]));const actors=[...new Set(items.map(x=>x.assignee).filter(Boolean))];const names=[];for(let i=0;i<actors.length;i+=40)names.push(...await rows(`nexus_user_profiles?organization_id=eq.${org}&user_id=in.(${actors.slice(i,i+40).join(',')})&select=user_id,full_name`));items=items.map(x=>({...x,room:rm.get(x.room_id),responsible:names.find(n=>n.user_id===x.assignee)?.full_name,duration:x.started_at&&x.finished_at?Math.round((Date.parse(x.finished_at)-Date.parse(x.started_at))/60000):null}));note='Ordens por data de criação.';
       }else if(group==='Ocorrências'){
         const d=await rpc('nexus_hotel_incidents_list',{});items=(d.events||[]).filter(x=>Date.parse(x.created_at)>=Date.parse(start)&&Date.parse(x.created_at)<Date.parse(end)).map(x=>({id:x.id,created_at:x.created_at,room:x.room_name,status:x.action,reason:x.operation_detail?.reason}));note='Até 100 ocorrências mais recentes da unidade, filtradas pelo período.';
       }else return reply({message:'Relatório inválido.'},400);
-      return reply({units,unit,items,note});
+      return reply({units,unit,items,note,...details});
     }
     if(kind==='indicators'){
       if(request.method!=='GET')return reply({message:'Consulta somente para leitura.'},405);
