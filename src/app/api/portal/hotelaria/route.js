@@ -56,11 +56,20 @@ async function execute(request, mark) {
       const [rooms,reservations,orders]=await Promise.all([
         all('nexus_hotel_rooms','id,category'),
         all('nexus_hotel_reservations','id,room_id,arrival,departure,status,created_at,tariff_nights',`&arrival=lte.${to}&departure=gte.${previous.from}`),
-        all('nexus_hotel_work_orders','id,room_id,area,status,started_at,finished_at',`&finished_at=gte.${previous.from}T00:00:00Z&finished_at=lt.${new Date(Date.parse(to)+86400000).toISOString()}`)
+        all('nexus_hotel_work_orders','id,room_id,area,status,created_at,started_at,finished_at',`&finished_at=gte.${previous.from}T00:00:00Z&finished_at=lt.${new Date(Date.parse(to)+86400000).toISOString()}`)
       ]);
+      const events=[];
+      for(let i=0;i<orders.length;i+=40){
+        const ids=orders.slice(i,i+40).map(w=>encodeURIComponent(w.id)).join(',');
+        for(let offset=0;;offset+=500){
+          if(offset>=50000)throw Error('Volume de histórico excedido.');
+          const r=await fetch(`${base}/rest/v1/nexus_hotel_work_events?order_id=in.(${ids})&select=id,order_id,action,created_at&order=created_at.asc,id.asc&limit=500&offset=${offset}`,{headers,cache:'no-store'});
+          if(!r.ok)throw Error('Histórico operacional indisponível');const batch=await r.json();if(!Array.isArray(batch))throw Error('Histórico inválido');events.push(...batch);if(batch.length<500)break;
+        }
+      }
       const categories=[...new Set(rooms.map(r=>r.category).filter(Boolean))].sort();
       if(category&&!categories.includes(category))return reply({message:'Categoria inválida.'},400);
-      return reply({units,unit,categories,current:indicators({rooms,reservations,orders,from,to,category}),previous:indicators({rooms,reservations,orders,...previous,category}),previousPeriod:previous});
+      return reply({units,unit,categories,current:indicators({rooms,reservations,orders,events,from,to,category}),previous:indicators({rooms,reservations,orders,events,...previous,category}),previousPeriod:previous});
     }
     async function catalog(action,data={}) {
       const editCategory=action==='edit'&&data.kind==='category';
