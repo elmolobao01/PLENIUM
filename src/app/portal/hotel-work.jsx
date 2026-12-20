@@ -45,7 +45,7 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
  const [history,setHistory]=useState({entries:[],page:0,more:false});
  const [historyError,setHistoryError]=useState('');
  const [loadingHistory,setLoadingHistory]=useState(false);
- const [tab,setTab]=useState('execution');
+ const [tab,setTab]=useState(dialog.readOnly?'details':'execution');
  const [operation,setOperation]=useState('');
  const [roomId,setRoomId]=useState('');
  const [category,setCategory]=useState('');
@@ -138,9 +138,9 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
   {unified&&<><div className="hotel-work-summary"><strong>{order.room_name?`Acomodação ${order.room_name}`:order.location}</strong><span>{labels[order.status]} · {priorities[(order.effective_priority||order.priority||2)-1]}</span><span>Próxima entrada: {formatDate(order.next_entry,data.timezone)}</span><span>Previsão: {formatDate(order.planned_at,data.timezone)}</span><span>Responsável: {data.people.find(p=>p.id===order.assignee)?.name||'Não atribuído'}</span></div>
   <nav className="hotel-inner-tabs">{[['details','Detalhes'],['execution','Execução'],['history','Histórico']].map(([key,label])=><button key={key} disabled={busy} aria-pressed={tab===key} onClick={()=>{setTab(key);setOperation('');if(key==='history'&&!history.entries.length&&!loadingHistory)loadHistory(0)}}>{label}</button>)}</nav></>}
   {unified&&action==='detail'?<>
-   {tab==='details'&&<><p>{order.details?.description||'Sem descrição'}</p>{order.details?.executed_by&&<p>Executado por {data.people.find(p=>p.id===order.details.executed_by)?.name||'Usuário registrado no histórico'}</p>}{order.details?.inspected_by&&<p>Inspecionado por {data.people.find(p=>p.id===order.details.inspected_by)?.name||'Usuário registrado no histórico'}</p>}<p>Início efetivo: {formatDate(order.started_at,data.timezone)} · Conclusão: {formatDate(order.finished_at,data.timezone)}</p>{order.block_from&&<p>Bloqueio: {formatDate(order.block_from,data.timezone)} a {formatDate(order.block_until,data.timezone)}</p>}</>}
+   {tab==='details'&&<>{order.order_number&&<p>Ordem nº {order.order_number}</p>}{order.block_from&&<p>Bloqueio previsto · {formatDate(order.block_from,data.timezone)} a {formatDate(order.block_until,data.timezone)}</p>}<p>{order.details?.description||'Sem descrição'}</p>{order.details?.executed_by&&<p>Executado por {data.people.find(p=>p.id===order.details.executed_by)?.name||'Usuário registrado no histórico'}</p>}{order.details?.inspected_by&&<p>Inspecionado por {data.people.find(p=>p.id===order.details.inspected_by)?.name||'Usuário registrado no histórico'}</p>}<p>Início efetivo: {formatDate(order.started_at,data.timezone)} · Conclusão: {formatDate(order.finished_at,data.timezone)}</p></>}
    {tab==='execution'&&<><h4>Checklist · {progress}%</h4><progress max="100" value={progress}/>{!checks.length&&<p>Não se aplica</p>}{(order.checklist||[]).map((item,i)=><p key={i}>{item.label} · {checks[i]==='done'?'Concluído':checks[i]==='na'?'Não aplicável':'Pendente'}</p>)}</>}
-   {tab==='history'&&<><ul>{history.entries.map(entry=><li key={entry.id}>{formatDate(entry.created_at,data.timezone)} · {actions[entry.action]||entry.action}{entry.actor_name&&` · ${entry.actor_name}`}{entry.detail?.reason&&` · ${entry.detail.reason}`}</li>)}</ul>{historyError&&<p role="alert">{historyError}</p>}{(!history.entries.length||history.more)&&<button disabled={loadingHistory} onClick={()=>loadHistory(history.entries.length?history.page+1:0)}>{loadingHistory?'Carregando…':'Consultar histórico'}</button>}</>}
+   {tab==='history'&&<><ul>{history.entries.map(entry=><li key={entry.id}>{formatDate(entry.created_at,data.timezone)} · {actions[entry.action]||entry.action}{entry.actor_name&&` · ${entry.actor_name}`}{entry.detail?.reason&&` · ${entry.detail.reason}`}{entry.detail?.materials&&<p>Materiais · {entry.detail.materials}</p>}{entry.detail?.solution&&<p>Serviço · {entry.detail.solution}</p>}{entry.detail?.cost&&<p>Custo registrado · R$ {entry.detail.cost}</p>}</li>)}</ul>{historyError&&<p role="alert">{historyError}</p>}{(!history.entries.length||history.more)&&<button disabled={loadingHistory} onClick={()=>loadHistory(history.entries.length?history.page+1:0)}>{loadingHistory?'Carregando…':'Consultar histórico'}</button>}</>}
    {data.writable&&<div className="hotel-action-footer">{allowed(order,data.supervisor).map(key=><button key={key} disabled={busy} className={['start','finish'].includes(key)?'primary-button':''} data-work-action={key} onClick={()=>{setTab('execution');setOperation(key)}}>{key==='start'?(order.status==='waiting'||order.status==='scheduled'?'Iniciar':'Retomar'):actions[key]}</button>)}</div>}
   </>:<form onSubmit={submit} onInvalidCapture={e=>{if(action==='save_type'){const section=e.target.closest('section');if(section?.hidden){e.preventDefault();setTypeTab(section.classList.contains('hotel-type-checklist')?'procedures':'general');}}}}>
    {(creating||assigning)&&<div className="hotel-work-form-grid">
@@ -373,4 +373,20 @@ export default function HotelWork({area,unit,onUnitChange,onSaved,settings=false
   </>}
   {dialog&&resolved&&<WorkForm dialog={dialog} area={area} data={{...data,catalogItems:catalogItems||data.catalogItems}} busy={busy} error={formError} onClose={()=>setDialog(null)} onSave={save}/>}
  </section>;
+}
+
+
+// A consulta usa a ficha e o histórico originais sem habilitar transições fora da fila.
+export function LinkedOrder({order,unit,close}){
+ const [data,D]=useState(null),[error,E]=useState('');
+ const area=order.area||'maintenance';
+ useEffect(()=>{
+  const c=new AbortController();
+  request(new URLSearchParams({unit,area,focus:order.id}),null,c.signal)
+    .then(d=>{if(!c.signal.aborted){if(!d.focused)throw Error('Ordem não localizada.');D(d)}})
+    .catch(e=>{if(!c.signal.aborted)E(e.message)});
+  return()=>c.abort();
+ },[unit,area,order.id]);
+ if(!data)return <HotelActionDialog title="Ordem vinculada" onClose={close}><p>{error||'Consultando ordem…'}</p></HotelActionDialog>;
+ return <WorkForm dialog={{action:'detail',readOnly:true,order:data.focused}} data={{...data,writable:false}} area={area} onClose={close}/>;
 }

@@ -1,4 +1,5 @@
 "use client";
+import {hotelPDF} from './hotel-pdf.mjs';
 import HotelActionDialog from './hotel-action-dialog';
 import {useEffect,useId,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -14,16 +15,11 @@ async function finance(unit,action,data={}){
  return result;
 }
 
-function printDocument(title,rows){
- const tab=window.open('','_blank','popup,width=700,height=850');
- if(!tab)return;
- tab.opener=null;
- tab.document.title=title;
- const heading=tab.document.createElement('h1');heading.textContent=title;tab.document.body.append(heading);
- for(const row of rows){
-  const line=tab.document.createElement('p');line.textContent=row;tab.document.body.append(line);
- }
- tab.focus();tab.print();
+async function printDocument(title,rows,reservation){
+ try{
+  const company=document.querySelector('.plenium-header .client-brand strong')?.textContent;
+  await hotelPDF({company,title,meta:'Período contratado • '+[reservation.arrival,reservation.departure].map(d=>d?String(d).slice(0,10).split('-').reverse().join('/'):'—').join(' a '),columns:[['item','Identificação e lançamentos']],rows:rows.map(v=>[v]),name:title});
+ }catch{window.alert('Não foi possível gerar o documento PDF.')}
 }
 const financeRows=a=>[
  ['Valor contratado',a.contracted??a.summary.lodging],['Consumos adicionais',a.consumed??0],['Hospedagem',a.summary.lodging],['Produtos e serviços líquidos',a.summary.services],
@@ -103,12 +99,12 @@ export function StayAccount({unit,reservation,guests,writable,manage,onCheckout,
      ...account.nights.map(n=>`${n.date} · ${n.tariff_name||'Diária'} · ${money(n.amount)}`),
      ...account.entries.map(i=>`${i.snapshot.name} · ${i.cancellation?'Estornado':money(i.snapshot.total)}`),
      ...account.split.map(i=>`${roster.find(g=>g.id===i.guest)?.name||i.guest} · ${money(i.amount)}`)
-    ])}>Emitir demonstrativo</button>
+    ],reservation)}>Emitir demonstrativo</button>
     {Number(account.paid)>0&&<button type="button" onClick={()=>printDocument('Recibo de pagamento',[
      `Reserva ${reservationId}`,`Titular: ${roster[0].name}`,`Valor recebido líquido: ${money(account.paid)}`,
      ...account.payments.map(p=>`${p.payment_date} · ${methods[p.method]||p.method} · ${p.kind==='reverse'?'Estorno ':''}${money(p.amount)}`),
      'Comprovante de recebimento. Documento fiscal é emitido pelo canal próprio.'
-    ])}>Emitir recibo</button>}
+    ],reservation)}>Emitir recibo</button>}
     {editable&&<button type="button" onClick={()=>setShowSplit(!showSplit)}>Dividir conta</button>}
    </div>
    {account.payments.length>0&&<div className="hotel-table-scroll"><table><thead><tr>
@@ -181,8 +177,13 @@ export function HotelCash({unit,onUnitChange,management=false}){
   finance(unit,management?'report':'cash_list',{from:since,page}).then(d=>{if(live){D(d);setLoadedUnit(unit);}}).catch(e=>{if(live)E(e.message)});
   return()=>{live=false};
  },[unit,management,since,page]);
- async function detail(id){
-  try{setMovementPage(0);T((await finance(unit,'cash_detail',{session:id})).entries);}catch(e){E(e.message)}
+ const requestSeq=useRef(0);
+ useEffect(()=>()=>{requestSeq.current++},[unit,page,management]);
+ async function detail(id,index=0){
+  const seq=++requestSeq.current;E('');
+
+  try{const d=await finance(unit,'cash_detail',{session:id,movement_page:index});
+   if(seq===requestSeq.current){setMovementPage(index);T({id,entries:d.entries,more:d.has_more});}}catch(e){E(e.message)}
  }
  async function post(next){
   if(busy||!ready)return;
@@ -196,7 +197,7 @@ export function HotelCash({unit,onUnitChange,management=false}){
   try{
    const key=JSON.stringify([unit,next,normalized,notes]);
    if(pending.current?.key!==key)pending.current={key,id:crypto.randomUUID()};
-   D(await finance(unit,next,{amount:normalized,notes,request_id:pending.current.id}));setPage(0);pending.current=null;A('');N('');S('supply');
+   D(await finance(unit,next,{amount:normalized,notes,request_id:pending.current.id}));setPage(0);requestSeq.current++;T(null);pending.current=null;A('');N('');S('supply');
   }catch(e){E(e.message)}finally{B(false)}
  }
  return <section className="client-panel hotel-folio hotel-cash-page"><h2>{management?'Receitas da Hotelaria':'Caixa da recepção'}</h2>
@@ -234,7 +235,7 @@ export function HotelCash({unit,onUnitChange,management=false}){
      <td>{Object.entries(s.methods||{}).map(([k,v])=><div key={k}>{data.methods[k]||k} · {money(v)}</div>)}</td>
      <td><button type="button" className="ghost-button" onClick={()=>detail(s.id)}>Ver movimentos</button></td></tr>)}</tbody>
    </table></div>
-   <div><button className="ghost-button" disabled={page===0||busy} onClick={()=>setPage(p=>p-1)}>Anterior</button> <span>Página {page+1}</span> <button className="ghost-button" disabled={!data.has_more||busy} onClick={()=>setPage(p=>p+1)}>Próxima</button></div>{entryDetails&&<section><h3>Movimentos do caixa</h3><div className="hotel-table-scroll"><table><thead><tr><th>Data</th><th>Operação</th><th>Forma</th><th>Valor</th><th>Observação</th></tr></thead><tbody>{entryDetails.slice(movementPage*30,movementPage*30+30).map(e=><tr key={e.id}><td>{String(e.payment_date||'').slice(0,10).split('-').reverse().join('/')||'—'}</td><td>{({payment:'Recebimento',reverse:'Estorno',supply:'Suprimento',withdrawal:'Sangria'})[e.kind]||e.kind}</td><td>{data.methods[e.method]||e.method}</td><td>{money(e.amount)}</td><td>{e.notes||'—'}</td></tr>)}</tbody></table></div><div className="hotel-actions"><button className="ghost-button" disabled={!movementPage} onClick={()=>setMovementPage(p=>p-1)}>Anterior</button><span>Página {movementPage+1} de {Math.max(1,Math.ceil(entryDetails.length/30))}</span><button className="ghost-button" disabled={(movementPage+1)*30>=entryDetails.length} onClick={()=>setMovementPage(p=>p+1)}>Próxima</button></div></section>}
+   <div><button className="ghost-button" disabled={page===0||busy} onClick={()=>setPage(p=>p-1)}>Anterior</button> <span>Página {page+1}</span> <button className="ghost-button" disabled={!data.has_more||busy} onClick={()=>setPage(p=>p+1)}>Próxima</button></div>{entryDetails&&<section><h3>Movimentos do caixa</h3><div className="hotel-table-scroll"><table><thead><tr><th>Data</th><th>Operador</th><th>Operação</th><th>Forma</th><th>Valor</th><th>Observação</th></tr></thead><tbody>{entryDetails.entries.map(e=><tr key={e.id}><td>{String(e.payment_date||'').slice(0,10).split('-').reverse().join('/')||'—'}</td><td>{e.actor_name}</td><td>{({payment:'Recebimento',reverse:'Estorno',supply:'Suprimento',withdrawal:'Sangria'})[e.kind]||e.kind}</td><td>{data.methods[e.method]||e.method}</td><td>{money(e.amount)}</td><td>{e.notes||'—'}</td></tr>)}</tbody></table></div><div className="hotel-actions"><button className="ghost-button" disabled={!movementPage} onClick={()=>detail(entryDetails.id,movementPage-1)}>Anterior</button><span>Página {movementPage+1}</span><button className="ghost-button" disabled={!entryDetails.more} onClick={()=>detail(entryDetails.id,movementPage+1)}>Próxima</button></div></section>}
   </>}
  </section>;
 }

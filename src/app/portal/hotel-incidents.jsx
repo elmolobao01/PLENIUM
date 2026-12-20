@@ -15,8 +15,10 @@ const eventLabels={
 };
 const states={cleaning:'Limpeza',maintenance:'Manutenção'};
 
+import {LinkedOrder} from './hotel-work';
 export default function HotelIncidents({unit,onUnitChange,onSaved}){
  const [data,setData]=useState(null);
+ const [page,P]=useState(0),[order,O]=useState(null);
  const [filter,setFilter]=useState('');
  const [form,setForm]=useState(null);
  const [revision,reload]=useState(0);
@@ -28,7 +30,7 @@ export default function HotelIncidents({unit,onUnitChange,onSaved}){
  useEffect(()=>{
   const controller=new AbortController();
   setLoadError('');
-  fetch(url+'&incidents=1',{cache:'no-store',signal:controller.signal}).then(async response=>{
+  fetch(url+'&incidents=1&page='+page+'&incidentRoom='+encodeURIComponent(filter),{cache:'no-store',signal:controller.signal}).then(async response=>{
    const result=await response.json();
    if(!response.ok)throw Error(result.message||'Não foi possível consultar as ocorrências.');
    if(controller.signal.aborted)return;
@@ -36,7 +38,7 @@ export default function HotelIncidents({unit,onUnitChange,onSaved}){
    if(!unit&&result.unit)onUnitChange(result.unit);
   }).catch(error=>{if(!controller.signal.aborted)setLoadError(error.message);});
   return()=>controller.abort();
- },[url,revision]);
+ },[url,revision,page,filter]);
 
  function open(room,action){
   setFormError('');
@@ -57,13 +59,13 @@ export default function HotelIncidents({unit,onUnitChange,onSaved}){
    setForm(null);
    setMessage('Operação registrada.');
    onSaved?.();
-   reload(value=>value+1);
+   P(0);setFilter('');reload(value=>value+1);
   }catch(error){setFormError(error.message);}finally{setSaving(false);}
  }
 
  const history=data?.events||[];
- const displayed=history.filter(event=>!filter||event.room_id===filter);
- const choices=[...new Map(history.map(event=>[event.room_id,event.room_name])).entries()];
+ const displayed=history;
+ const choices=(data?.choices||[]).map(x=>[x.id,x.name]);
  const dateFormat=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:data?.timezone||'America/Bahia'});
 
  return <section className="client-panel hotel-incidents">
@@ -87,8 +89,8 @@ export default function HotelIncidents({unit,onUnitChange,onSaved}){
      {room.blocked&&<button type="button" className="primary-button" onClick={()=>open(room,'resolve_incident')}>{actions.resolve_incident}</button>}
     </div>}
    </article>)}</div>
-   {!!data.work_orders?.length&&<section><h3>Ordens de manutenção abertas</h3><div className="hotel-incidents-grid">{data.work_orders.map(o=><article key={o.id}><strong>Acomodação {o.room_name} · {o.title}</strong><p>{o.overdue?"Prazo vencido — bloqueio mantido": "Intervenção programada ou em andamento"}</p><p>Gerencie a ordem no menu Manutenção.</p></article>)}</div></section>}<h2>Histórico de ocorrências</h2>
-   {!!history.length&&<label>Acomodação <select value={filter} onChange={event=>setFilter(event.target.value)}>
+   {!!data.work_orders?.length&&<section><h3>Ordens de manutenção abertas</h3><div className="hotel-incidents-grid">{data.work_orders.map(o=><article key={o.id}><strong>Acomodação {o.room_name} · {o.title}</strong><p>{o.overdue?"Prazo vencido — bloqueio mantido": "Intervenção programada ou em andamento"}</p><button type="button" className="ghost-button" onClick={()=>O(o)}>Abrir ordem</button></article>)}</div></section>}<h2>Histórico de ocorrências</h2>
+   {!!choices.length&&<label>Acomodação <select value={filter} onChange={event=>{P(0);setFilter(event.target.value)}}>
     <option value="">Todas</option>
     {choices.map(([id,name])=><option key={id} value={id}>{name}</option>)}
    </select></label>}
@@ -97,10 +99,11 @@ export default function HotelIncidents({unit,onUnitChange,onSaved}){
     <tbody>{displayed.map(event=><tr key={event.id}>
      <td>{dateFormat.format(new Date(event.created_at))}</td><td>{event.room_name}</td>
      <td>{eventLabels[event.action]}</td><td>{event.operation_detail?.reason||'—'}
-      {event.operation_detail?.blocking&&<small>Impediu a liberação</small>}</td>
+      {event.orders?.map(o=><button key={o.id} type="button" className="ghost-button" onClick={()=>O({...o,room_name:event.room_name})}>Abrir ordem {o.order_number?'#'+o.order_number:o.title}</button>)}{event.operation_detail?.blocking&&<small>Impediu a liberação</small>}</td>
     </tr>)}</tbody>
    </table></div>}
-   {history.length===100&&<p>Exibindo os 100 registros mais recentes da unidade.</p>}
+   <div className="hotel-actions"><button disabled={!page} onClick={()=>P(page-1)}>Anterior</button> Página {page+1} <button disabled={!data.more} onClick={()=>P(page+1)}>Próxima</button></div>
+   {order&&<LinkedOrder order={order} unit={unit} close={()=>O(null)}/>}
   </>}
   {form&&<HotelActionDialog title={actions[form.action]} busy={saving} onClose={()=>setForm(null)}>
    <p>Acomodação {form.room.name}</p>
