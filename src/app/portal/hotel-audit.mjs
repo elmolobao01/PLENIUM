@@ -33,7 +33,8 @@ export function workAudit(order,events){
 
 export function inventoryMetrics({days,from,to,category,revenue,extras,stays,arrivals}){
  const period=days.filter(x=>x.day>=from&&x.day<=to);
- const ok=period.every(x=>Number.isFinite(Date.parse(x.day))&&new Date(x.day).toISOString().slice(0,10)===x.day)&&new Set(period.map(x=>x.day)).size===period.length&&period.every(x=>
+ const covered=period.filter(x=>x.complete===true&&!x.missing&&!x.conflicts);
+ const ok=covered.length===period.length&&period.every(x=>Number.isFinite(Date.parse(x.day))&&new Date(x.day).toISOString().slice(0,10)===x.day)&&new Set(period.map(x=>x.day)).size===period.length&&period.every(x=>
   ['rooms','occupied','unavailable','missing','conflicts'].every(k=>Number.isSafeInteger(x[k])&&x[k]>=0)
   &&x.occupied+x.unavailable<=x.rooms)&&period.length===(Date.parse(to)-Date.parse(from))/86400000+1&&period.every(x=>!x.missing&&!x.conflicts);
  const sum=k=>ok&&period.every(x=>Number.isSafeInteger(x[k])&&x[k]>=0)?period.reduce((n,d)=>n+d[k],0):null;
@@ -52,7 +53,7 @@ export function inventoryMetrics({days,from,to,category,revenue,extras,stays,arr
   else additional+=Math.round(+s.total*100);
  }
  const comparable=capacity>0&&revenue!=null&&!category;
- return {coverage:period.length,inventory:period,capacity,free:ok?capacity-sum('occupied'):null,
+ return {coverage:new Set(covered.map(d=>d.day)).size,blocked:sum('unavailable'),inventory:period,capacity,free:ok?capacity-sum('occupied'):null,
   occupancy:capacity>0?sum('occupied')/capacity:null,maintenanceNights:sum('maintenance'),
   revpar:comparable?revenue/capacity:null,trevpar:comparable&&known?(revenue+additional/100)/capacity:null,
   recurrence:guests.size?[...guests.values()].filter(n=>n>1).length/guests.size:null,

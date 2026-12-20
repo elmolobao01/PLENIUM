@@ -6,7 +6,7 @@ export const validDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Nu
 export function previousPeriod(from,to){const n=day(to)-day(from)+step;return {from:iso(day(from)-n),to:iso(day(from)-step)};}
 export function indicators({rooms,reservations,orders,events=[],inventory=[],extras=[],zone="America/Bahia",from,to,category}){
  const selected=rooms.filter(r=>!category||r.category===category), ids=new Set(selected.map(r=>r.id));
- const rs=reservations.filter(r=>ids.has(r.room_id)), ws=orders.filter(w=>ids.has(w.room_id)||(!category&&!w.room_id));
+ const rs=reservations.filter(r=>!category||ids.has(r.room_id)), ws=orders.filter(w=>ids.has(w.room_id)||(!category&&!w.room_id));
  const stays=rs.filter(r=>['occupied','checkout'].includes(r.status));
  const arrivals=rs.filter(r=>r.arrival>=from&&r.arrival<=to), completed=stays.filter(r=>r.status==='checkout'&&r.departure>=from&&r.departure<=to);
  const ratio=(a,b)=>b?a/b:null, mean=a=>ratio(a.reduce((x,y)=>x+y,0),a.length);
@@ -36,8 +36,13 @@ export function indicators({rooms,reservations,orders,events=[],inventory=[],ext
  let booked=0,consistent=metrics.capacity>0&&!category;
  for(const d of metrics.inventory){
   const night=contracted.filter(r=>r.arrival<=d.day&&d.day<r.departure);
+  const active=new Set(d.room_ids),blocked=new Set(d.blocked_ids);
+  if(active.size!==d.rooms||blocked.size!==d.unavailable||night.some(r=>!active.has(r.room_id)||blocked.has(r.room_id)))consistent=false;
   if(night.length>d.rooms-d.unavailable||new Set(night.map(x=>x.room_id)).size!==night.length)consistent=false;
   booked+=night.length;
  }
+ if(!consistent){metrics.revpar=null;metrics.trevpar=null}
+ // IDs são usados apenas no servidor para conferir as diárias do recorte.
+ metrics.inventory=metrics.inventory.map(({room_ids,blocked_ids,...day})=>day);
  return {...metrics,commercial:consistent?booked/metrics.capacity:null,sold,revenue:missing?null:revenue,missing,adr:missing?null:ratio(revenue,sold),arrivals:arrivals.length,cancelled:arrivals.filter(r=>r.status==='cancelled').length,cancelRate:ratio(arrivals.filter(r=>r.status==='cancelled').length,arrivals.length),lead:mean(lead),stay:mean(completed.map(r=>(day(r.departure)-day(r.arrival))/step)),completed:completed.length,cleaning:work('cleaning'),maintenance:work('maintenance'),series};
 }

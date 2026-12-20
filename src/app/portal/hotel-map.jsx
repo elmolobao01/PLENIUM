@@ -10,7 +10,7 @@ import {StayAccount} from './hotel-finance';
 import HotelMapBoard,{localDate,localTime,stayStatus} from './hotel-map-board';
 import HotelCalendar from './hotel-calendar';
 import {historyLabel,mergeHistory} from './hotel-history.mjs';
-import {addDay,calendarCell} from './hotel-calendar-model.mjs';
+import {addDay,calendarCell,blocksPeriod} from './hotel-calendar-model.mjs';
 const states={available:['Disponível','#6B7280'],reserved:['Reservado','#EAB308'],occupied:['Ocupado','#16A34A'],checkout:['Check-out realizado','#2563EB'],cleaning:['Aguardando limpeza','#EA580C'],maintenance:['Manutenção','#DC2626'],unverified:['Situação não apurada','#64748b']};
 const money=n=>Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const dateLabel=new Intl.DateTimeFormat('pt-BR',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric',timeZone:'UTC'});
@@ -140,7 +140,9 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  const blockedOn=(candidate,day)=>{if(!candidate)return false;const cell=calendarCell(candidate,[],day,today,zone);return cell.state==='maintenance'||!!cell.blocked;};
  const selectedBlocked=!!room&&(periodMode&&calendarDay?blockedOn(room,calendarDay):!!room.work?.blocked||room.state==='maintenance'||blockedOn(room,today));
  const roomDisplay=selectedBlocked?'maintenance':room?.display_state;
- const rangeBlocked=!!room&&!!form.arrival&&!!form.departure&&form.departure>form.arrival&&((room.work?.blocks||[]).some(b=>{const start=new Date(b.from);const end=b.until==='infinity'?null:new Date(b.until);const fmt=d=>new Intl.DateTimeFormat('sv-SE',{timeZone:zone}).format(d);return fmt(start)<form.departure&&(!end||fmt(end)>=form.arrival);})||(!room.work?.blocks?.length&&(room.work?.blocked||room.state==='maintenance')));
+ const rangeBlocked=!!room&&!!form.arrival&&form.departure>form.arrival&&(
+  blocksPeriod(room,form.arrival,form.departure,today,zone)||(!room.work?.blocks?.length&&room.state==='maintenance'));
+
  useEffect(()=>{
   const dialog=roomDialog.current;
   if(selected&&dialog&&!dialog.open&&!calendarDirect)dialog.showModal();
