@@ -58,9 +58,9 @@ async function execute(request, mark) {
       async function rpc(name,args){const r=await fetch(`${base}/rest/v1/rpc/${name}`,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,...args}),cache:'no-store'});if(!r.ok)throw Error('Consulta de relatório indisponível.');return r.json();}
       let items=[],note='',details={};
       if(['Hospedagem','Reservas'].includes(group)){
-        const [rs,rooms,guests]=await Promise.all([all('nexus_hotel_reservations','id,room_id,guest_id,arrival,departure,status,tariff_total',{arrival:`lte.${to}`,departure:`gte.${from}`}),all('nexus_hotel_rooms','id,name,category'),all('nexus_hotel_guests','id,name')]);
+        const [rs,rooms,guests]=await Promise.all([all('nexus_hotel_reservations','id,room_id,guest_id,arrival,departure,actual_checkin_at,actual_checkout_at,status,tariff_total',{arrival:`lte.${to}`,departure:`gte.${from}`}),all('nexus_hotel_rooms','id,name,category'),all('nexus_hotel_guests','id,name')]);
         const rm=new Map(rooms.map(x=>[x.id,x])),gm=new Map(guests.map(x=>[x.id,x.name]));
-        items=rs.filter(x=>group==='Reservas'?x.arrival>=from: ['occupied','checkout'].includes(x.status)).map(x=>({id:x.id,guest:gm.get(x.guest_id),room:rm.get(x.room_id)?.name,category:rm.get(x.room_id)?.category,arrival:x.arrival,departure:x.departure,status:x.status,total:x.tariff_total}));
+        items=rs.filter(x=>group==='Reservas'?x.arrival>=from: ['occupied','checkout'].includes(x.status)).map(x=>({id:x.id,guest:gm.get(x.guest_id),room:rm.get(x.room_id)?.name,category:rm.get(x.room_id)?.category,arrival:x.arrival,departure:x.departure,actual_checkin_at:x.actual_checkin_at,actual_checkout_at:x.actual_checkout_at,status:x.status,total:x.tariff_total}));
         note=group==='Reservas'?'Reservas por chegada prevista.':'Hospedagens iniciadas com período contratado sobreposto ao filtro; não comprova presença diária.';
       }else if(group==='Hóspedes'){
         const [guests,rs]=await Promise.all([all('nexus_hotel_guests','id,name'),all('nexus_hotel_reservations','id,guest_id,arrival,departure,status,occupancy_snapshot',{arrival:`gte.${from}`,and:`(arrival.lte.${to})`})]);
@@ -77,7 +77,7 @@ async function execute(request, mark) {
         const d=await rpc('nexus_hotel_financial_conference',{p_action:'overview',p_data:{from,to}});const accounts=d.accounts||[];const reports=[];for(let i=0;i<accounts.length;i+=6){reports.push(...await Promise.all(accounts.slice(i,i+6).map(async row=>accountReport(row,await rpc('nexus_hotel_finance',{p_action:'account',p_data:{reservation:row.id}})))));}
         items=reports.map(r=>r.row);details={entries:reports.flatMap(r=>r.entries),payments:reports.flatMap(r=>r.payments),methods:d.methods||[]};note='Contas com saída no período; consumos e serviços líquidos, sem duplicar inclusões. Recebimentos das contas não equivalem ao fluxo de caixa do período.';
       }else if(group==='Caixa'){
-        const d=await rpc('nexus_hotel_finance',{p_action:'cash_list',p_data:{}});items=(d.sessions||[]).filter(x=>x.created_at>=new Date(start).toISOString()&&x.created_at<new Date(end).toISOString()).map(x=>({id:x.id,created_at:x.created_at,closed_at:x.closed_at,status:x.closed_at?'Fechado':'Aberto',expected_cash:x.expected_cash,difference:x.difference,cash:x.methods?.cash??null,pix:x.methods?.pix??null,debit:x.methods?.debit??null,credit:x.methods?.credit??null,transfer:x.methods?.transfer??null}));note='Sessões retornadas pela consulta operacional, filtradas pela abertura; histórico integral não garantido.';
+        const sessions=[];for(let page=0;page<1000;page++){const d=await rpc('nexus_hotel_finance',{p_action:'cash_list',p_data:{page}});sessions.push(...(d.sessions||[]));if(!d.has_more)break;if(page===999)throw Error('Volume excedido; reduza o período.');}items=sessions.filter(x=>x.created_at>=new Date(start).toISOString()&&x.created_at<new Date(end).toISOString()).map(x=>({id:x.id,created_at:x.created_at,closed_at:x.closed_at,status:x.closed_at?'Fechado':'Aberto',expected_cash:x.expected_cash,difference:x.difference,cash:x.methods?.cash??null,pix:x.methods?.pix??null,debit:x.methods?.debit??null,credit:x.methods?.credit??null,transfer:x.methods?.transfer??null}));note='Sessões consultadas por paginação, filtradas pela abertura.';
       }else if(['Limpeza e Governança','Manutenção'].includes(group)){
         items=await all('nexus_hotel_work_orders','id,title,room_id,status,created_at,started_at,finished_at,assignee,priority',{area:`eq.${group==='Manutenção'?'maintenance':'cleaning'}`,created_at:`gte.${start}`,and:`(created_at.lt.${end})`});const rooms=await all('nexus_hotel_rooms','id,name');const rm=new Map(rooms.map(x=>[x.id,x.name]));const actors=[...new Set(items.map(x=>x.assignee).filter(Boolean))];const names=[];for(let i=0;i<actors.length;i+=40)names.push(...await rows(`nexus_user_profiles?organization_id=eq.${org}&user_id=in.(${actors.slice(i,i+40).join(',')})&select=user_id,full_name`));items=items.map(x=>({...x,room:rm.get(x.room_id),responsible:names.find(n=>n.user_id===x.assignee)?.full_name,duration:x.started_at&&x.finished_at?Math.round((Date.parse(x.finished_at)-Date.parse(x.started_at))/60000):null}));note='Ordens por data de criação.';
       }else if(group==='Ocorrências'){
@@ -162,7 +162,7 @@ async function execute(request, mark) {
             p_data:identifying?{payment:b.payment,reference:b.reference,actor_name:user.user_metadata?.full_name}:{from:b.from,to:b.to}})
         });
         const result=await response.json();
-        if(!response.ok)return reply({message:result.code==='P0001'?result.message:
+        if(!response.ok){console.error('hotel finance RPC',b.action,result.code);return reply({message:result.code==='P0001'?result.message:
           'Não foi possível consultar ou registrar a identificação.'},response.status>=500?503:400);
         return reply(result);
       }
@@ -197,7 +197,7 @@ async function execute(request, mark) {
         result.code==='23505'?'Operação já registrada. Atualize a conta.':
         result.code==='22P02'?'Informe um valor monetário válido.':
         result.code==='42P10'&&b.action==='cash_open'?'A abertura do caixa está indisponível por uma inconsistência na configuração do banco.':
-        'Operação financeira indisponível.'},400);
+        'Operação financeira indisponível.'},400);}
       return reply({...result,writable,manage:manageCatalog, ...(result.sessions?{operatorId:user.id}:{})});
     }
     if(kind==='catalog') {
