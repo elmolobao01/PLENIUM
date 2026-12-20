@@ -87,7 +87,7 @@ export default function HotelIncidents({unit,onUnitChange,onSaved}){
      {room.blocked&&<button type="button" className="primary-button" onClick={()=>open(room,'resolve_incident')}>{actions.resolve_incident}</button>}
     </div>}
    </article>)}</div>
-   {!!data.work_orders?.length&&<section><h3>Ordens de manutenção abertas</h3>{data.work_orders.map(o=><article key={o.id}><strong>Acomodação {o.room_name} · {o.title}</strong><p>{o.overdue?"Prazo vencido — bloqueio mantido": "Intervenção programada ou em andamento"}</p><p>Gerencie a ordem no menu Manutenção.</p></article>)}</section>}<h2>Histórico de ocorrências</h2>
+   {!!data.work_orders?.length&&<section><h3>Ordens de manutenção abertas</h3><div className="hotel-incidents-grid">{data.work_orders.map(o=><article key={o.id}><strong>Acomodação {o.room_name} · {o.title}</strong><p>{o.overdue?"Prazo vencido — bloqueio mantido": "Intervenção programada ou em andamento"}</p><p>Gerencie a ordem no menu Manutenção.</p></article>)}</div></section>}<h2>Histórico de ocorrências</h2>
    {!!history.length&&<label>Acomodação <select value={filter} onChange={event=>setFilter(event.target.value)}>
     <option value="">Todas</option>
     {choices.map(([id,name])=><option key={id} value={id}>{name}</option>)}

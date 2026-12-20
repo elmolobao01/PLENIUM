@@ -161,7 +161,7 @@ export function StayAccount({unit,reservation,guests,writable,manage,onCheckout,
 
 export function HotelCash({unit,onUnitChange,management=false}){
  const [units,U]=useState([]),[data,D]=useState(null),[error,E]=useState(''),[busy,B]=useState(false);
- const [amount,A]=useState(''),[notes,N]=useState(''),[action,S]=useState('supply'),[since,F]=useState(''),[entryDetails,T]=useState(null),[page,setPage]=useState(0);
+ const [amount,A]=useState(''),[notes,N]=useState(''),[action,S]=useState('supply'),[since,F]=useState(''),[entryDetails,T]=useState(null),[page,setPage]=useState(0),[movementPage,setMovementPage]=useState(0);
  const pending=useRef(null);
  const openSession=data?.current_session||data?.sessions?.find(session=>session.actor===data.operatorId&&!session.closed_at);
  const operation=openSession?action:'cash_open';
@@ -182,7 +182,7 @@ export function HotelCash({unit,onUnitChange,management=false}){
   return()=>{live=false};
  },[unit,management,since,page]);
  async function detail(id){
-  try{T((await finance(unit,'cash_detail',{session:id})).entries);}catch(e){E(e.message)}
+  try{setMovementPage(0);T((await finance(unit,'cash_detail',{session:id})).entries);}catch(e){E(e.message)}
  }
  async function post(next){
   if(busy||!ready)return;
@@ -234,10 +234,7 @@ export function HotelCash({unit,onUnitChange,management=false}){
      <td>{Object.entries(s.methods||{}).map(([k,v])=><div key={k}>{data.methods[k]||k} · {money(v)}</div>)}</td>
      <td><button type="button" className="ghost-button" onClick={()=>detail(s.id)}>Ver movimentos</button></td></tr>)}</tbody>
    </table></div>
-   <div><button className="ghost-button" disabled={page===0||busy} onClick={()=>setPage(p=>p-1)}>Anterior</button> <span>Página {page+1}</span> <button className="ghost-button" disabled={!data.has_more||busy} onClick={()=>setPage(p=>p+1)}>Próxima</button></div>{entryDetails&&<section><h3>Movimentos do caixa</h3><ul>{entryDetails.map(e=><li key={e.id}>
-    {e.payment_date} · {({payment:'Recebimento',reverse:'Estorno',supply:'Suprimento',withdrawal:'Sangria'})[e.kind]}
-    {' · '}{data.methods[e.method]||e.method} · {money(e.amount)}{e.notes&&` · ${e.notes}`}
-   </li>)}</ul></section>}
+   <div><button className="ghost-button" disabled={page===0||busy} onClick={()=>setPage(p=>p-1)}>Anterior</button> <span>Página {page+1}</span> <button className="ghost-button" disabled={!data.has_more||busy} onClick={()=>setPage(p=>p+1)}>Próxima</button></div>{entryDetails&&<section><h3>Movimentos do caixa</h3><div className="hotel-table-scroll"><table><thead><tr><th>Data</th><th>Operação</th><th>Forma</th><th>Valor</th><th>Observação</th></tr></thead><tbody>{entryDetails.slice(movementPage*30,movementPage*30+30).map(e=><tr key={e.id}><td>{String(e.payment_date||'').slice(0,10).split('-').reverse().join('/')||'—'}</td><td>{({payment:'Recebimento',reverse:'Estorno',supply:'Suprimento',withdrawal:'Sangria'})[e.kind]||e.kind}</td><td>{data.methods[e.method]||e.method}</td><td>{money(e.amount)}</td><td>{e.notes||'—'}</td></tr>)}</tbody></table></div><div className="hotel-actions"><button className="ghost-button" disabled={!movementPage} onClick={()=>setMovementPage(p=>p-1)}>Anterior</button><span>Página {movementPage+1} de {Math.max(1,Math.ceil(entryDetails.length/30))}</span><button className="ghost-button" disabled={(movementPage+1)*30>=entryDetails.length} onClick={()=>setMovementPage(p=>p+1)}>Próxima</button></div></section>}
   </>}
  </section>;
 }
