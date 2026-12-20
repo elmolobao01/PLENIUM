@@ -76,7 +76,7 @@ export default function HotelIncidents({unit,onUnitChange,onSaved}){
   {message&&<p role="status">{message}</p>}
   {unit&&data&&<>
    <h2>Acomodações em limpeza ou manutenção</h2>
-   {!data.rooms?.length&&<p>Nenhuma acomodação em limpeza ou manutenção.</p>}
+   {!data.rooms?.length&&!data.work_orders?.length&&<p>Nenhuma acomodação em limpeza ou manutenção.</p>}
    <div className="hotel-incidents-grid">{(data.rooms||[]).map(room=><article key={room.id}>
     <h3>Acomodação {room.name}</h3>
     <p>{states[room.state]}{room.blocked&&<strong> · Liberação bloqueada</strong>}</p>
@@ -87,7 +87,7 @@ export default function HotelIncidents({unit,onUnitChange,onSaved}){
      {room.blocked&&<button type="button" className="primary-button" onClick={()=>open(room,'resolve_incident')}>{actions.resolve_incident}</button>}
     </div>}
    </article>)}</div>
-   <h2>Histórico de ocorrências</h2>
+   {!!data.work_orders?.length&&<section><h3>Ordens de manutenção abertas</h3>{data.work_orders.map(o=><article key={o.id}><strong>Acomodação {o.room_name} · {o.title}</strong><p>{o.overdue?"Prazo vencido — bloqueio mantido": "Intervenção programada ou em andamento"}</p><p>Gerencie a ordem no menu Manutenção.</p></article>)}</section>}<h2>Histórico de ocorrências</h2>
    {!!history.length&&<label>Acomodação <select value={filter} onChange={event=>setFilter(event.target.value)}>
     <option value="">Todas</option>
     {choices.map(([id,name])=><option key={id} value={id}>{name}</option>)}

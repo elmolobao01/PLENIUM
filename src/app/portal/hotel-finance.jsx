@@ -161,9 +161,9 @@ export function StayAccount({unit,reservation,guests,writable,manage,onCheckout,
 
 export function HotelCash({unit,onUnitChange,management=false}){
  const [units,U]=useState([]),[data,D]=useState(null),[error,E]=useState(''),[busy,B]=useState(false);
- const [amount,A]=useState(''),[notes,N]=useState(''),[action,S]=useState('supply'),[since,F]=useState(''),[entryDetails,T]=useState(null);
+ const [amount,A]=useState(''),[notes,N]=useState(''),[action,S]=useState('supply'),[since,F]=useState(''),[entryDetails,T]=useState(null),[page,setPage]=useState(0);
  const pending=useRef(null);
- const openSession=data?.sessions?.find(session=>session.actor===data.operatorId&&!session.closed_at);
+ const openSession=data?.current_session||data?.sessions?.find(session=>session.actor===data.operatorId&&!session.closed_at);
  const operation=openSession?action:'cash_open';
  const needsReason=['supply','withdrawal'].includes(operation);
  const [loadedUnit,setLoadedUnit]=useState(null);
@@ -178,9 +178,9 @@ export function HotelCash({unit,onUnitChange,management=false}){
  },[]);
  useEffect(()=>{
   if(!unit)return;let live=true;D(null);E('');T(null);A('');N('');S('supply');
-  finance(unit,management?'report':'cash_list',{from:since}).then(d=>{if(live){D(d);setLoadedUnit(unit);}}).catch(e=>{if(live)E(e.message)});
+  finance(unit,management?'report':'cash_list',{from:since,page}).then(d=>{if(live){D(d);setLoadedUnit(unit);}}).catch(e=>{if(live)E(e.message)});
   return()=>{live=false};
- },[unit,management,since]);
+ },[unit,management,since,page]);
  async function detail(id){
   try{T((await finance(unit,'cash_detail',{session:id})).entries);}catch(e){E(e.message)}
  }
@@ -196,11 +196,11 @@ export function HotelCash({unit,onUnitChange,management=false}){
   try{
    const key=JSON.stringify([unit,next,normalized,notes]);
    if(pending.current?.key!==key)pending.current={key,id:crypto.randomUUID()};
-   D(await finance(unit,next,{amount:normalized,notes,request_id:pending.current.id}));pending.current=null;A('');N('');S('supply');
+   D(await finance(unit,next,{amount:normalized,notes,request_id:pending.current.id}));setPage(0);pending.current=null;A('');N('');S('supply');
   }catch(e){E(e.message)}finally{B(false)}
  }
  return <section className="client-panel hotel-folio hotel-cash-page"><h2>{management?'Receitas da Hotelaria':'Caixa da recepção'}</h2>
-  <label>Unidade<select value={unit} disabled={busy} onChange={e=>onUnitChange(e.target.value)}>
+  <label>Unidade<select value={unit} disabled={busy} onChange={e=>{setPage(0);onUnitChange(e.target.value);}}>
    <option value="">Selecione</option>{units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}
   </select></label>
   {error&&<p role="alert">{error}</p>}
@@ -229,12 +229,12 @@ export function HotelCash({unit,onUnitChange,management=false}){
    <h3>Histórico de caixas</h3>
    {!data.sessions?.length&&<p>Nenhum caixa registrado nesta unidade.</p>}
    <div className="hotel-table-scroll"><table><thead><tr><th>Abertura</th><th>Operador</th><th>Situação</th><th>Dinheiro esperado</th><th>Diferença</th><th>Conferência por forma</th><th>Movimentos</th></tr></thead>
-    <tbody>{data.sessions?.map(s=><tr key={s.id}><td>{new Date(s.created_at).toLocaleString('pt-BR')}</td><td>{s.actor}</td>
+    <tbody>{data.sessions?.map(s=><tr key={s.id}><td>{new Date(s.created_at).toLocaleString('pt-BR')}</td><td>{s.actor_name||'Operador não identificado'}</td>
      <td>{s.closed_at?'Fechado':'Aberto'}</td><td>{money(s.expected_cash)}</td><td>{s.difference==null?'—':money(s.difference)}</td>
      <td>{Object.entries(s.methods||{}).map(([k,v])=><div key={k}>{data.methods[k]||k} · {money(v)}</div>)}</td>
      <td><button type="button" className="ghost-button" onClick={()=>detail(s.id)}>Ver movimentos</button></td></tr>)}</tbody>
    </table></div>
-   {entryDetails&&<section><h3>Movimentos do caixa</h3><ul>{entryDetails.map(e=><li key={e.id}>
+   <div><button className="ghost-button" disabled={page===0||busy} onClick={()=>setPage(p=>p-1)}>Anterior</button> <span>Página {page+1}</span> <button className="ghost-button" disabled={!data.has_more||busy} onClick={()=>setPage(p=>p+1)}>Próxima</button></div>{entryDetails&&<section><h3>Movimentos do caixa</h3><ul>{entryDetails.map(e=><li key={e.id}>
     {e.payment_date} · {({payment:'Recebimento',reverse:'Estorno',supply:'Suprimento',withdrawal:'Sangria'})[e.kind]}
     {' · '}{data.methods[e.method]||e.method} · {money(e.amount)}{e.notes&&` · ${e.notes}`}
    </li>)}</ul></section>}
