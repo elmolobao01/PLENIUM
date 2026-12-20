@@ -116,7 +116,9 @@ export default function PortalPage() {
   useEffect(()=>{
    const frame=requestAnimationFrame(()=>{
     window.scrollTo(0,0);
-    document.querySelector('.plenium-work-area > .client-workspace')?.scrollTo?.(0,0);
+    const workspace=document.querySelector('.plenium-work-area > .client-workspace');
+    for(let el=workspace;el&&el!==document.body;el=el.parentElement)el.scrollTop=0;
+    if(document.scrollingElement)document.scrollingElement.scrollTop=0;
     const nav=document.querySelector('.plenium-sidebar nav [aria-current="page"]');
     if(nav){const side=nav.closest('aside'),a=nav.getBoundingClientRect(),b=side.getBoundingClientRect();
      if(a.top<b.top||a.bottom>b.bottom)side.scrollTop+=a.top-b.top-60;}
