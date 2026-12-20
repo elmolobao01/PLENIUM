@@ -1,4 +1,4 @@
-import { validLease } from "@/lib/auth/portal-lease";
+import { validLease, claims } from "@/lib/auth/portal-lease";
 import { NextResponse } from "next/server";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -25,11 +25,11 @@ function json(message, status, extra = {}) {
 async function getRequester(token) {
   if (!SUPABASE_URL || !SUPABASE_KEY || !token) return null;
   const response = await fetch(
-    `${SUPABASE_URL}/rest/v1/nexus_user_profiles?select=user_id,organization_id,profile,active&limit=1`,
+    `${SUPABASE_URL}/rest/v1/nexus_user_profiles?user_id=eq.${encodeURIComponent(claims(token).sub)}&select=user_id,organization_id,profile,active&limit=2`,
     { headers: headers(token), cache: "no-store" }
   );
   const rows = response.ok ? await response.json() : [];
-  const profile = Array.isArray(rows) ? rows[0] : null;
+  const profile = Array.isArray(rows)&&rows.length===1 ? rows[0] : null;
   return profile?.active ? profile : null;
 }
 
@@ -42,6 +42,7 @@ export async function GET(request) {
     }
 
     const organizationId = request.nextUrl.searchParams.get("organizationId") || requester.organization_id;
+    if(!["NEXUS_ADMIN","NEXUS_ROOT"].includes(requester.profile)&&organizationId!==requester.organization_id)return json("Organização não autorizada.",403);
     const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/nexus_list_organization_users`, {
       method: "POST",
       headers: headers(token),
@@ -49,7 +50,7 @@ export async function GET(request) {
       cache: "no-store",
     });
     const data = await response.json();
-    if (!response.ok) return json("Não foi possível carregar os usuários.", response.status, { details: data });
+    if (!response.ok) return json("Não foi possível carregar os usuários.", response.status);
     return NextResponse.json({ ok: true, users: data });
   } catch {
     return json("Falha inesperada ao carregar usuários.", 500);
@@ -57,6 +58,7 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
+  if(request.headers.get("origin")!==new globalThis.URL(request.url).origin)return json("Origem inválida.",403);
   try {
     const token = getToken(request);
     const requester = await validLease(token).catch(()=>false) ? await getRequester(token) : null;
@@ -73,6 +75,15 @@ export async function POST(request) {
     const profile = String(body.profile || "OPERATOR").trim();
     if (!email.includes("@") || !organizationId) return json("E-mail e organização são obrigatórios.", 400);
 
+    if(!["CLIENT_ADMIN","MANAGER","SUPERVISOR","OPERATOR","VIEWER"].includes(profile)||
+      requester.profile==="CLIENT_ADMIN"&&(profile==="CLIENT_ADMIN"||organizationId!==requester.organization_id))
+      return json("Perfil ou organização não autorizados.",403);
+    const ids=[...new Set(body.unitIds??[])];
+    if(!/^[0-9a-f-]{36}$/i.test(organizationId)||ids.some(id=>typeof id!=='string'||!/^[0-9a-f-]{36}$/i.test(id)))return json("Vínculo inválido.",400);
+    if(ids.length){
+      const units=await fetch(`${SUPABASE_URL}/rest/v1/nexus_organization_units?select=id&organization_id=eq.${organizationId}&active=eq.true&id=in.(${ids.join(',')})`,{headers:headers(token),cache:'no-store'});
+      if(!units.ok||(await units.json()).length!==ids.length)return json("Unidade indisponível nesta organização.",403);
+    }
     const redirectTo = `${request.nextUrl.origin}/definir-senha`;
     const inviteResponse = await fetch(`${SUPABASE_URL}/auth/v1/invite?redirect_to=${encodeURIComponent(redirectTo)}`, {
       method: "POST",
@@ -89,7 +100,7 @@ export async function POST(request) {
     });
     const inviteData = await inviteResponse.json();
     if (!inviteResponse.ok || !inviteData?.id) {
-      return json("Não foi possível enviar o convite de acesso.", inviteResponse.status, { details: inviteData });
+      return json("Não foi possível enviar o convite de acesso.", inviteResponse.status);
     }
 
     const provisionResponse = await fetch(`${SUPABASE_URL}/rest/v1/rpc/nexus_provision_user_profile`, {
@@ -103,13 +114,13 @@ export async function POST(request) {
         p_role_title: String(body.roleTitle || "").trim() || null,
         p_phone: String(body.phone || "").replace(/\D/g, "") || null,
         p_permissions: body.permissions && typeof body.permissions === "object" ? body.permissions : {},
-        p_unit_ids: Array.isArray(body.unitIds) ? body.unitIds : [],
+        p_unit_ids: ids,
       }),
       cache: "no-store",
     });
     const provisionData = provisionResponse.status === 204 ? null : await provisionResponse.json().catch(() => null);
     if (!provisionResponse.ok) {
-      return json("Convite enviado, mas não foi possível concluir o perfil PLENIUM.", provisionResponse.status, { details: provisionData });
+      return json("Convite enviado, mas não foi possível concluir o perfil PLENIUM.", provisionResponse.status);
     }
 
     return NextResponse.json({ ok: true, userId: inviteData.id, message: "Convite enviado e perfil PLENIUM criado." }, { status: 201 });
@@ -119,6 +130,7 @@ export async function POST(request) {
 }
 
 export async function PATCH(request) {
+  if(request.headers.get("origin")!==new globalThis.URL(request.url).origin)return json("Origem inválida.",403);
   try {
     const token = getToken(request);
     const requester = await validLease(token).catch(()=>false) ? await getRequester(token) : null;
@@ -144,7 +156,7 @@ export async function PATCH(request) {
       cache: "no-store",
     });
     const data = response.status === 204 ? null : await response.json().catch(() => null);
-    if (!response.ok) return json("Não foi possível atualizar o usuário.", response.status, { details: data });
+    if (!response.ok) return json("Não foi possível atualizar o usuário.", response.status);
     return NextResponse.json({ ok: true });
   } catch {
     return json("Falha inesperada ao atualizar usuário.", 500);
