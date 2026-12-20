@@ -22,7 +22,7 @@ async function printDocument(title,rows,reservation){
  }catch{window.alert('Não foi possível gerar o documento PDF.')}
 }
 const financeRows=a=>[
- ['Valor contratado',a.contracted??a.summary.lodging],['Consumos adicionais',a.consumed??0],['Hospedagem',a.summary.lodging],['Produtos e serviços líquidos',a.summary.services],
+ ['Valor contratado',a.contracted??a.summary.lodging],['Consumos adicionais',a.consumed??null],['Hospedagem',a.summary.lodging],['Produtos e serviços líquidos',a.summary.services],
  ['Descontos sobre serviços',a.summary.service_discount],['Acréscimos sobre serviços',a.summary.service_surcharge],
  ['Total',a.total],['Pago',a.paid],['Saldo devedor',a.balance],['Saldo credor',a.credit]
 ];
@@ -30,7 +30,7 @@ const financeRows=a=>[
 export function StayAccount({unit,reservation,guests,writable,manage,onCheckout,onNewGuest,onOccupancy,opened=false,fixedActions=false,footerTarget,roomBusy=false,roomError,refreshAccount=0}) {
  const [open,setOpen]=useState(opened),[account,A]=useState(null),[methods,M]=useState({});
  const [busy,B]=useState(false),[error,E]=useState(''),[amount,V]=useState(''),[method,F]=useState('cash');
- const [reference,R]=useState(''),[notes,N]=useState(''),[reason,J]=useState(''),[payer,P]=useState(''),[payDate,PD]=useState('');
+ const [reference,R]=useState(''),[notes,N]=useState(''),[payer,P]=useState(''),[payDate,PD]=useState('');
  const [split,S]=useState({}),[showSplit,SS]=useState(false),[occupancy,O]=useState(null);
  const [reverse,X]=useState(null),[reverseReason,Y]=useState('');
  const pending=useRef(null);
@@ -53,7 +53,7 @@ export function StayAccount({unit,reservation,guests,writable,manage,onCheckout,
  async function act(action,values={}){
   if(busy||roomBusy)return;B(true);E('');
   try{
-   const key=JSON.stringify([action,values]);
+   const key=JSON.stringify([unit,reservationId,action,values]);
    if(pending.current?.key!==key)pending.current={key,id:crypto.randomUUID()};
    const next=await finance(unit,action,{reservation:reservationId,request_id:pending.current.id,...values});
    pending.current=null;A(next);
@@ -70,7 +70,7 @@ export function StayAccount({unit,reservation,guests,writable,manage,onCheckout,
  ];
  const outstanding=Number(account?.balance||0)>0;
  const accountReady=account!=null&&loadedScope===accountScope;
- const canCheckout=accountReady&&account.balance!=null&&Number(account.balance)===0;
+ const canCheckout=accountReady&&/^0+([.]0+)?$/.test(String(account.balance));
  const actions=fixedActions&&footerTarget&&editable?createPortal(<>
   <button type="button" onClick={()=>{E('');setActionWindow('payment');}} className="primary-button hotel-footer-pay" disabled={busy||roomBusy||!accountReady}>Registrar pagamento</button>
   <button type="button" className="primary-button hotel-footer-checkout" disabled={busy||roomBusy||!canCheckout}
@@ -147,15 +147,18 @@ export function StayAccount({unit,reservation,guests,writable,manage,onCheckout,
     <button type="button" className="ghost-button" disabled={busy} onClick={()=>act('occupants',occupancy)}>Salvar acompanhantes</button>
    </details>}
    {!fixedActions&&editable&&reservation.status==='occupied'&&<div className="hotel-actions">
-    {outstanding&&manage&&<label>Justificativa para saldo em aberto<input value={reason} maxLength={1000} onChange={e=>J(e.target.value)}/></label>}
-    <button type="button" className="primary-button" disabled={busy||(outstanding&&(!manage||!reason.trim()))}
-     onClick={()=>onCheckout(reason)}>Concluir check-out</button>
+    {outstanding&&<p role="status">Quite o saldo devedor antes do check-out.</p>}
+    <button type="button" className="primary-button" disabled={busy||roomBusy||!canCheckout}
+     onClick={()=>{if(canCheckout)onCheckout('')}}>Concluir check-out</button>
    </div>}
   </>}
  </section>;
 }
 
-export function HotelCash({unit,onUnitChange,management=false}){
+export function HotelCash(props){
+ return <CashView key={JSON.stringify([props.unit,props.management])} {...props}/>;
+}
+function CashView({unit,onUnitChange,management=false}){
  const [units,U]=useState([]),[data,D]=useState(null),[error,E]=useState(''),[busy,B]=useState(false);
  const [amount,A]=useState(''),[notes,N]=useState(''),[action,S]=useState('supply'),[since,F]=useState(''),[entryDetails,T]=useState(null),[page,setPage]=useState(0),[movementPage,setMovementPage]=useState(0);
  const pending=useRef(null);
@@ -183,7 +186,7 @@ export function HotelCash({unit,onUnitChange,management=false}){
   const seq=++requestSeq.current;E('');
 
   try{const d=await finance(unit,'cash_detail',{session:id,movement_page:index});
-   if(seq===requestSeq.current){setMovementPage(index);T({id,entries:d.entries,more:d.has_more});}}catch(e){E(e.message)}
+   if(seq===requestSeq.current){setMovementPage(index);T({id,entries:d.entries,more:d.has_more});}}catch(e){if(seq===requestSeq.current)E(e.message)}
  }
  async function post(next){
   if(busy||!ready)return;

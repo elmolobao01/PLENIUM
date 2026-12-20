@@ -16,15 +16,28 @@ export function indicators({rooms,reservations,orders,events=[],inventory=[],ext
  const duration=(a,b)=>a&&b?(Date.parse(b)-Date.parse(a))/60000:NaN;
  const good=a=>a.filter(n=>Number.isFinite(n)&&n>=0);
  const local=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'});
+ const byOrder=new Map();
+ for(const event of events){
+  if(!byOrder.has(event.order_id))byOrder.set(event.order_id,[]);
+  byOrder.get(event.order_id).push(event);
+ }
  const work=area=>{
   const done=ws.filter(w=>w.area===area&&w.status==='done'&&w.finished_at&&local.format(Date.parse(w.finished_at))>=from&&local.format(Date.parse(w.finished_at))<=to);
-  const histories=done.map(w=>events.filter(e=>e.order_id===w.id).sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)));
-  const active=histories.map(h=>{let start=null,total=0,segments=0;for(const e of h){if(e.action==='start'){if(start!==null)return NaN;start=e.created_at;}else if(['pause','finish','materials','provider','cancel'].includes(e.action)&&start!==null){const n=duration(start,e.created_at);if(!Number.isFinite(n)||n<0)return NaN;total+=n;segments++;start=null;}}return start===null&&segments&&h.some(e=>e.action==='finish')?total:NaN;});
-  const covered=histories.length>0&&histories.every(h=>h.some(e=>e.action==='finish'));
+  const histories=done.map(w=>byOrder.get(w.id)||[]);
+  
   const audits=done.map((w,i)=>workAudit(w,histories[i]));
+  const covered=audits.length>0&&audits.every(a=>a.executing!=null);
   const average=k=>mean(audits.map(x=>x[k]).filter(Number.isFinite));
-  return {suspended:average('suspended'),inspection:average('inspection'),execution:average('executing'),completed:done.length,minutes:mean(good(done.map(w=>duration(w.started_at,w.finished_at)))),waitMinutes:mean(good(done.map(w=>duration(w.created_at,w.started_at)))),activeMinutes:mean(good(active)),rework:covered?histories.filter(h=>h.some(e=>e.action==='reject')).length:null,inspected:covered?histories.filter(h=>h.some(e=>['approve','reject'].includes(e.action))).length:null};
+  return {suspended:average('suspended'),inspection:average('inspection'),execution:average('executing'),completed:done.length,minutes:mean(good(done.map(w=>duration(w.started_at,w.finished_at)))),waitMinutes:average('waiting'),reworkMinutes:average('rework'),reworkWait:average('reworkWait'),activeMinutes:mean(audits.filter(a=>a.executing!=null).map(a=>a.executing+a.rework)),rework:covered?histories.filter(h=>h.some(e=>['reject','reopen'].includes(e.action))).length:null,inspected:covered?histories.filter(h=>h.some(e=>['approve','reject'].includes(e.action))).length:null};
  };
- const lead=arrivals.filter(r=>r.created_at).map(r=>(day(r.arrival)-day(r.created_at.slice(0,10)))/step).filter(n=>Number.isFinite(n)&&n>=0);
- return {...inventoryMetrics({days:inventory,from,to,category,extras,stays,arrivals,revenue:missing?null:revenue}),sold,revenue:missing?null:revenue,missing,adr:missing?null:ratio(revenue,sold),arrivals:arrivals.length,cancelled:arrivals.filter(r=>r.status==='cancelled').length,cancelRate:ratio(arrivals.filter(r=>r.status==='cancelled').length,arrivals.length),lead:mean(lead),stay:mean(completed.map(r=>(day(r.departure)-day(r.arrival))/step)),completed:completed.length,cleaning:work('cleaning'),maintenance:work('maintenance'),series};
+ const lead=arrivals.filter(r=>r.created_at).map(r=>(day(r.arrival)-day(local.format(Date.parse(r.created_at))))/step).filter(n=>Number.isFinite(n)&&n>=0);
+ const metrics=inventoryMetrics({days:inventory,from,to,category,extras,stays,arrivals,revenue:missing?null:revenue});
+ const contracted=rs.filter(r=>['reserved','occupied','checkout'].includes(r.status));
+ let booked=0,consistent=metrics.capacity>0&&!category;
+ for(const d of metrics.inventory){
+  const night=contracted.filter(r=>r.arrival<=d.day&&d.day<r.departure);
+  if(night.length>d.rooms-d.unavailable||new Set(night.map(x=>x.room_id)).size!==night.length)consistent=false;
+  booked+=night.length;
+ }
+ return {...metrics,commercial:consistent?booked/metrics.capacity:null,sold,revenue:missing?null:revenue,missing,adr:missing?null:ratio(revenue,sold),arrivals:arrivals.length,cancelled:arrivals.filter(r=>r.status==='cancelled').length,cancelRate:ratio(arrivals.filter(r=>r.status==='cancelled').length,arrivals.length),lead:mean(lead),stay:mean(completed.map(r=>(day(r.departure)-day(r.arrival))/step)),completed:completed.length,cleaning:work('cleaning'),maintenance:work('maintenance'),series};
 }

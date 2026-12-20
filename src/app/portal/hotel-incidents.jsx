@@ -98,7 +98,7 @@ export default function HotelIncidents({unit,onUnitChange,onSaved}){
     <thead><tr><th>Data e hora</th><th>Acomodação</th><th>Operação</th><th>Detalhes</th></tr></thead>
     <tbody>{displayed.map(event=><tr key={event.id}>
      <td>{dateFormat.format(new Date(event.created_at))}</td><td>{event.room_name}</td>
-     <td>{eventLabels[event.action]}</td><td>{event.operation_detail?.reason||'—'}
+     <td>{eventLabels[event.action]}<br/><small>{event.actor_name}</small></td><td>{event.operation_detail?.reason||'—'}
       {event.orders?.map(o=><button key={o.id} type="button" className="ghost-button" onClick={()=>O({...o,room_name:event.room_name})}>Abrir ordem {o.order_number?'#'+o.order_number:o.title}</button>)}{event.operation_detail?.blocking&&<small>Impediu a liberação</small>}</td>
     </tr>)}</tbody>
    </table></div>}

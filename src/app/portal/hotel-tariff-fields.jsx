@@ -1,5 +1,5 @@
 "use client";
-export const hotelMoney=n=>Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+export const hotelMoney=n=>n==null||!String(n).trim()||!Number.isFinite(+n)?"—":Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const days=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
 const priorities=[
  ['standard','Padrão',0],['low','Baixa',10],['normal','Normal',20],
