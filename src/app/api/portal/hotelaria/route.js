@@ -81,7 +81,7 @@ async function execute(request, mark) {
       }else if(['Limpeza e Governança','Manutenção'].includes(group)){
         items=await all('nexus_hotel_work_orders','id,title,room_id,status,created_at,started_at,finished_at,assignee,priority',{area:`eq.${group==='Manutenção'?'maintenance':'cleaning'}`,created_at:`gte.${start}`,and:`(created_at.lt.${end})`});const rooms=await all('nexus_hotel_rooms','id,name');const rm=new Map(rooms.map(x=>[x.id,x.name]));const actors=[...new Set(items.map(x=>x.assignee).filter(Boolean))];const names=[];for(let i=0;i<actors.length;i+=40)names.push(...await rows(`nexus_user_profiles?organization_id=eq.${org}&user_id=in.(${actors.slice(i,i+40).join(',')})&select=user_id,full_name`));items=items.map(x=>({...x,room:rm.get(x.room_id),responsible:names.find(n=>n.user_id===x.assignee)?.full_name,duration:x.started_at&&x.finished_at?Math.round((Date.parse(x.finished_at)-Date.parse(x.started_at))/60000):null}));note='Ordens por data de criação.';
       }else if(group==='Ocorrências'){
-        const d=await rpc('nexus_hotel_incidents_list',{});items=(d.events||[]).filter(x=>Date.parse(x.created_at)>=Date.parse(start)&&Date.parse(x.created_at)<Date.parse(end)).map(x=>({id:x.id,created_at:x.created_at,room:x.room_name,status:x.action,reason:x.operation_detail?.reason}));note='Até 100 ocorrências mais recentes da unidade, filtradas pelo período.';
+        const rooms=await all('nexus_hotel_rooms','id,name'); const rm=new Map(rooms.map(r=>[r.id,r.name])); const events=[]; for(let i=0;i<rooms.length;i+=40){const ids=rooms.slice(i,i+40).map(r=>r.id).join(','); for(let offset=0;;offset+=500){const params=new URLSearchParams({select:'id,room_id,action,created_at,operation_detail',room_id:`in.(${ids})`,action:'in.(room_incident,maintenance_progress,resolve_incident)',created_at:`gte.${start}`,and:`(created_at.lt.${end})`,order:'created_at.desc,id.desc',limit:'500',offset:String(offset)});const batch=await rows(`nexus_hotel_room_events?${params}`);events.push(...batch);if(batch.length<500)break;if(offset>=49500)throw Error('Volume excedido; reduza o período.');}} items=events.map(x=>({id:x.id,created_at:x.created_at,room:rm.get(x.room_id),status:x.action,reason:x.operation_detail?.reason})).sort((a,b)=>b.created_at.localeCompare(a.created_at));note='Histórico de ocorrências no período selecionado.';
       }else return reply({message:'Relatório inválido.'},400);
       return reply({units,unit,items,note,...details});
     }
@@ -198,6 +198,7 @@ async function execute(request, mark) {
         result.code==='22P02'?'Informe um valor monetário válido.':
         result.code==='42P10'&&b.action==='cash_open'?'A abertura do caixa está indisponível por uma inconsistência na configuração do banco.':
         'Operação financeira indisponível.'},400);}
+      if(result.sessions) result.sessions=result.sessions.map(session=>({...session,actor_name:session.actor_name||(session.actor===user.id?(user.user_metadata?.full_name||user.user_metadata?.name||null):null)}));
       return reply({...result,writable,manage:manageCatalog, ...(result.sessions?{operatorId:user.id}:{})});
     }
     if(kind==='catalog') {
