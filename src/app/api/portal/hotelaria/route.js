@@ -1,3 +1,4 @@
+import {coverageStart} from "../../../portal/hotel-coverage.mjs";
 import {profileNames,operatorLabel} from "../../../portal/hotel-identity.mjs";
 import { workAudit,elapsed,localBoundary } from "../../../portal/hotel-audit.mjs";
 import { accountReport } from "../../../portal/hotel-report-model.mjs";
@@ -46,6 +47,7 @@ async function execute(request, mark) {
     if(!units.some(u=>u.id===unit)) return reply({message:'Unidade não autorizada.'},403);
     if(request.method!=='GET'&&request.headers.get('origin')!==new URL(request.url).origin)
       return reply({message:'Origem inválida.'},403);
+    if(request.method==='GET'&&!q.get('unit')&&q.get('resolveOnly')==='1'&&['reports','indicators'].includes(kind))return reply({units,unit});
     const filter=`organization_id=eq.${org}&unit_id=eq.${encodeURIComponent(unit)}`;
     const uuid=id=>typeof id==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id);
     async function directory(values){
@@ -68,7 +70,8 @@ async function execute(request, mark) {
       if(request.method!=='GET')return reply({message:'Consulta somente para leitura.'},405);
       const from=q.get('from'),to=q.get('to'),group=q.get('group');
       if(!validDate(from)||!validDate(to)||from>to||(Date.parse(to)-Date.parse(from))/86400000>365)return reply({message:'Informe um período válido de até 366 dias.'},400);
-      const policy=await rpc('nexus_hotel_policy_manage',{p_data:{}});
+      const summary=group==='Financeiro'&&q.get('summary')==='1';
+      const policy=summary?{}:await rpc('nexus_hotel_policy_manage',{p_data:{}});
       const zone=policy.config?.timezone||'America/Bahia';
       const start=localBoundary(from,zone),end=localBoundary(new Date(Date.parse(to)+86400000).toISOString().slice(0,10),zone);
       async function all(table,select,extra={}){
@@ -93,7 +96,7 @@ async function execute(request, mark) {
         if(!Object.hasOwn(filters,mode))return reply({message:'Filtro inválido.'},400);
         const [rs,rooms,guests]=await Promise.all([all('nexus_hotel_reservations','id,room_id,guest_id,arrival,departure,actual_checkin_at,actual_checkout_at,status,tariff_total',filters[mode]),all('nexus_hotel_rooms','id,name,category'),all('nexus_hotel_guests','id,name')]);
         const rm=new Map(rooms.map(x=>[x.id,x])),gm=new Map(guests.map(x=>[x.id,x.name]));
-        items=rs.filter(x=>group==='Reservas'?x.arrival>=from: ['occupied','checkout'].includes(x.status)).map(x=>({id:x.id,guest:gm.get(x.guest_id),room:rm.get(x.room_id)?.name,category:rm.get(x.room_id)?.category,arrival:x.arrival,departure:x.departure,actual_checkin_at:x.actual_checkin_at,actual_checkout_at:x.actual_checkout_at,status:x.status,total:x.tariff_total,nights:(Date.parse(x.departure)-Date.parse(x.arrival))/86400000,hours:x.actual_checkout_at&&elapsed(x.actual_checkin_at,x.actual_checkout_at)!=null?+(elapsed(x.actual_checkin_at,x.actual_checkout_at)/60).toFixed(2):null}));
+        items=rs.filter(x=>group==='Reservas'?x.arrival>=from: ['occupied','checkout'].includes(x.status)).map(x=>({id:x.id,guest:gm.get(x.guest_id),room:rm.get(x.room_id)?.name,category:rm.get(x.room_id)?.category,arrival:x.arrival,departure:x.departure,actual_checkin_at:x.actual_checkin_at,actual_checkout_at:x.actual_checkout_at,status:x.status,total:x.tariff_total,nights:(Date.parse(x.departure)-Date.parse(x.arrival))/86400000,hours:x.actual_checkout_at&&elapsed(x.actual_checkin_at,x.actual_checkout_at)!=null?elapsed(x.actual_checkin_at,x.actual_checkout_at)/60:null}));
         note=group==='Reservas'?'Reservas por chegada prevista.':'Noites contratadas e horas efetivas entre registros de entrada e saída. Datas efetivas no fuso da unidade.';
       }else if(group==='Hóspedes'){
         const [guests,rs]=await Promise.all([all('nexus_hotel_guests','id,name'),all('nexus_hotel_reservations','id,guest_id,arrival,departure,status,occupancy_snapshot',{arrival:`gte.${from}`,and:`(arrival.lte.${to})`})]);
@@ -107,13 +110,18 @@ async function execute(request, mark) {
       }else if(group==='Acomodações'){
         items=await all('nexus_hotel_rooms','id,name,category,accommodation_type,occupancy_type,floor,capacity');items.sort((a,b)=>String(a.name).localeCompare(String(b.name),'pt-BR',{numeric:true}));note='Inventário cadastral atual; não representa disponibilidade histórica.';
       }else if(group==='Financeiro'){
-        const accounts=[],methods=new Map();
+        const accounts=[],methods=new Map();let overview=null;
         // A conferência já existente aceita até 93 dias por consulta.
         for(let cursor=Date.parse(from);cursor<=Date.parse(to);cursor+=93*86400000){
           const d=await rpc('nexus_hotel_financial_conference',{p_action:'overview',p_data:{
            from:new Date(cursor).toISOString().slice(0,10),to:new Date(Math.min(Date.parse(to),cursor+92*86400000)).toISOString().slice(0,10)}});
           if(!Array.isArray(d.accounts))throw Error('Contas indisponíveis');
           accounts.push(...d.accounts);
+          if(summary){
+            if(Date.parse(to)-Date.parse(from)<=92*86400000)
+              overview={from,to,receipts:{net:d.receipts?.net},totals:{lodging:d.totals?.lodging,services:d.totals?.services,balance:d.totals?.balance}};
+            continue;
+          }
           for(const m of d.methods||[]){
             const row=methods.get(m.method)||{method:m.method,label:m.label,received:0,reversed:0,net:0};
             for(const k of ['received','reversed','net']){
@@ -124,7 +132,24 @@ async function execute(request, mark) {
         }
         if(new Set(accounts.map(x=>x.id)).size!==accounts.length) return reply({message:'Contas repetidas na conferência. Revise o período antes de exportar.'},409);
         accounts.sort((a,b)=>b.exit_day.localeCompare(a.exit_day));
-        const reports=[];for(let i=0;i<accounts.length;i+=6){reports.push(...await Promise.all(accounts.slice(i,i+6).map(async row=>accountReport(row,await rpc('nexus_hotel_finance',{p_action:'account',p_data:{reservation:row.id}})))));}
+        // Mesma precedência de nexus_hotel_account. Sem fotografia, consultar a RPC original.
+        const reports=[];
+        for(let i=0;i<accounts.length;i+=40){
+          const batch=accounts.slice(i,i+40),ids=batch.map(x=>x.id).filter(uuid);
+          const snapshots=new Map();
+          if(ids.length){
+            const rows=await all('nexus_hotel_reservations','id,account_snapshot',{id:'in.('+ids.join(',')+')'});
+            for(const r of rows)if(r.account_snapshot)snapshots.set(r.id,r.account_snapshot);
+          }
+          for(let j=0;j<batch.length;j+=6){
+            reports.push(...await Promise.all(batch.slice(j,j+6).map(async row=>{
+              const account=snapshots.get(row.id)??await rpc('nexus_hotel_finance',{p_action:'account',p_data:{reservation:row.id}});
+              const report=accountReport(row,account);
+              return summary?{products:report.row.products,services:report.row.services}:report;
+            })));
+          }
+        }
+        if(summary)return reply({unit,items:reports,overview});
         items=reports.map(r=>r.row);details={entries:reports.flatMap(r=>r.entries),payments:reports.flatMap(r=>r.payments),methods:[...methods.values()]};note='Contas com saída no período; consumos e serviços líquidos, sem duplicar inclusões. Recebimentos das contas não equivalem ao fluxo de caixa do período.';
       }else if(group==='Caixa'){
         const sessions=[],seen=new Set();
@@ -177,11 +202,22 @@ async function execute(request, mark) {
           if(!r.ok)throw Error('Consulta de indicadores indisponível');const page=await r.json();if(!Array.isArray(page))throw Error('Consulta inválida');result.push(...page);if(page.length<500)return result;
         }throw Error('Volume excedido; reduza o período.');
       }
-      const audit=await fetch(base+'/rest/v1/rpc/nexus_hotel_983_inventory',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,p_from:previous.from,p_to:to,p_category:category}),cache:'no-store'});
-      if(!audit.ok)return reply({message:'Confira a migração do inventário 9.8.3.'},503);
-      const {days,timezone:zone,version}=await audit.json();
-      // Não atribuir cobertura comercial à série antiga.
+      async function inventoryPeriod(start,end,scope){
+        const audit=await fetch(base+'/rest/v1/rpc/nexus_hotel_983_inventory',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,p_from:start,p_to:end,p_category:scope}),cache:'no-store'});
+        if(!audit.ok)throw Error('Inventário indisponível');
+        return audit.json();
+      }
+      const result=await inventoryPeriod(previous.from,to,category).catch(()=>null);
+      if(!result)return reply({message:'Confira a migração do inventário 10.1.'},503);
+      const {days,timezone:zone,version}=result;
       const inventory=days.map(d=>({...d,complete:version==='10.1'&&d.complete===true}));
+      const coverage=version!=='10.1'?null:rows(`nexus_hotel_inventory_observations?${filter}&maintenance_windows=not.is.null&select=observed_at&order=observed_at.asc,id.asc&limit=1`)
+        .then(([first])=>coverageStart({stamp:first?.observed_at,zone,from:previous.from,to,category,days:inventory,
+          read:async(a,b)=>{
+            const d=await inventoryPeriod(a,b,'');
+            if(d.version!=='10.1')throw Error('Versão de inventário incompatível');
+            return d.days;
+          }})).catch(()=>null);
       const [rooms,reservations,orders]=await Promise.all([
         all('nexus_hotel_rooms','id,category'),
         all('nexus_hotel_reservations','id,room_id,guest_id,arrival,departure,status,created_at,tariff_nights',`&arrival=lte.${to}&departure=gte.${previous.from}`),
@@ -203,7 +239,7 @@ async function execute(request, mark) {
       }
       const categories=[...new Set(rooms.map(r=>r.category).filter(Boolean))].sort();
       if(category&&!categories.includes(category))return reply({message:'Categoria inválida.'},400);
-      return reply({units,unit,categories,current:indicators({inventory,zone,extras,rooms,reservations,orders,events,from,to,category}),previous:indicators({inventory,zone,extras,rooms,reservations,orders,events,...previous,category}),previousPeriod:previous});
+      return reply({units,unit,zone,categories,coverageStart:await coverage,current:indicators({inventory,zone,extras,rooms,reservations,orders,events,from,to,category}),previous:indicators({inventory,zone,extras,rooms,reservations,orders,events,...previous,category}),previousPeriod:previous});
     }
     async function catalog(action,data={}) {
       const editCategory=action==='edit'&&data.kind==='category';
@@ -438,8 +474,9 @@ async function execute(request, mark) {
       }
       if(reading&&action==='list'&&result.orders?.length){
         const ids=result.orders.map(x=>x.id).filter(uuid);
-        const records=ids.length?await rows(`nexus_hotel_work_orders?${filter}&id=in.(${ids.join(',')})&select=id,responsible_names`):[];
-        result.orders=await responsible(result.orders.map(x=>({...x,responsible_names:records.find(r=>r.id===x.id)?.responsible_names})));
+        const records=ids.length?await rows(`nexus_hotel_work_orders?${filter}&id=in.(${ids.join(',')})&select=id,responsible_names,block_from,block_until`):[];
+        const byId=new Map(records.map(record=>[record.id,record]));
+        result.orders=await responsible(result.orders.map(x=>({...x,...byId.get(x.id)})));
       }
       const history=Array.isArray(result)?result:result.history;
       if(reading&&action==='history'&&history?.length){
