@@ -6,8 +6,12 @@ export default function HotelActionDialog({title,onClose,busy,children,wide=fals
  const titleId=useId();
  useEffect(()=>{
   const node=dialog.current;
+  const trigger=document.activeElement;
   node.showModal();
-  return()=>{if(node.open)node.close();};
+  return()=>{
+   if(node.open)node.close();
+   if(trigger?.isConnected&&document.activeElement===document.body)trigger.focus({preventScroll:true});
+  };
  },[]);
  return <dialog ref={dialog} className={'hotel-guest-modal hotel-action-dialog'+(wide?' hotel-work-wide':'')} aria-labelledby={titleId}
   onCancel={event=>{event.preventDefault();event.stopPropagation();if(!busy)onClose();}}>

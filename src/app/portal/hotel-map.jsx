@@ -67,7 +67,8 @@ function BlockedRoomPanel({room,unit,day,zone,events}){
  },[panel,room.id,unit,day,zone]);
  const format=value=>value==='infinity'?'Sem previsão':value?new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:zone}).format(new Date(value)):'Não informado';
  return <section className="hotel-blocked-content">
-  <div className="hotel-blocked-status"><span aria-hidden="true"/>Bloqueada para manutenção</div>
+  <div className="hotel-blocked-status"><span aria-hidden="true"/>Reservas bloqueadas por manutenção</div>
+  <p>Estado físico atual · {states[room.state]?.[0]||"Não informado"}</p>
   <p className="hotel-room-meta">{[room.category,room.occupancy_type,room.accommodation_type,room.floor].filter(Boolean).join(' · ')} · Capacidade {room.capacity}</p>
   <div className="hotel-blocked-message" role="status"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-7 7a2.1 2.1 0 0 1-3-3l7-7a6 6 0 0 1 7.9-7.9z"/></svg><div><strong>Bloqueio de manutenção vigente</strong><p>A acomodação está indisponível para reservas no período selecionado.</p></div></div>
   <div className="hotel-blocked-actions"><button type="button" aria-expanded={panel==='orders'} onClick={()=>setPanel(panel==='orders'?'':'orders')}>Consultar ordem de serviço</button><button type="button" aria-expanded={panel==='history'} onClick={()=>setPanel(panel==='history'?'':'history')}>Histórico operacional</button></div>
@@ -158,8 +159,9 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   }).then(async response=>{
    const detail=await response.json();if(!response.ok)throw Error(detail.message);
    if(controller.signal.aborted)return;
+   if(detail.room?.id!==selected||!Array.isArray(detail.reservations))throw Error('Detalhes incompletos. Atualize o mapa.');
    setEvents(detail.events||[]);
-   D(prev=>prev&&({...prev,rooms:prev.rooms.map(x=>x.id===selected?detail.room:x),
+   D(prev=>prev&&({...prev,rooms:prev.rooms.map(x=>x.id===selected?{...x,...detail.room}:x),
     reservations:[...prev.reservations.filter(r=>r.room_id!==selected),...detail.reservations]}));
   }).catch(e=>{if(!controller.signal.aborted)E(e.message)});
   return()=>controller.abort();

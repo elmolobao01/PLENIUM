@@ -24,7 +24,7 @@ export function workAudit(order,events){
   phase=next;since=at;complete=next==='done';
  }
  if(!started||!complete||invalid||order.status!=='done')for(const k in times)times[k]=null;
- else for(const k in times)times[k]=Math.round(times[k]*100)/100;
+
  const cost=charges.length&&charges.every(c=>/^\d+(\.\d{1,2})?$/.test(c))?charges.reduce((sum,c)=>sum+Math.round(Number(c)*100),0)/100:null;
  const stop=order.finished_at;
  return {...times,cost,materials:parts.join(' • ')||null,solutions:services.join(' • ')||null,

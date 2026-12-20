@@ -155,6 +155,10 @@ export function StayAccount({unit,reservation,guests,writable,manage,onCheckout,
  </section>;
 }
 
+function ReceiptMethod({method,children}){
+ const type=method==='cash'?'Físico':['credit','debit','pix','transfer'].includes(method)?'Eletrônico':null;
+ return <span className="hotel-receipt" data-type={type}>{type&&<small>{type}</small>}{children||'—'}</span>;
+}
 export function HotelCash(props){
  return <CashView key={JSON.stringify([props.unit,props.management])} {...props}/>;
 }
@@ -210,7 +214,7 @@ function CashView({unit,onUnitChange,management=false}){
   {error&&<p role="alert">{error}</p>}
   {management?<><label>Saídas desde<input type="date" value={since} onChange={e=>F(e.target.value)}/></label>
    <div className="hotel-table-scroll"><table><thead><tr><th>Saída</th><th>Hospedagem</th><th>Produtos e serviços</th><th>Recebido</th><th>A receber</th><th>Crédito</th></tr></thead>
-    <tbody>{data?.accounts?.map(r=><tr key={r.id}><td>{r.departure}</td><td>{money(r.account.summary.lodging)}</td>
+    <tbody>{data?.accounts?.map(r=><tr key={r.id}><td>{r.departure?.split('-').reverse().join('/')||'—'}</td><td>{money(r.account.summary.lodging)}</td>
      <td>{money(r.account.summary.services)}</td><td>{money(r.account.paid)}</td><td>{money(r.account.balance)}</td><td>{money(r.account.credit)}</td></tr>)}</tbody>
    </table></div><h3>Conferência de recebimentos por forma</h3>
    <ul>{data?.reconciliation?.map(row=><li key={row.method}>
@@ -232,13 +236,13 @@ function CashView({unit,onUnitChange,management=false}){
    </form>}
    <h3>Histórico de caixas</h3>
    {!data.sessions?.length&&<p>Nenhum caixa registrado nesta unidade.</p>}
-   <div className="hotel-table-scroll"><table><thead><tr><th>Abertura</th><th>Operador</th><th>Situação</th><th>Dinheiro esperado</th><th>Diferença</th><th>Conferência por forma</th><th>Movimentos</th></tr></thead>
+   <div className="hotel-table-scroll"><table><thead><tr><th>Abertura (hora local)</th><th>Operador</th><th>Situação</th><th>Dinheiro esperado</th><th>Diferença</th><th>Conferência por forma</th><th>Movimentos</th></tr></thead>
     <tbody>{data.sessions?.map(s=><tr key={s.id}><td>{new Date(s.created_at).toLocaleString('pt-BR')}</td><td>{s.actor_name||'Operador não identificado'}</td>
-     <td>{s.closed_at?'Fechado':'Aberto'}</td><td>{money(s.expected_cash)}</td><td>{s.difference==null?'—':money(s.difference)}</td>
-     <td>{Object.entries(s.methods||{}).map(([k,v])=><div key={k}>{data.methods[k]||k} · {money(v)}</div>)}</td>
+     <td data-closed={!!s.closed_at}>{s.closed_at?'Fechado':'Aberto'}</td><td>{money(s.expected_cash)}</td><td>{s.difference==null?'—':money(s.difference)}</td>
+     <td>{Object.entries(s.methods||{}).map(([k,v])=><ReceiptMethod key={k} method={k}>{data.methods[k]||k} · {money(v)}</ReceiptMethod>)}</td>
      <td><button type="button" className="ghost-button" onClick={()=>detail(s.id)}>Ver movimentos</button></td></tr>)}</tbody>
    </table></div>
-   <div><button className="ghost-button" disabled={page===0||busy} onClick={()=>setPage(p=>p-1)}>Anterior</button> <span>Página {page+1}</span> <button className="ghost-button" disabled={!data.has_more||busy} onClick={()=>setPage(p=>p+1)}>Próxima</button></div>{entryDetails&&<section><h3>Movimentos do caixa</h3><div className="hotel-table-scroll"><table><thead><tr><th>Data</th><th>Operador</th><th>Operação</th><th>Forma</th><th>Valor</th><th>Observação</th></tr></thead><tbody>{entryDetails.entries.map(e=><tr key={e.id}><td>{String(e.payment_date||'').slice(0,10).split('-').reverse().join('/')||'—'}</td><td>{e.actor_name}</td><td>{({payment:'Recebimento',reverse:'Estorno',supply:'Suprimento',withdrawal:'Sangria'})[e.kind]||e.kind}</td><td>{data.methods[e.method]||e.method}</td><td>{money(e.amount)}</td><td>{e.notes||'—'}</td></tr>)}</tbody></table></div><div className="hotel-actions"><button className="ghost-button" disabled={!movementPage} onClick={()=>detail(entryDetails.id,movementPage-1)}>Anterior</button><span>Página {movementPage+1}</span><button className="ghost-button" disabled={!entryDetails.more} onClick={()=>detail(entryDetails.id,movementPage+1)}>Próxima</button></div></section>}
+   <div><button className="ghost-button" disabled={page===0||busy} onClick={()=>setPage(p=>p-1)}>Anterior</button> <span>Página {page+1}</span> <button className="ghost-button" disabled={!data.has_more||busy} onClick={()=>setPage(p=>p+1)}>Próxima</button></div>{entryDetails&&<section><h3>Movimentos do caixa</h3><div className="hotel-table-scroll"><table><thead><tr><th>Data do movimento</th><th>Registro (hora local)</th><th>Operador</th><th>Operação</th><th>Forma</th><th>Valor</th><th>Observação</th></tr></thead><tbody>{entryDetails.entries.map(e=><tr key={e.id}><td>{String(e.payment_date||'').slice(0,10).split('-').reverse().join('/')||'—'}</td><td>{e.created_at?new Date(e.created_at).toLocaleString('pt-BR'):'—'}</td><td>{e.actor_name||"Operador não identificado"}</td><td>{({payment:'Recebimento',reverse:'Estorno',supply:'Suprimento',withdrawal:'Sangria'})[e.kind]||e.kind}</td><td><ReceiptMethod method={e.method}>{data.methods[e.method]||e.method}</ReceiptMethod></td><td>{money(e.amount)}</td><td>{e.notes||'—'}</td></tr>)}</tbody></table></div><div className="hotel-actions"><button className="ghost-button" disabled={!movementPage} onClick={()=>detail(entryDetails.id,movementPage-1)}>Anterior</button><span>Página {movementPage+1}</span><button className="ghost-button" disabled={!entryDetails.more} onClick={()=>detail(entryDetails.id,movementPage+1)}>Próxima</button></div></section>}
   </>}
  </section>;
 }

@@ -1,31 +1,46 @@
 'use client';
-import {useState} from 'react';
+import {useMemo,useState} from 'react';
 import {addDay,localDay,calendarCell} from './hotel-calendar-model.mjs';
 const labels={available:'Disponível',reserved:'Reservado',occupied:'Ocupado',maintenance:'Manutenção',cleaning:'Limpeza / inspeção',unverified:'Não apurada',past:'Data passada'};
 export default function HotelCalendar({data,onCell,busy}){
  const zone=data?.policy?.timezone||'America/Bahia',today=data?.today||localDay(new Date(),zone);
  const [start,S]=useState(''),[length,L]=useState(15),[search,Q]=useState('');
  const first=start||today,days=Array.from({length},(_,i)=>addDay(first,i));
- const rooms=(data?.rooms||[]).filter(r=>[r.name,r.category,r.floor].join(' ').toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR')));
- const categories=[...new Set(rooms.map(r=>r.category||'Sem categoria'))];
- const byRoom=new Map();for(const b of data?.reservations||[]){const list=byRoom.get(b.room_id)||[];list.push(b);byRoom.set(b.room_id,list);}
- const guests=new Map((data?.guests||[]).map(g=>[g.id,g.name]));
+ const grouped=useMemo(()=>{
+  const groups=new Map(),term=search.trim().toLocaleLowerCase('pt-BR');
+  for(const room of data?.rooms||[]){
+   if(![room.name,room.category,room.floor].join(' ').toLocaleLowerCase('pt-BR').includes(term))continue;
+   const key=room.category||'Sem categoria';
+   if(!groups.has(key))groups.set(key,[]);
+   groups.get(key).push(room);
+  }
+  return groups;
+ },[data?.rooms,search]);
+ const byRoom=useMemo(()=>{
+  const rows=new Map();
+  for(const b of data?.reservations||[]){
+   if(!rows.has(b.room_id))rows.set(b.room_id,[]);
+   rows.get(b.room_id).push(b);
+  }
+  return rows;
+ },[data?.reservations]);
+ const guests=useMemo(()=>new Map((data?.guests||[]).map(g=>[g.id,g.name])),[data?.guests]);
  const fmt=d=>d.split('-').reverse().join('/');
  return <section className="hotel-calendar"><div className="hotel-calendar-tools">
  <button type="button" onClick={()=>S(addDay(first,-length))} aria-label="Período anterior">‹</button><button type="button" onClick={()=>S(today)}>Hoje</button><button type="button" onClick={()=>S(addDay(first,length))} aria-label="Próximo período">›</button>
  <label>Início <input type="date" value={first} onChange={e=>S(e.target.value)}/></label><label>Visualização <select value={length} onChange={e=>L(Number(e.target.value))}>{[7,15,30].map(n=><option key={n} value={n}>{n} dias</option>)}</select></label><label>Pesquisar <input value={search} onChange={e=>Q(e.target.value)} placeholder="Acomodação ou categoria"/></label></div>
  <p>{fmt(first)} a {fmt(days.at(-1))} · Clique em uma data para reservar ou consultar.</p>
  <div className="hotel-calendar-legend">{Object.entries(labels).map(([k,v])=><span key={k}><i data-state={k}/>{v}</span>)}</div>
- <div className="hotel-calendar-scroll"><table><thead><tr><th scope="col">Acomodação</th>{days.map(d=><th scope="col" key={d} data-today={d===today} data-weekend={[0,6].includes(new Date(d+'T00:00:00Z').getUTCDay())}><small>{new Intl.DateTimeFormat('pt-BR',{weekday:'short',timeZone:'UTC'}).format(new Date(d+'T00:00:00Z'))}</small><br/>{d.slice(8)}/{d.slice(5,7)}</th>)}</tr></thead><tbody>
- {categories.map(cat=><Category key={cat} {...{cat,rooms,days,today,zone,byRoom,guests,onCell,busy,data}}/>)}
- </tbody></table></div>{!rooms.length&&<p>Nenhuma acomodação encontrada.</p>}<small>Disponibilidade indicativa; a confirmação é validada pelo motor de reservas. A saída não ocupa a noite seguinte.</small></section>;
+ <div className="hotel-calendar-scroll" tabIndex={0} role="region" aria-label="Disponibilidade por acomodação e data"><table><thead><tr><th scope="col">Acomodação</th>{days.map(d=><th scope="col" key={d} data-today={d===today} data-weekend={[0,6].includes(new Date(d+'T00:00:00Z').getUTCDay())}><small>{new Intl.DateTimeFormat('pt-BR',{weekday:'short',timeZone:'UTC'}).format(new Date(d+'T00:00:00Z'))}</small><br/>{d.slice(8)}/{d.slice(5,7)}</th>)}</tr></thead><tbody>
+ {[...grouped].map(([cat,rooms])=><Category key={cat} {...{cat,rooms,days,today,zone,byRoom,guests,onCell,busy,data}}/>)}
+ </tbody></table></div>{!grouped.size&&<p>Nenhuma acomodação encontrada.</p>}<small>Disponibilidade indicativa; a confirmação é validada pelo motor de reservas. A saída não ocupa a noite seguinte.</small></section>;
 }
 function Category({cat,rooms,days,today,zone,byRoom,guests,onCell,busy,data}){
- return <><tr className="hotel-calendar-category"><th scope="row">{cat}</th>{days.map(d=><td key={d}/>)}</tr>{rooms.filter(r=>(r.category||'Sem categoria')===cat).map(room=>{
+ return <><tr className="hotel-calendar-category"><th scope="row">{cat}</th>{days.map(d=><td key={d}/>)}</tr>{rooms.map(room=>{
  const cells=days.map(d=>calendarCell(room,byRoom.get(room.id)||[],d,today,zone));
  return <tr key={room.id}><th scope="row">{room.name}<small>{room.floor}</small></th>{cells.map((cell,i)=>{
  const b=cell.booking,previous=cells[i-1],next=cells[i+1],same=c=>b&&c?.booking?.id===b.id;
  const name=b&&(b.guest_name||guests.get(b.guest_id)||'Hóspede');
- return <td key={days[i]} data-today={days[i]===today}><button type="button" data-state={cell.state} data-join-left={!!same(previous)} data-join-right={!!same(next)} disabled={busy||cell.state==='past'||cell.state==='available'&&!data?.writable} title={`${room.name} · ${days[i]} · ${labels[cell.state]}${name?' · '+name:''}${cell.blocked?' · conflito de manutenção':''}`} aria-label={`${room.name}, ${days[i]}, ${labels[cell.state]}${name?', '+name:''}`} onClick={()=>onCell(room,days[i],cell)}>{b?!same(previous)?name:cell.blocked?'!':'':cell.state==='available'?'+':cell.state==='maintenance'?'M':cell.state==='past'?'—':'•'}</button></td>;
+ return <td key={days[i]} data-today={days[i]===today}><button type="button" data-state={cell.state} data-conflict={cell.blocked||undefined} data-join-left={!!same(previous)} data-join-right={!!same(next)} disabled={busy||cell.state==='past'||cell.state==='available'&&!data?.writable} title={`${room.name} · ${days[i]} · ${labels[cell.state]}${name?' · '+name:''}${cell.blocked?' · conflito de manutenção':''}`} aria-label={`${room.name}, ${days[i]}, ${labels[cell.state]}${name?', '+name:''}${cell.blocked?', conflito de manutenção':''}`} onClick={()=>onCell(room,days[i],cell)}>{b?!same(previous)?(cell.blocked?'! '+name:name):cell.blocked?'!':'':cell.state==='available'?'+':cell.state==='maintenance'?'M':cell.state==='past'?'—':'•'}</button></td>;
  })}</tr>})}</>;
 }

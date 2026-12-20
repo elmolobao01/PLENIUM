@@ -1,7 +1,8 @@
 "use client";
 
-import {CatalogWorkspace} from './hotel-work-catalog';
-import HotelWork from './hotel-work';
+function HotelLoading(){return <section role="status" className="client-panel">Carregando Hotelaria…</section>}
+const CatalogWorkspace=dynamic(()=>import('./hotel-work-catalog').then(m=>m.CatalogWorkspace),{loading:HotelLoading});
+const HotelWork=dynamic(()=>import('./hotel-work'),{loading:HotelLoading});
 import { useEffect, useState, useRef } from "react";
 import dynamic from "next/dynamic";
 import {usePortalSession} from "./single-tab";
@@ -14,24 +15,25 @@ import ChatbotWallet from "../components/chatbot-wallet";
 import PortalConversationCenter from "../components/chatbot-conversation-center";
 import ChatbotSettings from "./chatbot-settings";
 const Financeiro = dynamic(() => import("./financeiro"), { loading: () => <section className="client-panel">Carregando…</section> });
-import Hotelaria from "./hotelaria";
-import HotelCatalog from "./hotel-catalog";
-import RoomFeatureCatalog from "./hotel-room-features";
+const Hotelaria=dynamic(()=>import('./hotelaria'),{loading:HotelLoading});
+const HotelCatalog=dynamic(()=>import('./hotel-catalog'),{loading:HotelLoading});
+const RoomFeatureCatalog=dynamic(()=>import('./hotel-room-features'),{loading:HotelLoading});
 const accommodationTabs = ["Acomodações","Tipos de acomodações","Tipos de ocupação","Categorias de acomodações","Itens do quarto","Pavimentos"];
 function AccommodationWorkspace({onSaved,readCache}) {
  const [tab,setTab]=useState(accommodationTabs[0]);
  return <div className="hotel-accommodation-workspace"><nav className="hotel-inner-tabs" aria-label="Cadastros de acomodações">{accommodationTabs.map(t=><button type="button" key={t} aria-pressed={tab===t} onClick={()=>{setTab(t);window.scrollTo(0,0);}}>{t}</button>)}</nav>{tab===accommodationTabs[0]?<Hotelaria kind="rooms" onSaved={onSaved} readCache={readCache}/>:tab==="Itens do quarto"?<RoomFeatureCatalog onSaved={onSaved} readCache={readCache}/>:<HotelCatalog mode={tab} onSaved={onSaved} readCache={readCache}/>}</div>;
 }
 function GuestWorkspace({onSaved,readCache}) { return <Hotelaria kind="guests" onSaved={onSaved} readCache={readCache}/>; }
-import HotelRates from "./hotel-rates";
-import HotelMap from "./hotel-map";
-import HotelReports, { reportGroups } from "./hotel-reports";
-import HotelIndicators from "./hotel-indicators";
-import HotelDashboard from "./hotel-dashboard";
-import HotelPolicy from "./hotel-policy";
-import HotelIncidents from "./hotel-incidents";
-import HotelFinancialReview from "./hotel-financial-review";
-import {HotelCash} from "./hotel-finance";
+const HotelRates=dynamic(()=>import('./hotel-rates'),{loading:HotelLoading});
+const HotelMap=dynamic(()=>import('./hotel-map'),{loading:HotelLoading});
+import {reportGroups} from "./hotel-report-presentation.mjs";
+const HotelReports=dynamic(()=>import('./hotel-reports'),{loading:HotelLoading});
+const HotelIndicators=dynamic(()=>import('./hotel-indicators'),{loading:HotelLoading});
+const HotelDashboard=dynamic(()=>import('./hotel-dashboard'),{loading:HotelLoading});
+const HotelPolicy=dynamic(()=>import('./hotel-policy'),{loading:HotelLoading});
+const HotelIncidents=dynamic(()=>import('./hotel-incidents'),{loading:HotelLoading});
+const HotelFinancialReview=dynamic(()=>import('./hotel-financial-review'),{loading:HotelLoading});
+const HotelCash=dynamic(()=>import('./hotel-finance').then(m=>m.HotelCash),{loading:HotelLoading});
 import {createHotelReadCache} from "./hotel-read-cache.mjs";
 const OperationalProducts = dynamic(() => import("./operational-products"), { loading: () => <section className="client-panel">Carregando…</section> });
 
@@ -121,13 +123,29 @@ export default function PortalPage() {
     if(document.scrollingElement)document.scrollingElement.scrollTop=0;
     const nav=document.querySelector('.plenium-sidebar nav [aria-current="page"]');
     if(nav){const side=nav.closest('aside'),a=nav.getBoundingClientRect(),b=side.getBoundingClientRect();
+     if(hotel&&nav.parentElement.scrollWidth>nav.parentElement.clientWidth)
+       nav.parentElement.scrollLeft+=a.left-b.left-14;
      if(a.top<b.top||a.bottom>b.bottom)side.scrollTop+=a.top-b.top-60;}
    });return()=>cancelAnimationFrame(frame);
-  },[selected,option]);
+  },[selected,option,hotel]);
 
   const queue=useChatbotQueue("/api/portal/chatbot/inbox",licensedChat&&canUseChatbot);
   useEffect(()=>{const change=()=>setFull(Boolean(document.fullscreenElement));document.addEventListener('fullscreenchange',change);return()=>document.removeEventListener('fullscreenchange',change);},[]);
-  useEffect(()=>{if(!profile)return;const header=document.querySelector('.plenium-fixed-navigation');const shell=header?.closest('.plenium-operational');if(!header||!shell)return;const measure=()=>shell.style.setProperty('--plenium-nav-height',`${header.offsetHeight}px`);measure();const observer=new ResizeObserver(measure);observer.observe(header);return()=>observer.disconnect();},[profile]);
+  useEffect(()=>{
+    const header=document.querySelector('.plenium-fixed-navigation');
+    const shell=header?.closest('.plenium-operational');
+    if(!shell)return;
+    const measure=()=>{
+      const height=Math.ceil(header.getBoundingClientRect().height);
+      shell.style.setProperty('--plenium-nav-height',height+'px');
+      if(hotel)shell.dataset.compactNav=String(height>window.innerHeight*.4);
+    };
+    measure();
+    const observer=new ResizeObserver(measure);
+    observer.observe(header);
+    window.addEventListener('resize',measure);
+    return()=>{observer.disconnect();window.removeEventListener('resize',measure);delete shell.dataset.compactNav};
+  },[profile,hotel,full]);
   async function toggleFull(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{setAlert('Tela cheia indisponível neste navegador.');}}
   useEffect(()=>{if(!identity)return;let alive=true,busy=false,lastAttempt=0;async function refresh(){if(busy||document.hidden||Date.now()-lastAttempt<300000)return;busy=true;lastAttempt=Date.now();try{const r=await fetch('/api/portal/products',{cache:'no-store'});const d=await r.json();if(!r.ok||!Array.isArray(d.products))throw Error();if(alive){setLicenses(d.products);setChatPlan(d.chatPlan||null);setLicenseError(false);}}catch{if(alive){setLicenses(null);setChatPlan(null);setLicenseError(true);}}finally{busy=false;}}refresh();const timer=setInterval(refresh,300000);document.addEventListener('visibilitychange',refresh);return()=>{alive=false;clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};},[identity]);
 
@@ -195,7 +213,7 @@ export default function PortalPage() {
      </section>
    :selected==='Configurações'?(option==="Chatbot"&&canEdit&&licensedChat&&canUseChatbot?
      <ChatbotPreferences key={`chatbot-settings:${identity}`} canManageSubscription={canManageSubscription} onFinance={()=>{setActiveModule("Central do Cliente");setActiveOption("Meu Financeiro")}}/>
-   :option==='Usuários e permissões' &&canEdit?<UsersManagement organizationId={organization.id} canInvite={canManageSubscription}/>:canEdit&&['Dados do negócio','Unidades'].includes(option)?<OrganizationSettings organization={organization} organizationId={organization.id} mode={option==='Unidades'?'units':'business'}/>:<section className="client-panel"><h3>Preferências e notificações</h3>{licensedChat&&profile!=='VIEWER'&&<label><input type="checkbox" checked={!!preferences.alerts} onChange={e=>update({alerts:e.target.checked})}/> Alertas de novas mensagens</label>}</section>):selected==='Relatórios'&&hotel&&canEdit?<HotelReports company={organization.nomeFantasia} key="hotel-reports" group={option} unit={hotelUnit} onUnitChange={setHotelUnit} onNavigate={setActiveOption}/>:selected==='Indicadores'&&hotel&&canEdit?<HotelIndicators unit={hotelUnit} onUnitChange={setHotelUnit}/>:selected==='Dashboard'?(hotel?<HotelDashboard key={`dashboard:${hotelUnit}`} unit={hotelUnit} onUnitChange={setHotelUnit} canFinance={canEdit} onNavigate={target=>{chooseGuide('Operação');setActiveOption(target);}}/>:<section className="client-panel"><h2>Dashboard do negócio</h2><p>Unidades cadastradas: {units.length}</p></section>):selected==='Cadastros'&&hotel&&option==='Acomodações'?<AccommodationWorkspace readCache={readCache.current} onSaved={invalidateHotel}/>:selected==='Cadastros'&&hotel&&['Tarifas','Diárias','Produtos e serviços'].includes(option)?<HotelRates key={option} readCache={readCache.current} mode={option==='Produtos e serviços'?'Serviços':option} onSaved={invalidateHotel}/>:selected==='Cadastros'&&hotel&&option==='Hóspedes'?<GuestWorkspace readCache={readCache.current} onSaved={invalidateHotel}/>:selected==='Operação'&&hotel&&['Mapa de Hospedagem','Mapa de disponibilidade','Recepção','Reservas','Check-in','Hospedagens em andamento','Consumos','Check-out','Fechamento financeiro','Limpeza e Governança','Manutenção'].includes(option)?<HotelMap onGuestSaved={invalidateHotel} cache={['Consumos','Check-out','Fechamento financeiro'].includes(option)?undefined:hotelCache.current} key={`${option}:${hotelUnit}`} mode={option} unit={hotelUnit} onUnitChange={setHotelUnit}/>:featureProduct?<section className="client-panel"><h2>{option||guideLabel(selected)}</h2><p>{featureProduct.name} · {featureProduct.plan}</p><p>Funcionalidade ainda não disponível para operação.</p></section>:null}
+   :option==='Usuários e permissões' &&canEdit?<UsersManagement organizationId={organization.id} canInvite={canManageSubscription}/>:canEdit&&['Dados do negócio','Unidades'].includes(option)?<OrganizationSettings organization={organization} organizationId={organization.id} mode={option==='Unidades'?'units':'business'}/>:<section className="client-panel"><h3>Preferências e notificações</h3>{licensedChat&&profile!=='VIEWER'&&<label><input type="checkbox" checked={!!preferences.alerts} onChange={e=>update({alerts:e.target.checked})}/> Alertas de novas mensagens</label>}</section>):selected==='Relatórios'&&hotel&&canEdit?<HotelReports company={organization.nomeFantasia} key="hotel-reports" group={option} unit={hotelUnit} onUnitChange={setHotelUnit} onNavigate={setActiveOption}/>:selected==='Indicadores'&&hotel&&canEdit?<HotelIndicators unit={hotelUnit} onUnitChange={setHotelUnit}/>:selected==='Dashboard'?(hotel?<HotelDashboard key={identity} unit={hotelUnit} onUnitChange={setHotelUnit} canFinance={canEdit} onNavigate={target=>{chooseGuide('Operação');setActiveOption(target);}}/>:<section className="client-panel"><h2>Dashboard do negócio</h2><p>Unidades cadastradas: {units.length}</p></section>):selected==='Cadastros'&&hotel&&option==='Acomodações'?<AccommodationWorkspace readCache={readCache.current} onSaved={invalidateHotel}/>:selected==='Cadastros'&&hotel&&['Tarifas','Diárias','Produtos e serviços'].includes(option)?<HotelRates key={option} readCache={readCache.current} mode={option==='Produtos e serviços'?'Serviços':option} onSaved={invalidateHotel}/>:selected==='Cadastros'&&hotel&&option==='Hóspedes'?<GuestWorkspace readCache={readCache.current} onSaved={invalidateHotel}/>:selected==='Operação'&&hotel&&['Mapa de Hospedagem','Mapa de disponibilidade','Recepção','Reservas','Check-in','Hospedagens em andamento','Consumos','Check-out','Fechamento financeiro','Limpeza e Governança','Manutenção'].includes(option)?<HotelMap onGuestSaved={invalidateHotel} cache={['Consumos','Check-out','Fechamento financeiro'].includes(option)?undefined:hotelCache.current} key={`${option}:${hotelUnit}`} mode={option} unit={hotelUnit} onUnitChange={setHotelUnit}/>:featureProduct?<section className="client-panel"><h2>{option||guideLabel(selected)}</h2><p>{featureProduct.name} · {featureProduct.plan}</p><p>Funcionalidade ainda não disponível para operação.</p></section>:null}
 
   {licensedChat&&profile!=='VIEWER'&&<ChatDock key={`chat-dock:${identity}`} accent={pageAccent} preferences={preferences} update={update} open={chatOpen} setOpen={setChatOpen} onAlert={()=>setAlert('Nova mensagem recebida no WhatsApp.')}/> }
   </section></div></main>;
