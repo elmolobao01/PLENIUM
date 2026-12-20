@@ -162,7 +162,7 @@ async function execute(request, mark) {
             p_data:identifying?{payment:b.payment,reference:b.reference,actor_name:user.user_metadata?.full_name}:{from:b.from,to:b.to}})
         });
         const result=await response.json();
-        if(!response.ok){console.error('hotel finance RPC',b.action,result.code);return reply({message:result.code==='P0001'?result.message:
+        if(!response.ok)return reply({message:result.code==='P0001'?result.message:
           'Não foi possível consultar ou registrar a identificação.'},response.status>=500?503:400);
         return reply(result);
       }
@@ -193,7 +193,7 @@ async function execute(request, mark) {
         cache:'no-store'
       });
       const result=await response.json();
-      if(!response.ok)return reply({message:result.code==='P0001'?result.message:
+      if(!response.ok){console.error('hotel finance RPC',b.action,result.code);return reply({message:result.code==='P0001'?result.message:
         result.code==='23505'?'Operação já registrada. Atualize a conta.':
         result.code==='22P02'?'Informe um valor monetário válido.':
         result.code==='42P10'&&b.action==='cash_open'?'A abertura do caixa está indisponível por uma inconsistência na configuração do banco.':
