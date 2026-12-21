@@ -244,9 +244,9 @@ function CashView({unit,onUnitChange,management=false}){
    </form>}
    <h3>Histórico de caixas</h3>
    {!data.sessions?.length&&<p>Nenhum caixa registrado nesta unidade.</p>}
-   <div className="hotel-table-scroll"><table><thead><tr><th>Abertura (hora local)</th><th>Operador</th><th>Situação</th><th>Dinheiro esperado</th><th>Diferença</th><th>Conferência por forma</th><th>Movimentos</th></tr></thead>
+   <div className="hotel-table-scroll"><table><thead><tr><th>Abertura (hora local)</th><th>Operador da abertura</th><th>Situação</th><th>Dinheiro esperado</th><th>Diferença</th><th>Conferência por forma</th><th>Movimentos</th></tr></thead>
     <tbody>{data.sessions?.map(s=><tr key={s.id}><td>{new Date(s.created_at).toLocaleString('pt-BR')}</td><td>{s.actor_name||'Operador não identificado'}</td>
-     <td data-closed={!!s.closed_at}>{s.closed_at?'Fechado':'Aberto'}</td><td>{money(s.expected_cash)}</td><td>{s.difference==null?'—':money(s.difference)}</td>
+     <td data-closed={!!s.closed_at}>{s.closed_at?'Fechado':'Aberto'}{s.closed_at&&<small className="hotel-owner">Encerrado por {s.closing_name||'Operador histórico não identificado'}</small>}</td><td>{money(s.expected_cash)}</td><td>{s.difference==null?'—':money(s.difference)}</td>
      <td>{Object.entries(s.methods||{}).map(([k,v])=><ReceiptMethod key={k} method={k}>{data.methods[k]||k} · {money(v)}</ReceiptMethod>)}</td>
      <td><button type="button" className="ghost-button" aria-pressed={entryDetails?.id===s.id} onClick={()=>detail(s.id)}>Ver movimentos</button></td></tr>)}</tbody>
    </table></div>
