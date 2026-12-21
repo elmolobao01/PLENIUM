@@ -28,9 +28,11 @@ t.mock.method(globalThis,'fetch',async(link,opts)=>{
   nexus_contracts:[{id:org,nexus_contract_items:products.map(nexus_products=>({nexus_products}))}],
   nexus_hotel_access_context:{organization_id:org,units,products,role},
   nexus_organization_units:opts.method==='POST'?[{...body,id}]:units,
+  nexus_hotel_cash_sessions:[{id,actor:id,operator_snapshot:'Abertura'}],
+  nexus_hotel_cash_entries:[{id,actor:id,operator_snapshot:null},{id:other,actor:other,operator_snapshot:'Executor B'}],
   nexus_hotel_operate:{rooms:[],reservations:[],today:'2025-01-01'},
   nexus_hotel_reservations:[{room_id:id,status:'occupied',departure:'2025-01-03'}],
-  nexus_hotel_guests:[{id,...body}],nexus_hotel_finance:{balance:'0.00'},
+  nexus_hotel_guests:[{id,...body}],nexus_hotel_finance:body.p_action==='cash_detail'?{entries:[{id},{id:other}]}:{balance:'0.00'},
   nexus_hotel_room_create_with_features:{id},nexus_chatbot_entitlement:{}
  };
  return Response.json(data[name]||[]);
@@ -62,6 +64,11 @@ await t.test('Unidade inicial, acesso e limite aplicados pelo servidor',async()=
  await call('rooms',{name:'01',category:'Teste',occupancy_type:'Duplo',floor:'Térreo',accommodation_type:'Apartamento',capacity:2,limit:999,organization_id:other});
  assert.equal(last.body.p_limit,15);
  assert.deepEqual([last.body.p_org,last.body.p_unit,last.body.p_actor],[org,id,id]);
+ await call('finance',{action:'supply',amount:100,notes:'teste',request_id:id,actor:other,actor_name:'Falso',operator_snapshot:'Falso',p_actor:other});
+ assert.equal(last.body.p_actor,id);
+ assert.deepEqual(last.body.p_data,{action:'supply',amount:100,notes:'teste',request_id:id});
+ const history104=await call('finance',{action:'cash_detail',session:id});
+ assert.deepEqual(history104.entries.map(e=>e.actor_name),['Operador histórico não identificado','Executor B']);
  role='OPERATOR';
  await call('rooms',{name:'02'},403);
  await call('finance',{action:'report'},403);
