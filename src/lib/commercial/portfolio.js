@@ -5,7 +5,7 @@ make('GESTAO','Gestão','#17334b',[119.9,199.9,349.9],'Contas a pagar e receber|
 // A lista operacional é cumulativa. A capacidade contratual continua por nível.
 {
  ...make('HOTELARIA','Hotelaria','#b45309',[89.9,179.9,329.9],
- 'Cadastro de hóspedes|Acomodações|Reservas|Mapa de disponibilidade|Mapa de Hospedagem|Check-in e check-out|Dashboard operacional|Status das acomodações|Diárias|Tarifas|Tarifas sazonais|Pacotes promocionais|Regras tarifárias|Prorrogação de hospedagem|Consumos|Serviços adicionais|Conta da hospedagem|Divisão de conta entre hóspedes|Recebimentos e estornos|Caixa da recepção|Histórico de operadores|Conferência financeira|Fluxo do período por forma de pagamento|Controle de limpeza|Distribuição de tarefas|Inspeção de acomodações|Manutenção e bloqueios|Manutenção preventiva recorrente|Planos periódicos por equipamento|Ocorrências|Inventário histórico|Ocupação|Disponibilidade comercial|ADR|RevPAR|TRevPAR|No-show com registro explícito|Recorrência|Relatórios de hospedagem|Relatórios financeiros|Exportações em PDF, Excel e CSV','','',{unidades:[1,1,3],quartos:[15,40,100],usuarios:[3,10,null]}),
+ 'Cadastro de hóspedes|Acomodações|Reservas|Mapa de disponibilidade|Mapa de Hospedagem|Check-in e check-out|Dashboard operacional|Status das acomodações|Diárias|Tarifas|Tarifas sazonais|Pacotes promocionais|Regras tarifárias|Prorrogação de hospedagem|Consumos|Serviços adicionais|Conta da hospedagem|Divisão de conta entre hóspedes|Recebimentos e estornos|Caixa da recepção|Histórico de operadores|Conferência financeira|Fluxo do período por forma de pagamento|Controle de limpeza|Distribuição de tarefas|Inspeção de acomodações|Manutenção e bloqueios|Manutenção preventiva recorrente|Planos periódicos por equipamento|Ocorrências|Inventário histórico|Ocupação|Disponibilidade comercial|ADR|RevPAR|TRevPAR|No-show com registro explícito|Recorrência|Relatórios de hospedagem|Relatórios financeiros|Exportações em PDF, Excel e CSV','Duplicação individual de cadastros','Duplicação em lote|Modelos reutilizáveis|Cópia entre unidades|Numeração automática de acomodações|Replicação de estrutura tarifária',{unidades:[1,1,3],quartos:[15,40,100],usuarios:[3,10,null]}),
  positioning:['Controle operacional essencial','Otimização e automação operacional','Inteligência, conectividade e escalabilidade'],
  // Exclusivo para identificar demandas ainda sem oferta funcional.
  planned:{
@@ -106,13 +106,16 @@ export function proposalText(segment,selected,profile=''){return `Olá! Vim pelo
 export function requestedFeatures(p,query){
  const q=norm(query);
  const available=p.features.flat().filter(f=>q.includes(norm(f)));
+ if(p.id==='HOTELARIA'&&/\b(duplicar|duplicacao|copiar|copia)\b/.test(q)){
+  available.push(/\b(lote|entre unidades|modelos)\b/.test(q)?p.features[2][0]:p.features[1][0]);
+ }
  if(!p.planned)return available;
  const pending=[...Object.values(p.planned).flat(),'Reservas de grupos','Central de reservas multiunidade','Gestão de canais de venda','Comparativo entre unidades','Ticket médio'];
  return [...available,...pending.filter(f=>q.includes(norm(f)))];
 }
 export function hotelScopeNote(p,index){
  if(p.id!=='HOTELARIA')return '';
- return p.positioning[index]+(index===0?'. Indicadores sujeitos à cobertura dos registros.':'. Inclui o escopo do CORE. Recursos adicionais em planejamento, ainda indisponíveis.');
+ return p.positioning[index]+(index===0?'. Indicadores sujeitos à cobertura dos registros.':'. Inclui o CORE e duplicação individual.'+(index===2?' Inclui lote, modelos compartilhados, numeração automática e replicação tarifária entre unidades.':'')+' Outros recursos em planejamento, ainda indisponíveis.');
 }
 
 // Distingue a consulta operacional de um pedido pelo produto empresarial.
