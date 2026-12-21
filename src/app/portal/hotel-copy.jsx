@@ -1,105 +1,124 @@
 "use client";
-import {useState,useEffect} from 'react';
-import {prepare,sources,types} from './hotel-copy.mjs';
+import {useState,useEffect,useRef} from 'react';
+import {groups,sequence,types} from './hotel-copy.mjs';
 import {WindowFields,Priority,priorityLabel} from './hotel-tariff-fields';
 
-const url=(kind,unit)=>'/api/portal/hotelaria?kind='+kind+'&unit='+encodeURIComponent(unit);
-async function read(kind,unit){
- const res=await fetch(url(kind,unit),{cache:'no-store'});
- const data=await res.json();
- if(!res.ok)throw Error(data.message);
- if(kind==='rooms'){
-  for(let page=1;data.more;page++){
-   const next=await fetch(url(kind,unit)+'&page='+page,{cache:'no-store'});
-   const d=await next.json();
-   if(!next.ok||!d.items?.length||d.items.some(x=>data.items.some(y=>y.id===x.id)))throw Error('Atualize a lista de acomodações.');
-   data.items.push(...d.items);data.more=d.more;
-  }
- }
- return data;
+function Select({title,values=[],value,set,byName=false}){
+ return <label>{title}<select required value={value||''} onChange={e=>set(e.target.value)}>
+  <option value="">Selecione</option>{values.map(r=><option key={r.id} value={byName?r.name:r.id}>{r.name}</option>)}</select></label>;
 }
-const label=x=>x.config?.label||x.name;
-const active=(data,k)=>data.classifications.filter(x=>x.active&&x.kind===k);
-export default function HotelCopy({area,unit,data,done}){
- const [kind,K]=useState(area==='rooms'?'rooms':'plan'),[id,I]=useState(''),[dest,D]=useState(unit);
- const [target,T]=useState(null),[note,N]=useState(''),[busy,B]=useState(false),[preview,P]=useState(null);
- const [modelList,L]=useState([]),[plan,H]=useState(''),[names,F]=useState(''),[windows,W]=useState([]);
- const [modality,M]=useState(''),[occupancy,O]=useState(''),[category,C]=useState([]);
+export default function HotelCopy({area,unit,data,done,servicesOnly=false}){
+ const [open,setOpen]=useState(false);
  const advanced=data.copyTier==='INTEGRA';
- const storage='plenium.models.'+data.copyScope+'.'+unit+'.'+area;
- const rows=sources(data,kind),item=rows.find(x=>x.id===id);
- const list=names.split('\n').map(n=>n.trim()).filter(Boolean);
- const to=dest===unit?data:target;
- useEffect(()=>{if(advanced)try{const v=JSON.parse(localStorage.getItem(storage)||'[]');if(Array.isArray(v))L(v.filter(x=>x?.id&&Object.hasOwn(types,x.kind)&&(area==='rooms')===(x.kind==='rooms')))}catch{}},[storage,advanced]);
- useEffect(()=>{
-  let live=true;T(null);
-  if(dest!==unit)read(area,dest).then(d=>{if(live)T(d)}).catch(e=>{if(live)N(e.message)});
-  return ()=>{live=false};
- },[dest,unit,area]);
- function reset(k,i=''){K(k);I(i);H('');M('');O('');C([]);W([]);F('');P(null);N('')}
- function models(v){try{localStorage.setItem(storage,JSON.stringify(v));L(v)}catch{N('Armazenamento local indisponível.')}}
- const options={names:list,plan,category:category.slice(0,list.length),modality,occupancy,windows};
- async function submit(e){
-  e.preventDefault();if(!item||!to||busy)return;
-  B(true);N('');let saved=0;
-  try{
-   const body=prepare(kind,item,data,to,options);
-   if(!preview){P(body);return}
-   const fresh=await read(area,dest);
-   const origin=dest===unit?fresh:await read(area,unit);
-   const current=sources(origin,kind).find(x=>x.id===id);
-   if(!current||origin.copyScope!==data.copyScope||fresh.copyTier!==data.copyTier||
-     JSON.stringify(prepare(kind,current,origin,fresh,options))!==JSON.stringify(preview))
-    throw Error('Origem ou destino alterado. Atualize a página antes de revisar.');
-   for(const row of body){
-    const result=await fetch(url(area,dest)+'&copy='+encodeURIComponent(unit)+'&mode='+(list.length>1?'batch':'single'),{
-     method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(row)});
-    if(!result.ok)throw Error((await result.json()).message||'Gravação recusada.');
-    saved++;
-   }
-   done('Cópia concluída em '+data.units.find(x=>x.id===dest).name+' — '+list.join(', '));
-  }catch(error){
-   P(null);
-   const msg=(saved?'Gravados — '+list.slice(0,saved).join(', ')+'. Lote interrompido. ':'')+error.message;
-   if(saved)done(msg);else N(msg);
-  }finally{B(false)}
+ const kinds=(servicesOnly?['service','product']:groups[area]).filter(k=>advanced||k!=='structure');
+ const [kind,K]=useState(kinds[0]),[dest,D]=useState(unit),[source,S]=useState(''),[model,T]=useState(null);
+ const [form,F]=useState({}),[options,L]=useState(null),[revision,R]=useState(0);
+ const [note,N]=useState(''),[busy,B]=useState(false),[preview,P]=useState(null),[modelName,M]=useState('');
+ const request=useRef(null);
+ const endpoint='/api/portal/hotelaria?duplicate=1&kind='+(area==='cleaning'||area==='maintenance'?'work':area)+'&unit='+encodeURIComponent(unit);
+ const title=uid=>data.units.find(u=>u.id===uid)?.name;
+ const useModel=model?.active&&!source;
+ const base={area,kind,dest,source,model:model?.id,version:model?.version};
+ async function send(body,signal){
+  const r=await fetch(endpoint,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal});
+  const value=await r.json();if(!r.ok)throw Error(value.message||'Não foi possível concluir a operação.');
+  return value;
  }
- const select=(title,values,value,set,byName=false)=><label>{title}<select required value={value||''} onChange={e=>set(e.target.value)}>
-  <option value="">Selecione</option>{values.map(r=><option key={r.id} value={byName?r.name:r.id}>{label(r)}</option>)}</select></label>;
- return <details className="client-panel" style={{marginBlock:14}}>
+ useEffect(()=>{
+  if(!open)return;
+  const ctrl=new AbortController();
+  L(null);P(null);
+  send({...base,action:'options',model:useModel?model.id:undefined},ctrl.signal)
+   .then(d=>{if(!ctrl.signal.aborted)L(d)}).catch(e=>{if(!ctrl.signal.aborted)N(e.message)});
+  return ()=>ctrl.abort();
+ },[open,kind,dest,source,model,revision,unit]);
+ function reset(){F({});N('');P(null);request.current=null}
+ function field(k,v){F(f=>({...f,[k]:v}));P(null);N('');request.current=null}
+ const numbered=advanced&&kind==='rooms'&&form.auto;
+ const seq={prefix:form.prefix||'',start:form.start??1,count:form.count??1,width:form.width??2};
+ let names=(form.names||'').split('\n').map(s=>s.trim()).filter(Boolean);
+ if(numbered)try{names=sequence(seq)}catch{names=[]}
+ const selection=options?.children?.filter(x=>!form.skip?.includes(x.id)).map(x=>x.id);
+ async function run(action){
+  if(busy)return;
+  B(true);N('');
+  try{
+   const body={...base,action,selection};
+   if(action==='preview'||action==='copy'){
+    Object.assign(body,{plan:form.plan,occupancy:form.occupancy,category:form.category?.slice(0,names.length),
+     modality:form.modality,windows:form.windows,at:form.at,...(numbered?{sequence:seq}:{names})});
+    if(action==='copy')body.proof=preview.proof;
+   }else{
+    body.dest=unit;body.name=modelName;
+    if((action!=='save'||model)&&(!window.confirm('Confirmar alteração do modelo '+(model?.name||modelName)+'?')))return;
+   }
+   if(action!=='preview'){
+    const fingerprint=JSON.stringify(body);
+    if(request.current?.fingerprint!==fingerprint)request.current={fingerprint,id:crypto.randomUUID()};
+    body.request=request.current.id;
+   }
+   const result=await send(body);
+   if(action==='preview'){P(result);return}
+   if(action==='copy'){done('Cópia concluída em '+title(dest)+' · '+result.count+' registro(s) principal(is) e vinculados.');return}
+   reset();T(null);S('');M('');R(v=>v+1);N('Modelos atualizados.');
+  }catch(e){N(e.message)}finally{B(false)}
+ }
+ const action=(text,fn,disabled=false)=><button type="button" className="ghost-button" disabled={disabled} onClick={fn}>{text}</button>;
+ const ready=source||useModel;
+ return <details className="client-panel" style={{marginBlock:14}} onToggle={e=>setOpen(e.currentTarget.open)}>
   <summary style={{cursor:'pointer',fontWeight:700}}>Duplicar cadastro{advanced?' · Lote e modelos':''}</summary>
-  <form onSubmit={submit} onChange={()=>{P(null);N('')}}>
+  {open&&<form onSubmit={e=>{e.preventDefault();run(preview?'copy':'preview')}}>
    <fieldset disabled={busy} className="hotel-guest-fields" style={{border:0,padding:0}}>
-    {advanced&&<div style={{gridColumn:'1 / -1'}}><p>Modelos deste navegador usam a versão atual do cadastro de origem.</p>
-     {modelList.map(m=><span key={m.id}><button type="button" className="ghost-button" onClick={()=>reset(m.kind,m.id)}>{types[m.kind]} · {label(sources(data,m.kind).find(x=>x.id===m.id)||{})||'Indisponível nesta página'}</button>
-     <button type="button" aria-label="Remover modelo" onClick={()=>models(modelList.filter(x=>x.id!==m.id))}>×</button></span>)}</div>}
-    {area==='rates'&&<label>Tipo<select value={kind} onChange={e=>reset(e.target.value)}>{Object.keys(types).slice(1).map(k=><option key={k} value={k}>{types[k]}</option>)}</select></label>}
-    <label>Origem<select required value={id} onChange={e=>reset(kind,e.target.value)}><option value="">Selecione</option>
-     {rows.map(x=><option key={x.id} value={x.id}>{[label(x),data.plans?.find(p=>p.id===x.plan_id)?.name,x.config?.category,x.config?.occupancy].filter(Boolean).join(' · ')}</option>)}</select></label>
-    {advanced&&item&&!modelList.some(m=>m.id===id)&&<button type="button" className="ghost-button" onClick={()=>models([...modelList,{id,kind}])}>Salvar como modelo</button>}
-    {advanced&&select('Unidade de destino',data.units,dest,v=>{T(null);D(v);reset(kind,id)})}
-    {item&&to&&<>
-     <label>{advanced?'Novos nomes, um por linha':'Novo nome'}{advanced?<textarea required rows={3} value={names} onChange={e=>F(e.target.value)}/>:<input required value={names} onChange={e=>F(e.target.value)}/>}</label>
-     {kind!=='rooms'&&kind!=='plan'&&(item.plan_id||['period','price'].includes(kind))&&select('Tarifa de destino',sources(to,'plan'),plan,H)}
-     {kind==='price'&&<>{select('Modalidade',sources(to,'modality'),modality,M)}{select('Ocupação',active(to,'occupancy'),occupancy,O,true)}
-      {list.map((n,i)=><div key={i}>{select('Categoria de '+n,active(to,'category'),category[i],v=>C(a=>Object.assign([...a],{[i]:v})),true)}</div>)}</>}
-     {kind==='period'&&list.map((n,i)=>{
-      const value={...item.config,...windows[i]};
-      const change=v=>W(a=>Object.assign([...a],{[i]:v}));
+    {kinds.length>1&&<Select title="Tipo" value={kind} values={kinds.map(id=>({id,name:types[id]}))}
+     set={v=>{reset();K(v);T(null);M('');S('')}}/>}
+    {advanced&&<Select title="Unidade de destino" values={data.units} value={dest} set={v=>{reset();D(v)}}/>}
+    {advanced&&options&&<fieldset style={{gridColumn:'1 / -1'}}><legend>Modelos de {title(unit)}</legend>
+     <label>Modelo salvo<select value={model?.id||''} onChange={e=>{
+      const row=options.models.find(x=>x.id===e.target.value);reset();T(row);S('');M(row?.name||'');
+     }}><option value="">Usar cadastro atual</option>{options.models.map(x=><option key={x.id} value={x.id}>{x.name}{x.active?'':' · Inativo'}</option>)}</select></label>
+     <label>Nome do modelo<input maxLength={100} value={modelName} onChange={e=>M(e.target.value)}/></label>
+     {model&&<>{action('Renomear',()=>run('rename'),!modelName.trim())}
+      {action(model.active?'Desativar':'Ativar',()=>run(model.active?'deactivate':'activate'))}
+      {action('Excluir modelo',()=>run('delete'))}</>}
+     {source&&source!=='replace'&&action(model?'Substituir configuração salva':'Salvar como modelo',()=>run('save'),!modelName.trim())}
+     {model&&<p>{source?'Salve a substituição ou limpe a origem para usar o modelo.':model.active?'Configuração salva selecionada.':'Ative o modelo para utilizá-lo.'}</p>}
+    </fieldset>}
+    {options&&!useModel&&<label>Origem<select value={source} onChange={e=>{reset();S(e.target.value)}}>
+     <option value="">Selecione</option>{options.items.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}
+    {useModel&&action('Editar configuração com outro cadastro',()=>{reset();S('replace')})}
+    {options&&ready&&(!model||useModel||kind==='structure'&&source!=='replace')&&<>
+     {kind==='structure'&&<fieldset style={{gridColumn:'1 / -1'}}><legend>Composição tarifária</legend>
+      <p>Selecione os itens e seus vínculos. Cada grupo recebe o nome da nova tarifa como prefixo.</p>
+      {options.children?.map(x=><label key={x.id} className="hotel-inline-check"><input type="checkbox" checked={!form.skip?.includes(x.id)}
+       onChange={e=>field('skip',e.target.checked?form.skip.filter(v=>v!==x.id):[...(form.skip||[]),x.id])}/>{types[x.kind]} · {x.name}</label>)}
+     </fieldset>}
+     {advanced&&kind==='rooms'&&<label className="hotel-inline-check"><input type="checkbox" checked={!!numbered} onChange={e=>field('auto',e.target.checked)}/>Numeração automática</label>}
+     {(!model||useModel)&&<>{numbered?<><label>Prefixo opcional<input value={seq.prefix} onChange={e=>field('prefix',e.target.value)}/></label>
+      {[['start','Número inicial',0,999999999],['count','Quantidade',1,100],['width','Dígitos com zeros à esquerda',1,12]].map(([k,label,min,max])=>
+       <label key={k}>{label}<input type="number" required min={min} max={max} value={seq[k]} onChange={e=>field(k,e.target.value)}/></label>)}
+      <p>{names.join(' · ')}</p></>:<label>{advanced?'Novos nomes, um por linha':'Novo nome'}
+       {advanced?<textarea required rows={3} value={form.names||''} onChange={e=>field('names',e.target.value)}/>:
+       <input required value={form.names||''} onChange={e=>field('names',e.target.value)}/>}</label>}
+     {(options.linked||['period','price'].includes(kind))&&<Select title="Tarifa de destino" values={options.plans} value={form.plan} set={v=>field('plan',v)}/>}
+     {kind==='price'&&<><Select title="Modalidade" values={options.modalities} value={form.modality} set={v=>field('modality',v)}/>
+      <Select title="Ocupação" values={options.classes.filter(c=>c.kind==='occupancy')} byName value={form.occupancy} set={v=>field('occupancy',v)}/>
+      {names.map((n,i)=><Select key={i} title={'Categoria de '+n} values={options.classes.filter(c=>c.kind==='category')} byName value={form.category?.[i]}
+       set={v=>field('category',Object.assign([...(form.category||[])],{[i]:v}))}/>)}</>}
+     {kind==='period'&&names.map((n,i)=>{
+      const value=form.windows?.[i]||options.window||{};
+      const change=v=>field('windows',Object.assign([...(form.windows||[])],{[i]:v}));
       return <fieldset key={i}><legend>{n}</legend><WindowFields value={value} onChange={change}/><Priority value={value.priority} onChange={v=>change({...value,priority:v})}/></fieldset>
      })}
-     {preview&&<div style={{gridColumn:'1 / -1'}}><h4>Revisão · {data.units.find(x=>x.id===dest)?.name}</h4>
-      {preview.map(r=><div key={r.name}><strong>{r.name}</strong> · {[r.category,r.accommodation_type,r.floor,r.occupancy_type,r.capacity&&r.capacity+' pessoas',to.plans?.find(x=>x.id===r.plan_id)?.name,r.config?.category,r.config?.occupancy,r.config?.mode,r.config?.type,r.config?.value!=null?'Valor '+r.config.value:null,r.config?.nights&&r.config.nights+' noites',
-       ...r.room_features?.map(f=>f.quantity+' × '+to.featureItems.find(x=>x.id===f.id)?.name)||[],
-       ...r.config?.service_ids?.map(id=>to.services.find(x=>x.id===id)?.name)||[],
-       ...r.config?.package_ids?.map(id=>to.settings.find(x=>x.id===id)?.name)||[]].filter(Boolean).join(' · ')}
-       {(r.periods||[r.config]).filter(Boolean).map((p,i)=><small key={i} style={{display:'block'}}>{[p.label,p.recurrence,p.start,p.end,p.priority!=null&&priorityLabel(p.priority),p.active===false&&'Inativo'].filter(Boolean).join(' · ')}</small>)}</div>)}
-      <p>Confira os vínculos e a vigência. A tarifa inclui seus períodos. Diárias, pacotes e regras são copiados separadamente. Cada gravação concluída será mantida se o lote parar.</p></div>}
+     {kind==='schedule'&&<label>Próxima execução no destino<input required type="datetime-local" value={form.at||''} onChange={e=>field('at',e.target.value)}/></label>}
+     {['schedule','cleaning','maintenance'].includes(kind)&&<p>As cópias ficam inativas para revisão antes de gerar ordens.</p>}
+     {preview&&<div style={{gridColumn:'1 / -1',maxHeight:'40vh',overflow:'auto'}}><h4>Revisão · {title(dest)}</h4>
+      {preview.rows.map((r,i)=><p key={i}><strong>{types[r.type]} · {r.name}</strong> {[r.description,r.detail,r.config?.category,r.config?.occupancy,r.config?.label,
+       r.config?.start,r.config?.end,r.config?.priority!=null&&priorityLabel(r.config.priority),r.config?.value!=null&&'Valor '+r.config.value].filter(Boolean).join(' · ')}</p>)}</div>}
      <button className="primary-button">{preview?'Confirmar cópia':'Revisar cópia'}</button>
-     <button type="button" className="ghost-button" onClick={()=>reset(kind)}>Cancelar</button>
+     {action('Cancelar',()=>{reset();T(null);M('');S('')})}</>}
     </>}
    </fieldset>
    {note&&<p role="alert">{note}</p>}
-  </form>
+  </form>}
  </details>;
 }

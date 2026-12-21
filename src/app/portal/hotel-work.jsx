@@ -1,5 +1,6 @@
 "use client";
 
+import HotelCopy from './hotel-copy.jsx';
 import {useEffect,useState} from 'react';
 import {CatalogList,workRequest} from './hotel-work-catalog';
 import HotelActionDialog from './hotel-action-dialog';
@@ -349,11 +350,13 @@ export default function HotelWork({area,unit,onUnitChange,onSaved,settings=false
   </div>
   {error&&<p role="alert">{error} <button onClick={()=>refresh(value=>value+1)}>Tentar novamente</button></p>}
   {loading&&<p role="status">Carregando…</p>}
+  {resolved&&settings&&!loading&&data.copyTier&&<HotelCopy key={area+data.unit} area={area} data={data} unit={data.unit}
+    done={msg=>{setNotice(msg);onSaved?.();refresh(v=>v+1)}}/>}
   {resolved&&settings&&data.types.length===0&&!loading&&<p>Nenhum tipo cadastrado.</p>}
   {resolved&&settings&&data.types.map(type=><article className="hotel-catalog-type" key={type.id}>
    <div><strong>{type.name}</strong><small>{type.active?'Ativo':'Inativo'}</small></div><div className="hotel-catalog-actions">
    <button onClick={()=>open('save_type',type)}>Editar</button>{' '}
-   <button onClick={()=>open('save_type',{...type,id:undefined,name:type.name+' (cópia)'})}>Duplicar</button>{' '}
+   {data.copyTier&&<button onClick={()=>open('save_type',{...type,id:undefined,name:type.name+' (cópia)',active:false})}>Duplicar e editar</button>}{' '}
    <button onClick={()=>open('save_type',{...type,active:!type.active})}>{type.active?'Desativar':'Reativar'}</button>
    <button onClick={()=>open('delete_type',type)}>Excluir</button></div>
   </article>)}
