@@ -8,7 +8,7 @@ function readerFor(plan,text,scope=job,pauseCheck=async()=>({allow:true}),memory
  const job=scope;
  const calls=[];
  const event={id:E,organization_id:job.organization_id,phone_number_id:job.phone_number_id,event_payload:{entry:[{changes:[{field:'messages',value:{metadata:{phone_number_id:job.phone_number_id},messages:[{id:job.message_id,from:job.contact_phone,type:'text',text:{body:text}}]}}]}]}};
- const rows={nexus_whatsapp_webhook_events:[event],nexus_meta_whatsapp_connections:[{connection_status:'active',credential_reference:'ref'}],nexus_chatbot_configs:[{active:true,welcome_message:'Bem-vindo',faq:[]}],nexus_chatbot_message_wallets:[{plan_code:plan,cycle_start:'2020-01-01',cycle_end:'2099-01-01',included_remaining:100}],nexus_chatbot_outbound_operations:[],nexus_chatbot_commercial_memory:memory};
+ const rows={nexus_products:[{code:"HOTELARIA_CORE",active:true,standalone:true,monthly_price:89.90}],nexus_whatsapp_webhook_events:[event],nexus_meta_whatsapp_connections:[{connection_status:'active',credential_reference:'ref'}],nexus_chatbot_configs:[{active:true,welcome_message:'Bem-vindo',faq:[]}],nexus_chatbot_message_wallets:[{plan_code:plan,cycle_start:'2020-01-01',cycle_end:'2099-01-01',included_remaining:100}],nexus_chatbot_outbound_operations:[],nexus_chatbot_commercial_memory:memory};
  const fetchImpl=async(url,options)=>{calls.push([url,options.method]);return {ok:true,json:async()=>url.includes('/rpc/')?true:(rows[url.split('/rest/v1/')[1].split('?')[0]]??[])}};
  const reader=createTransactionalProductionReader({supabaseUrl:'https://example.supabase.co',serviceRoleKey:'test',fetchImpl,pauseCheck});
  return {reader,calls};
@@ -80,4 +80,15 @@ test('Retomando oferece continuar proposta sem salvar ou remover preferências',
   if(previous===undefined)delete process.env.CHATBOT_COMMERCIAL_MEMORY_ENABLED;
   else process.env.CHATBOT_COMMERCIAL_MEMORY_ENABLED=previous;
  }
+});
+test('Institucional | consulta com memória preserva negociação e respeita pausa ativa',async t=>{
+ const previous=process.env.CHATBOT_COMMERCIAL_MEMORY_ENABLED;
+ t.after(()=>{if(previous===undefined)delete process.env.CHATBOT_COMMERCIAL_MEMORY_ENABLED;else process.env.CHATBOT_COMMERCIAL_MEMORY_ENABLED=previous});
+ process.env.CHATBOT_COMMERCIAL_MEMORY_ENABLED='true';
+ const memory=[{codes:['HOTELARIA_ECO'],revision:7,profile:{family:'HOTELARIA',quantities:{usuarios:3,quartos:10,unidades:1}}}];
+ const {reader}=readerFor('CHATBOT_AI','Consultar ofertas',official,undefined,memory);
+ const result=await reader.revalidate(official);
+ assert.match(result.reply,/CORE.*89,90/);assert.equal(result.commercialContext,undefined);
+ const paused=readerFor('CHATBOT_AI','Consultar ofertas',official,async()=>({allow:false,reason:'human_pause_active'}),memory);
+ assert.equal((await paused.reader.revalidate(official)).reason,'human_pause_active');
 });

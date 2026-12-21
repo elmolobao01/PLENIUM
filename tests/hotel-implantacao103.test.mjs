@@ -111,4 +111,18 @@ await t.test('Sem licença o servidor rejeita até a listagem',async()=>{
  products=[];await call('operations',null,403);
  assert.equal(last.name,'nexus_hotel_access_context');
 });
+await t.test('10.5.1 | autorizações no servidor',async()=>{
+ const prev={units,role,products};
+ units=[{id},{id:other}];role='MANAGER';
+ const row={name:'02',category:'Teste',occupancy_type:'Duplo',floor:'Térreo',accommodation_type:'Apartamento',capacity:2};
+ const copy='rooms&copy='+id+'&mode=single';
+ products=[{code:'HOTELARIA_CORE'}];await call(copy,row,403);
+ products=[{code:'HOTELARIA_ECO'}];await call(copy,row);
+ await call(copy,row,403,'hotelaria',other);await call('rooms&copy='+id+'&mode=batch',row,403);
+ products=[{code:'HOTELARIA_INTEGRA'}];await call('rooms&copy='+id+'&mode=batch',row,200,'hotelaria',other);
+ assert.equal(last.body.p_unit,other);assert.equal(last.body.p_limit,100);
+ await call('rooms&copy='+org+'&mode=batch',row,403);
+ role='OPERATOR';await call(copy,row,403);
+ ({units,role,products}=prev);
+});
 });

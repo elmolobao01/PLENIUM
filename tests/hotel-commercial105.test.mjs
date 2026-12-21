@@ -11,7 +11,7 @@ test('10.5 | escopo cumulativo, preços e capacidade sem ampliação de licença
  for(const [i,level] of hotel.levels.entries()){
   const code='HOTELARIA_'+level;
   const [p]=scope(code);
-  assert.deepEqual(p.features,hotel.features[0]);
+  assert.deepEqual(p.features,hotel.features.slice(0,i+1).flat());
   assert.equal(new Set(p.features).size,p.features.length);
   assert.deepEqual(p.limits,{quartos:[15,40,100][i],usuarios:[3,10,null][i],unidades:[1,1,3][i]});
   assert.equal(offers.find(o=>o.code===code).price,hotel.prices[i]);
