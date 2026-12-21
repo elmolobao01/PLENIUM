@@ -1,8 +1,84 @@
 // Commercial matrix: proposed scope, not a claim of deployed functionality.
-const make=(id,name,color,prices,core,eco,integra,limits={})=>({id,name,color,prices,levels:['CORE','ECO','INTEGRA'],features:[core.split('|'),eco.split('|'),integra.split('|')],limits});
+const make=(id,name,color,prices,core,eco,integra,limits={})=>({id,name,color,prices,levels:['CORE','ECO','INTEGRA'],features:[core.split('|'),eco.split('|'),integra.split('|')].map(list=>id==='HOTELARIA'?list.filter(Boolean):list),limits});
 export const portfolio=[
 make('GESTAO','Gestão','#17334b',[119.9,199.9,349.9],'Contas a pagar e receber|Fluxo de caixa|Receitas e despesas|Cadastro de colaboradores|Documentação funcional|Fornecedores|Contratos|Gestão documental|Inventário patrimonial|Licenças e alvarás|Agenda de obrigações|Relatórios administrativos','Centros de custos|Conciliação financeira|Orçamento|DRE gerencial|Jornada e benefícios|Compras e cotações|Ordens de serviço|Manutenção preventiva|Alertas regulatórios|Metas e indicadores','Projeções financeiras|Rentabilidade por unidade|Governança e auditoria|Gestão de riscos|Planejamento estratégico|Consolidação multiunidade|Painéis executivos'),
-make('HOTELARIA','Hotelaria','#b45309',[89.9,179.9,329.9],'Cadastro de hóspedes|Acomodações|Reservas|Mapa de disponibilidade|Check-in e check-out|Ocupação|Consumos|Tarifas|Diárias|Status das acomodações|Ocorrências|Relatórios de hospedagem|Indicadores de ocupação','Reservas de grupos|Pré-check-in digital|Lista de espera|Tarifas sazonais|Pacotes promocionais|Controle de limpeza|Distribuição de tarefas|Inspeção de acomodações|Ticket médio|RevPAR','Central de reservas multiunidade|Gestão de canais de venda|Revenue management|Governança avançada|Previsão de demanda|Comparativo entre unidades',{unidades:[1,1,3],quartos:[15,40,100],usuarios:[3,10,null]}),
+// A lista operacional é cumulativa. A capacidade contratual continua por nível.
+{
+ ...make('HOTELARIA','Hotelaria','#b45309',[89.9,179.9,329.9],
+ 'Cadastro de hóspedes|Acomodações|Reservas|Mapa de disponibilidade|Mapa de Hospedagem|Check-in e check-out|Dashboard operacional|Status das acomodações|Diárias|Tarifas|Tarifas sazonais|Pacotes promocionais|Regras tarifárias|Prorrogação de hospedagem|Consumos|Serviços adicionais|Conta da hospedagem|Divisão de conta entre hóspedes|Recebimentos e estornos|Caixa da recepção|Histórico de operadores|Conferência financeira|Fluxo do período por forma de pagamento|Controle de limpeza|Distribuição de tarefas|Inspeção de acomodações|Manutenção e bloqueios|Manutenção preventiva recorrente|Planos periódicos por equipamento|Ocorrências|Inventário histórico|Ocupação|Disponibilidade comercial|ADR|RevPAR|TRevPAR|No-show com registro explícito|Recorrência|Relatórios de hospedagem|Relatórios financeiros|Exportações em PDF, Excel e CSV','','',{unidades:[1,1,3],quartos:[15,40,100],usuarios:[3,10,null]}),
+ positioning:['Controle operacional essencial','Otimização e automação operacional','Inteligência, conectividade e escalabilidade'],
+ // Exclusivo para identificar demandas ainda sem oferta funcional.
+ planned:{
+  "ECO": [
+    "Orçamentos de hospedagem",
+    "Conversão de orçamento em reserva",
+    "Voucher comercial personalizado",
+    "Prazo limite de confirmação",
+    "Reservas coletivas",
+    "Reservas corporativas",
+    "Lista de espera",
+    "Agentes de viagem",
+    "Tarifas corporativas",
+    "Comissões",
+    "Recuperação de reservas não confirmadas",
+    "Pré-check-in digital",
+    "Portal do hóspede",
+    "Gestão operacional de transfer",
+    "Pesquisa de satisfação",
+    "Divisão avançada de contas",
+    "Agendamento de serviços",
+    "Painel dedicado de fluxo de caixa operacional",
+    "Gestão avançada de adiantamentos",
+    "Cobranças programadas",
+    "Previsão de recebimentos",
+    "Comparação entre previsto e realizado",
+    "Auditoria avançada de caixa",
+    "Alertas de inconsistências",
+    "Aprovação de movimentações excepcionais",
+    "Controle de enxoval",
+    "Gestão operacional de lavanderia",
+    "Achados e perdidos",
+    "Planejamento de escalas operacionais",
+    "Aplicativo operacional",
+    "Automação ampliada da manutenção preventiva",
+    "Planos avançados por equipamento",
+    "Controle de garantias",
+    "Alertas de vencimento",
+    "Gestão avançada de custos",
+    "Conversão de orçamentos",
+    "Desempenho comercial",
+    "Satisfação",
+    "Comparativos avançados",
+    "Indicadores por canal",
+    "Relatórios comerciais",
+    "Agendamento de relatórios"
+  ],
+  "INTEGRA": [
+    "Revenue Management",
+    "Channel Manager",
+    "Integração com OTAs",
+    "Previsão de demanda",
+    "Previsão de ocupação",
+    "Inteligência tarifária",
+    "Tarifas dinâmicas",
+    "Simulação de cenários",
+    "Gestão de allotments",
+    "Gestão comercial de eventos",
+    "Contratos corporativos de hospedagem",
+    "Faturamento corporativo",
+    "Conciliação de recebimentos de OTAs",
+    "Gestão consolidada multiunidades",
+    "Consolidação financeira e de caixas",
+    "Distribuição inteligente de atividades",
+    "Dimensionamento de equipes por demanda",
+    "Manutenção preditiva",
+    "Gestão do ciclo de vida dos equipamentos",
+    "Indicadores estratégicos",
+    "Relatórios personalizados",
+    "Integrações avançadas por API"
+  ]
+}
+},
 make('SAUDE','Saúde','#16866d',[129.9,229.9,399.9],'Pacientes|Agenda clínica|Prontuário|Anamnese|Histórico de atendimentos|Procedimentos|Documentos clínicos|Profissionais|Retornos','Protocolos de atendimento|Formulários personalizados|Acompanhamento de tratamentos|Lista de espera|Gestão de salas|Pacotes de procedimentos|Indicadores de absenteísmo','Atendimento multidisciplinar|Integração de especialidades|Indicadores clínicos avançados|Gestão multiunidade',{unidades:[1,1,3],profissionais:[2,5,10]}),
 make('RESTAURANTE','Restaurante','#292524',[79.9,159.9,289.9],'Mesas|Comandas|Cardápio digital|Pedidos|PDV|Pagamentos|Divisão de contas|Pedidos da cozinha|Ingredientes|Relatórios de vendas','Pedidos por QR Code|Reservas de mesas|Fichas técnicas|Controle de produção|Desperdício|CMV|Engenharia de cardápio','Autoatendimento integrado|Planejamento de produção|Rentabilidade por prato|Gestão multiunidade'),
 make('DELIVERY','Delivery','#c2410c',[89.9,169.9,289.9],'Catálogo digital|Clientes|Pedidos|Status de pedidos|Pagamentos|Entregadores|Taxas de entrega|Regiões atendidas|Relatórios','Cupons|Agendamento de pedidos|Distribuição de entregas|Acompanhamento de entregas|Tempo médio|Desempenho por entregador','Integração multicanal|Otimização de rotas|Central de distribuição|Rentabilidade por região'),
@@ -25,3 +101,21 @@ export function recommend(p,quantities,needs){return p.levels.findIndex((_,i)=>O
 export function liveOffers(rows){return offers.flatMap(o=>{const matches=rows.filter(r=>r.code===o.code&&r.active===true&&r.standalone===o.standalone&&Number(r.monthly_price)>0);return matches.length===1?[{...o,price:Number(matches[0].monthly_price)}]:[]});}
 export function eligible(o,selected){return !o.requires||selected.some(x=>x.family===o.requires&&x.standalone);}
 export function proposalText(segment,selected,profile=''){return `Olá! Vim pelo site PLENIUM. PROPOSTA PLENIUM\nSegmento: ${segment}\n${profile?profile+'\n':''}Produtos: ${selected.map(o=>o.code).join(', ')}\n${selected.map(o=>`${o.name}: ${money(o.price)}/mês`).join('\n')}\nTotal estimado: ${money(selected.reduce((s,o)=>s+o.price,0))}/mês\nGostaria de consultar ofertas e condições comerciais especiais.`;}
+
+// Uma demanda futura não pode resultar em indicação de plano como se já a atendesse.
+export function requestedFeatures(p,query){
+ const q=norm(query);
+ const available=p.features.flat().filter(f=>q.includes(norm(f)));
+ if(!p.planned)return available;
+ const pending=[...Object.values(p.planned).flat(),'Reservas de grupos','Central de reservas multiunidade','Gestão de canais de venda','Comparativo entre unidades','Ticket médio'];
+ return [...available,...pending.filter(f=>q.includes(norm(f)))];
+}
+export function hotelScopeNote(p,index){
+ if(p.id!=='HOTELARIA')return '';
+ return p.positioning[index]+(index===0?'. Indicadores sujeitos à cobertura dos registros.':'. Inclui o escopo do CORE. Recursos adicionais em planejamento, ainda indisponíveis.');
+}
+
+// Distingue a consulta operacional de um pedido pelo produto empresarial.
+export function managementQuery(p,q){
+ return p.id==='HOTELARIA'?q.replace(/\bfluxo de caixa (operacional|da recepcao|da hospedagem)\b/g,' '):q;
+}
