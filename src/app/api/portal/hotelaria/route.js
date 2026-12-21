@@ -53,8 +53,24 @@ async function execute(request, mark) {
     async function directory(values){
       const ids=[...new Set(values.filter(uuid))],people=[];
       for(let i=0;i<ids.length;i+=40)
-        people.push(...await rows(`nexus_user_profiles?organization_id=eq.${org}&user_id=in.(${ids.slice(i,i+40).join(',')})&select=user_id,full_name`));
-      return profileNames(people);
+        people.push(...await rows(`nexus_user_profiles?organization_id=eq.${org}&user_id=in.(${ids.slice(i,i+40).join(',')})&select=user_id,full_name,active`));
+      const names=profileNames(people);
+      // Nunca substituir um nome divergente nem usar o responsável de outra conta.
+      const missing=people.filter(p=>p.active===true&&!p.full_name?.trim()&&
+        people.filter(x=>x.user_id===p.user_id).length===1).map(p=>p.user_id);
+      for(let i=0;i<missing.length;i+=40){
+        const batch=missing.slice(i,i+40);
+        const links=await rows(`nexus_client_access?organization_id=eq.${org}&auth_user_id=in.(${batch.join(',')})&enabled=eq.true&provision_status=in.(ACTIVE,INVITED)&select=auth_user_id,display_name`);
+        for(const id of batch){
+          const matched=links.filter(link=>link.auth_user_id===id);
+          if(matched.length===1&&matched[0].display_name?.trim())names.set(id,matched[0].display_name.trim());
+        }
+      }
+      return names;
+    }
+    function closingName(row){
+      if(!row.closed_at)return null;
+      return operatorLabel(row.closure?.closed_by,row.closure?.closed_by?row.closure.closed_by_snapshot:null,new Map());
     }
     async function operators(list){
       const names=await directory(list.filter(x=>!x.operator_snapshot?.trim()).map(x=>x.actor));
@@ -164,7 +180,7 @@ async function execute(request, mark) {
           if(!d.has_more||Date.parse(d.sessions.at(-1)?.created_at)<Date.parse(start))break;
           if(!d.sessions.length)throw Error('Página inválida');
         }
-        items=(await operators(sessions)).map(x=>({id:x.id,actor_name:x.actor_name,opening:x.opening,counted:x.counted,created_at:x.created_at,closed_at:x.closed_at,status:x.closed_at?'Fechado':'Aberto',expected_cash:x.expected_cash,difference:x.difference,...Object.fromEntries(['cash','pix','debit','credit','transfer'].map(k=>[k,x.methods?x.methods[k]??0:null]))}));
+        items=(await operators(sessions)).map(x=>({id:x.id,actor_name:x.actor_name,closing_name:closingName(x),opening:x.opening,counted:x.counted,created_at:x.created_at,closed_at:x.closed_at,status:x.closed_at?'Fechado':'Aberto',expected_cash:x.expected_cash,difference:x.difference,...Object.fromEntries(['cash','pix','debit','credit','transfer'].map(k=>[k,x.methods?x.methods[k]??0:null]))}));
         note='Por abertura. Operador do registro ou perfil identificado na organização.';
       }else if(['Limpeza e Governança','Manutenção'].includes(group)){
         items=await all('nexus_hotel_work_orders','id,title,room_id,status,created_at,started_at,finished_at,assignee,responsible_names,priority,inspection_required,order_number,block_from,block_until,details,numbered_at_983',{area:`eq.${group==='Manutenção'?'maintenance':'cleaning'}`,created_at:`gte.${start}`,and:`(created_at.lt.${end})`});const rooms=await all('nexus_hotel_rooms','id,name');const rm=new Map(rooms.map(x=>[x.id,x.name]));items=await responsible(items);const histories=new Map();
@@ -347,7 +363,7 @@ async function execute(request, mark) {
       if(result.sessions){
         const sessions=await operators(result.current_session?[...result.sessions,result.current_session]:result.sessions);
         if(result.current_session)result.current_session=sessions.pop();
-        result.sessions=sessions;
+        result.sessions=sessions.map(row=>({...row,closing_name:closingName(row)}));
       }
       return reply({...result,writable,manage:manageCatalog, ...(result.sessions?{operatorId:user.id}:{})});
     }
