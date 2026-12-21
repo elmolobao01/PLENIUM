@@ -57,7 +57,7 @@ async function execute(request, mark) {
       return profileNames(people);
     }
     async function operators(list){
-      const names=await directory(list.filter(x=>!x.operator_snapshot).map(x=>x.actor));
+      const names=await directory(list.filter(x=>!x.operator_snapshot?.trim()).map(x=>x.actor));
       return list.map(x=>({...x,actor_name:operatorLabel(x.actor,x.operator_snapshot,names)}));
     }
     async function responsible(list){
@@ -322,9 +322,12 @@ async function execute(request, mark) {
       if(['supply','withdrawal','reverse_payment'].includes(b.action)&&(typeof b.notes!=='string'||!b.notes.trim()))
         return reply({message:'Justificativa obrigatória.'},400);
       if(b.action==='cash_detail'&&!uuid(b.session))return reply({message:'Sessão inválida.'},400);
+      // O executor é exclusivamente o titular da sessão autenticada.
+      const financeData=Object.fromEntries(Object.entries(b).filter(([key])=>
+        !/^(?:p_)?(?:actor|actor_id|actor_name|operator|operator_id|operator_snapshot|user_id|profile_id|opened_by|closed_by|created_by|organization_id|unit_id)$/i.test(key)));
       const response=await fetch(`${base}/rest/v1/rpc/nexus_hotel_finance`,{
         method:'POST',headers:{...headers,'Content-Type':'application/json'},
-        body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,p_action:b.action,p_data:b}),
+        body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,p_action:b.action,p_data:financeData}),
         cache:'no-store'
       });
       const result=await response.json();
@@ -334,15 +337,18 @@ async function execute(request, mark) {
         result.code==='42P10'&&b.action==='cash_open'?'A abertura do caixa está indisponível por uma inconsistência na configuração do banco.':
         'Operação financeira indisponível.'},400);}
       if(result.entries?.length&&b.action==='cash_detail'){
-        const [session]=await rows(`nexus_hotel_cash_sessions?${filter}&id=eq.${encodeURIComponent(b.session)}&select=actor,operator_snapshot`);
+        const [session]=await rows(`nexus_hotel_cash_sessions?${filter}&id=eq.${encodeURIComponent(b.session)}&select=id`);
         if(!session)return reply({message:'Sessão indisponível.'},404);
-        const snapshots=await rows(`nexus_hotel_cash_entries?session_id=eq.${b.session}&select=id,actor,operator_snapshot&id=in.(${result.entries.map(e=>encodeURIComponent(e.id)).join(',')})`);
-        result.entries=await operators(result.entries.map(e=>{
-          const entry=snapshots.find(x=>x.id===e.id)||e;
-          return {...e,actor:entry.actor,operator_snapshot:entry.operator_snapshot||(entry.actor===session.actor?session.operator_snapshot:null)};
-        }));
+        const snapshots=await rows(`nexus_hotel_cash_entries?${filter}&session_id=eq.${b.session}&select=id,actor,operator_snapshot&id=in.(${result.entries.map(e=>encodeURIComponent(e.id)).join(',')})`);
+        const byId=new Map(snapshots.map(row=>[row.id,row]));
+        if(result.entries.some(e=>!byId.has(e.id)))return reply({message:'Movimentação indisponível nesta unidade.'},409);
+        result.entries=await operators(result.entries.map(e=>({...e,...byId.get(e.id)})));
       }
-      if(result.sessions) result.sessions= (await operators(result.sessions));
+      if(result.sessions){
+        const sessions=await operators(result.current_session?[...result.sessions,result.current_session]:result.sessions);
+        if(result.current_session)result.current_session=sessions.pop();
+        result.sessions=sessions;
+      }
       return reply({...result,writable,manage:manageCatalog, ...(result.sessions?{operatorId:user.id}:{})});
     }
     if(kind==='catalog') {
