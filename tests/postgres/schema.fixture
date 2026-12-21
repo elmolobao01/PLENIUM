@@ -1,0 +1,52 @@
+-- Somente banco local vazio e descartável, nunca no Supabase.
+create role service_role;
+create role anon;
+create role authenticated;
+create table nexus_organization_units(organization_id uuid,id uuid,active boolean default true);
+create table mock_scope(actor uuid,ctx jsonb);
+create function nexus_hotel_access_context(a uuid) returns jsonb language sql as $$select ctx from mock_scope where actor=a$$;
+create table nexus_hotel_rooms(id uuid default gen_random_uuid(),organization_id uuid,unit_id uuid,name text,category text,capacity int,floor text,occupancy_type text,accommodation_type text,room_features jsonb,active boolean default true);
+create function nexus_hotel_room_create_with_features(p_org uuid,p_unit uuid,p_actor uuid,p_name text,p_category text,p_capacity int,p_limit int,p_type text,p_occupancy text,p_floor text,p_features jsonb) returns jsonb language plpgsql as $$
+begin
+ if p_name='FALHA' then
+  if not exists(select from nexus_hotel_rooms where name='Primeiro') then raise exception 'Falha fora de ordem';end if;
+  raise exception 'Falha no segundo registro';
+ end if;
+ insert into nexus_hotel_rooms values(default,p_org,p_unit,p_name,p_category,p_capacity,p_floor,p_occupancy,p_type,p_features,true);
+ return '{"ok":true}';
+end $$;
+create function nexus_hotel_catalog(uuid,uuid,uuid,text,jsonb) returns jsonb language sql as $$select '{"items":[{"kind":"type","name":"Apto"},{"kind":"category","name":"Luxo"},{"kind":"occupancy","name":"Duplo"},{"kind":"floor","name":"1"}]}'::jsonb$$;
+create function nexus_hotel_room_features_manage(uuid,uuid,uuid,text,jsonb) returns jsonb language sql as $$select '{"items":[]}'::jsonb$$;
+create table nexus_hotel_work_types(id uuid default gen_random_uuid(),organization_id uuid,unit_id uuid,area text,name text,config jsonb,active boolean);
+create table nexus_hotel_work_schedule(id uuid default gen_random_uuid(),organization_id uuid,unit_id uuid,title text,active boolean,procedure text);
+create table mock_catalog(id uuid default gen_random_uuid(),organization_id uuid,unit_id uuid,kind text,name text,config jsonb,parent_id uuid,active boolean default true);
+create function nexus_hotel_work_catalog_manage(o uuid,u uuid,a uuid,op text,b jsonb) returns jsonb language plpgsql as $$
+begin
+ if op='list' then return (select coalesce(jsonb_agg(to_jsonb(c) order by id),'[]') from mock_catalog c where organization_id=o and unit_id=u);end if;
+ insert into mock_catalog values(default,o,u,b->>'kind',b->>'name',b->'config',(b->>'parent_id')::uuid,true);
+ return '{"ok":true}';
+end $$;
+create function nexus_hotel_work_manage(o uuid,u uuid,a uuid,op text,b jsonb) returns jsonb language plpgsql as $$
+begin
+ if op='save_type' then insert into nexus_hotel_work_types values(default,o,u,b->>'area',b->>'name',b->'config',(b->>'active')::boolean);
+ else insert into nexus_hotel_work_schedule values(default,o,u,b->>'title',(b->>'active')::boolean,b->>'procedure');end if;
+ return '{"ok":true}';
+end $$;
+create table rates(id uuid default gen_random_uuid(),organization_id uuid,unit_id uuid,kind text,name text,config jsonb,plan_id uuid,active boolean default true);
+create function nexus_hotel_rates_bundle(o uuid,u uuid,a uuid) returns jsonb language sql as $$
+ select jsonb_build_object('plans',coalesce(jsonb_agg(to_jsonb(r) order by id) filter(where kind='plan'),'[]'),
+ 'settings',coalesce(jsonb_agg(to_jsonb(r) order by id) filter(where kind not in ('plan','service')),'[]'),
+ 'services',coalesce(jsonb_agg(to_jsonb(r) order by id) filter(where kind='service'),'[]'),
+ 'classifications',nexus_hotel_catalog(o,u,a,'list','{}')->'items') from rates r where organization_id=o and unit_id=u
+$$;
+create function nexus_hotel_tariff_settings_manage(o uuid,u uuid,a uuid,op text,b jsonb) returns jsonb language plpgsql as $$
+declare i uuid;
+begin
+ if op='enable' then return '{"ok":true}';end if;
+ if b->>'kind'='rule' and b->>'name' like 'Rejeitada%' then raise exception 'Regra inválida';end if;
+ insert into rates values(default,o,u,b->>'kind',b->>'name',b->'config',nullif(b->>'plan_id','')::uuid,true) returning id into i;
+ return jsonb_build_object('ok',true,'id',i);
+end $$;
+create function nexus_hotel_tariff_plan(o uuid,u uuid,a uuid,op text,b jsonb) returns jsonb language sql as $$select nexus_hotel_tariff_settings_manage(o,u,a,op,b||'{"kind":"plan"}')$$;
+alter role service_role bypassrls;
+grant select,insert,update,delete on all tables in schema public to service_role;
