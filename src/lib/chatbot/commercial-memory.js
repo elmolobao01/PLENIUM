@@ -1,3 +1,4 @@
+import {asksOffers,businessNeed,businessNote,guidance,rememberedProfile} from './commercial-guidance.js';
 import {benefitFor,commercialConcern,concernIntro} from './commercial-benefits.js';
 import {isPortalEntry,aliases,planSummary,resumeEntry,commercialContinuation} from './institutional-catalog.js';
 import {profileTurn} from './commercial-profile.js';
@@ -28,10 +29,13 @@ export async function commercialMemory({job,message,base,headers,fetchImpl=fetch
   message='minha proposta';
  }
  const q=norm(message);
+ const consult=asksOffers(q);
+ const business=businessNeed(q)&&!message.startsWith('pl:')&&!isPortalEntry(q)&&!/\b(proposta|adicionar|remover|excluir|sem|nao)\b/.test(q);
+
  let profile=profileTurn(message,state.profile||{});
  if(/^(?:ola )?(?:gostaria de|quero) conhecer (?:as |os )?(?:solucoes|produtos)(?: da plenium)?$/.test(q))return {state,key};
  // Portal entries and explicit proposals must reach the catalog before any edit.
- if(isPortalEntry(q)||/\bproposta plenium\b/.test(q)||message.startsWith('pl:'))return {state,key};
+ if(isPortalEntry(q)||/\bproposta plenium\b/.test(q)||(message.startsWith('pl:')&&!consult))return {state,key};
  const simulation=/\b(simular|simulacao|quanto ficaria|quanto custaria|quanto sairia|qual seria|e se|se eu|beneficios de|vale a pena)\b/.test(q);
  const inquiry=!simulation&&/^(?:quais|qual|quanto|como|o que|me explique|gostaria de saber|quero saber)\b/.test(q);
  const concern=commercialConcern(q);
@@ -44,7 +48,8 @@ export async function commercialMemory({job,message,base,headers,fetchImpl=fetch
  const productText=norm(message.replace(/,/g,' e ')).replace(/\b(?:chatbot|chat bot|chat boot) (?:standard |basico )?(?:com (?:inteligencia artificial|ia)|sem ia)\b/g,m=>m.includes('sem ia')?'chatbot basico':'chatbot standard');
  const explicitEdit=edit&&/\b(adicionar|adicione|incluir|inclua|acrescentar|retirar|remover|excluir|trocar|substituir|mudar|upgrade)\b/.test(q);
  let family=Object.keys(families).filter(k=>families[k].test(productText));
- if(simulation||inquiry)profile=null;
+ const preview=simulation||inquiry&&!/\b(tenho|minha|meu|somos|preciso)\b/.test(q);
+ if(preview&&profile&&!/\d|quartos?|acomodacoes|usuarios?|recomend|pre check in/.test(q))profile=null;
  if(explicitEdit){profile=null;family=family.filter(k=>k!==state.profile?.family||new RegExp('(?:adicionar|incluir|remover|retirar|trocar|contratar) (?:o |a )?'+k.toLowerCase()+'\\b').test(productText));}
  const level=q.match(/\b(core|eco|integra|basico|standard|profissional)\b/)?.[1];
  if(!family.length&&level&&state.codes.length===1)family=[state.codes[0].split('_')[0]];
@@ -56,15 +61,28 @@ export async function commercialMemory({job,message,base,headers,fetchImpl=fetch
  if(exclusive)profile=null;
  const compare=/\b(comparar|comparacao|diferenca|diferencas)\b/.test(q)&&!explicitEdit;
  const customize=/\b(personalizar|personalizacao|customizar|customizacao)\b/.test(q)&&!explicitEdit;
- if(!exclusive&&!refused&&!budget&&!closing&&!compare&&!customize&&!objection&&!profile&&!reset&&!show&&!integrated&&!simulation&&!inquiry&&!(edit&&family.length&&!/\b(?:nao quero|nao preciso|nao incluir|nao adicionar|nao contratar)\b/.test(q)&&(!/\d/.test(q)||level)))return {state,key};
- const response=(reply,codes)=>({type:'catalog',reply,options:[{id:'pl:human',title:'Atendimento humano'},{id:'pl:home',title:'Menu principal'},{id:'pl:offers',title:'Consultar ofertas'}],...(codes?{proposalCodes:codes}:{})});
+ if(!consult&&!business&&!exclusive&&!refused&&!budget&&!closing&&!compare&&!customize&&!objection&&!profile&&!reset&&!show&&!integrated&&!simulation&&!inquiry&&!(edit&&family.length&&!/\b(?:nao quero|nao preciso|nao incluir|nao adicionar|nao contratar)\b/.test(q)&&(!/\d/.test(q)||level)))return {state,key};
+ const response=(reply,codes)=>({type:'catalog',reply,options:reply.length>1024?[]:[{id:'pl:human',title:'Atendimento humano'},{id:'pl:home',title:'Menu principal'},{id:'pl:offers',title:'Consultar ofertas'}],...(codes?{proposalCodes:codes}:{})});
  const prior=state.profile||{};
  const declined=Array.isArray(prior.declinedFamilies)?prior.declinedFamilies:[];
+ if(business&&!profile)return {state,key,result:response(businessNote)};
  if(refused){const next=[...new Set([...declined,...family])];return {state,key,profile:{...prior,declinedFamilies:next,pendingWebsite:family.includes('WEBSITE')?false:prior.pendingWebsite},result:response('Tudo bem. Respeitaremos sua preferência e mantivemos sua proposta sem alterações. Caso queira retirar um produto já selecionado, informe qual.',state.codes)};}
 
  if(/\b(retirar|remover|excluir)\b/.test(q)&&/\b(adicionar|incluir|acrescentar)\b/.test(q))return {state,key,result:response('Para evitar alterações incorretas, informe primeiro os produtos a retirar e depois os que deseja adicionar.')};
  if(reset)return {state,key,profile:{},result:response('*Nova proposta*\n\nComposição anterior limpa. Informe seu segmento e necessidades.',[])};
  const rr=await fetchImpl(base+'/rest/v1/nexus_products?select=code,monthly_price,active,standalone&active=eq.true&limit=501',{headers,cache:'no-store'});if(!rr.ok)throw Error('commercial_catalog_read');const data=await rr.json();if(!Array.isArray(data)||data.length>500)throw Error('commercial_catalog_invalid');const live=liveOffers(data);
+ if(consult||profile&&!exclusive&&!budget&&!objection&&!closing&&!compare&&!customize){
+  const context=consult?rememberedProfile(state):profile;
+  const {reply,offer}=guidance(context,live,consult);
+  if(consult)return {state,key,result:response(reply)};
+  const next={...prior,...profile};
+  const extras=profile.extras.filter(c=>c!=='GESTAO_CORE'&&!declined.includes(c.split('_')[0])).map(code=>live.find(o=>o.code===code&&o.standalone&&Number.isFinite(o.price)));
+  const includeBusiness=business||profile.extras.includes('GESTAO_CORE');
+  const additions=extras.map(o=>o?o.name+' · '+money(o.price)+'/mês':'Complemento solicitado sem oferta ativa confirmada.');
+  const text=[reply,...additions,includeBusiness?businessNote:'',state.codes.length?'A proposta anterior foi preservada.':''].filter(Boolean).join('\n\n');
+  const codes=state.codes.length||!offer||extras.some(x=>!x)?state.codes:[offer.code,...extras.map(o=>o.code)];
+  return {state,key,profile:preview?undefined:next,result:response(text,preview?undefined:codes)};
+ }
  let items=state.codes.map(c=>live.find(o=>o.code===c));if(items.some(x=>!x))return {state,key,result:response('Sua composição contém ofertas indisponíveis. Digite nova proposta para recomeçar ou consulte nossa equipe.')};
  const originalTotal=items.reduce((sum,o)=>sum+o.price,0);
  if(closing)return {state,key,result:{...response(items.length?'*Formalização comercial PLENIUM*\n'+items.map(o=>o.name+' — '+money(o.price)+'/mês').join('\n')+'\nTotal mensal: '+money(originalTotal)+(prior.pendingWebsite?'\nWebsite ainda pendente de orçamento.':'')+'\nPara confirmar escopo, condições e formalizar a contratação, entre em contato com contato@pleniumgestao.com.br. Nenhum contrato ou cobrança foi gerado.':'Informe primeiro os produtos que deseja contratar.'),...(items.length?{commercialHandoff:{revision:state.revision,items:items.map(o=>({code:o.code,name:o.name,price:o.price})),total:originalTotal,pendingWebsite:Boolean(prior.pendingWebsite),segment:prior.family||items[0].family}}:{})}};
@@ -91,12 +109,6 @@ export async function commercialMemory({job,message,base,headers,fetchImpl=fetch
  items=items.filter(o=>family.includes(o.family));
  if(family.some(f=>!items.some(o=>o.family===f)))return {state,key,result:response('Algum produto solicitado não está na proposta. Confirme o plano desejado antes de alterar.')};
  profile={...prior,extras:[],pendingWebsite:false,declinedFamilies:[...new Set([...declined,...state.codes.map(c=>live.find(o=>o.code===c)?.family).filter(f=>f&&!family.includes(f)),...(!family.includes('WEBSITE')?['WEBSITE']:[])])].filter(f=>!family.includes(f))};
- }else if(profile){
- const p=portfolio.find(x=>x.id===profile.family);const missing=Object.keys(p.limits).filter(k=>!profile.quantities[k]);
- if(missing.length)return {state,key,profile,result:response('*PLENIUM | '+p.name.toUpperCase()+'*\n\n'+(Object.keys(profile.quantities).length?'Já registrei: '+Object.entries(profile.quantities).map(([k,v])=>v+' '+(v===1&&k==='unidades'?'estabelecimento':names[k]||k)).join(', ')+'. ':'Temos soluções para organizar sua operação. Conheça os planos e seus recursos:\n\n'+live.filter(o=>o.family===p.id&&o.standalone).map(o=>planSummary(p,o)).join('\n\n')+'\n\n')+'Para recomendar o plano adequado, poderia informar a quantidade de '+missing.map(k=>names[k]||k).join(' e ')+'?',state.codes)};
- const i=recommend(p,profile.quantities,profile.needs);const offer=live.find(o=>o.family===p.id&&o.index===i&&o.standalone);const extras=profile.extras.map(c=>live.find(o=>o.code===c));
- if(!offer||extras.some(o=>!o))return {state,key,profile,result:response('Seu perfil precisa de confirmação comercial.',state.codes)};
- const additions=[offer,...extras];items=[...items.filter(o=>!additions.some(a=>a.family===o.family)),...additions];
  }else if(!show&&!inquiry&&(edit||simulation)&&family.length){
  const clauses=productText.replace(/inteligencia e ia/g,'inteligencia artificial').split(/\b(?:e|mais)\b/).filter(x=>Object.keys(families).some(k=>families[k].test(x)));
  const edits=family.length>1?clauses.filter(c=>family.some(k=>families[k].test(c))):[productText];

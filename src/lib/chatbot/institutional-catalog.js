@@ -1,10 +1,12 @@
+import {aliases,isPortalEntry} from './commercial-profile.js';
+export {aliases,isPortalEntry};
+import {profileTurn} from './commercial-profile.js';
+import {businessNeed,businessNote,guidance,asksOffers} from './commercial-guidance.js';
 import {hotelScopeNote,requestedFeatures,managementQuery} from '../commercial/portfolio.js';
 import {portfolio,liveOffers,eligible,money,norm,recommend} from '../commercial/portfolio.js';
 export const INSTITUTIONAL_ORG='11de735a-4dfb-4b8d-b817-bda83d6df03a';
-export const aliases={HOTELARIA:/\b(hotelaria|hotel|hoteis|pousada|pousadas|hostel)\b/,SAUDE:/\b(saude|clinica|clinicas|consultorio)\b/,RESTAURANTE:/\b(restaurante|restaurantes|pizzaria|hamburgueria|lanchonete)\b/,DELIVERY:/\b(delivery|entregas)\b/,EDUCACAO:/\b(educacao|escola|escolas|creche)\b/,JURIDICO:/\b(juridico|advocacia|advogado)\b/,IMOBILIARIO:/\b(imobiliario|imobiliaria|corretor)\b/,VAREJO:/\b(varejo|loja fisica)\b/,PET:/\b(pet|petshop|pet shop)\b/,PROFISSAO:/\b(profissao|autonomo|autonoma)\b/,ECOMMERCE:/\b(e commerce|ecommerce|loja virtual)\b/,IA:/\b(ia|inteligencia artificial|inteligencia e ia)\b/,WEBSITE:/\b(website|site|sites)\b/,CHATBOT:/\b(chatbot|chat bot|chat boot)\b/,GESTAO:/\b(gestao administrativa|gestao empresarial|plenium gestao|gestao)\b/};
 const answer=(reply,options=[],proposalCodes)=>({type:'catalog',reply,options,...(proposalCodes?{proposalCodes}:{})});
 const menu=(id,title)=>({id:'pl:'+id,title});
-export const isPortalEntry=q=>/^(?:ola )?(?:vim pelo site (?:da )?plenium|conheci (?:o |a )?plenium pelo site)\b/.test(q);
 const generalEntry=q=>/^(?:ola )?(?:vim pelo site (?:da )?plenium e gostaria de atendimento|conheci (?:o |a )?plenium pelo site e gostaria de entender qual solucao e mais adequada para mim|preciso de ajuda para entender as solucoes plenium|gostaria de atendimento|quero atendimento|menu principal)$/.test(q);
 export const resumeEntry=q=>/^(?:retomando|continuar|quero continuar|reiniciar atendimento|(?:ola|oi) (?:quero continuar|retomando))$/.test(q);
 export const humanEntry=q=>q==='pl:human'||/^(?:ola )?(?:(?:quero|preciso de|gostaria de|solicito) )?(?:falar com (?:um |uma )?(?:atendente|pessoa|humano)|atendimento humano|atendente humano)$/.test(q);
@@ -31,17 +33,24 @@ export async function institutionalCatalogReply({organizationId,planCode,config,
  if(action==='ecosystem')return answer('*Configure seu ecossistema PLENIUM*\n\nCombine gestão, Website, Chatbot e Inteligência & IA. Consulte valores promocionais para combinações elegíveis. Informe seu segmento ou escreva quais produtos e planos deseja adicionar à proposta.',[menu('segments','Conhecer produtos'),menu('GESTAO','Gestão'),menu('WEBSITE','Website'),menu('CHATBOT','Chatbot'),menu('IA','Inteligência & IA'),menu('home','Menu principal')]);
  if(action==='ideal')return answer('*SEU PLANO IDEAL*\n\nSelecione seu segmento para começar.',[menu('segments','Escolher segmento'),menu('home','Menu principal')]);
  if(action==='segments'||action==='more')return answer('*NOSSAS SOLUÇÕES*\n\nSelecione seu segmento.',[...portfolio.slice(action==='more'?8:0,action==='more'?15:8).map(p=>menu(p.id,p.name)),menu(action==='more'?'segments':'more',action==='more'?'Voltar':'Mais soluções'),menu('home','Menu principal')]);
- if(action==='offers'||action==='support')return answer(action==='offers'?'*CONDIÇÕES COMERCIAIS*\n\nConsulte ofertas e personalizações: contato@pleniumgestao.com.br.':'*SUPORTE TÉCNICO*\n\nInforme o produto e a dificuldade. Não envie senhas. ',[menu('home','Menu principal')]);
+ if(asksOffers(normalized))return answer('Qual é o segmento do seu negócio? Informe também o porte para consultar os planos compatíveis.',[menu('segments','Escolher segmento'),menu('human','Atendimento humano')]);
+ if(action==='support')return answer('*SUPORTE TÉCNICO*\n\nInforme o produto e a dificuldade. Não envie senhas.',[menu('home','Menu principal')]);
  const actionFamily=portfolio.find(p=>p.id===action?.split(':')[0]);
  if(action&&!actionFamily)return home();
  if(actionFamily&&action?.endsWith(':ideal'))return answer('*SEU PLANO IDEAL | '+actionFamily.name.toUpperCase()+'*\n\nEnvie uma mensagem com o segmento e as quantidades: '+Object.keys(actionFamily.limits).map(k=>labels[k]||k).join(', ')+'. Informe também os recursos desejados e se precisa de chatbot.\n\nExemplo: Hotelaria, 1 unidade, 8 quartos, 2 usuários, reservas e chatbot.',topics(actionFamily));
  
  const q=norm(message);const proposal=/\bproposta plenium\b/.test(q);const explicit=message.match(/\b(?:GESTAO|HOTELARIA|SAUDE|RESTAURANTE|DELIVERY|EDUCACAO|JURIDICO|IMOBILIARIO|VAREJO|PET|PROFISSAO|ECOMMERCE|IA|WEBSITE|CHATBOT)_(?:AGREGADO_)?(?:CORE|ECO|INTEGRA|BASIC|AI|PRO|INTEGRADO)\b/g)||[];
+ const spontaneous=!action&&!proposal&&!explicit.length&&!isPortalEntry(q)&&profileTurn(message);
+ if(!action&&!proposal&&!explicit.length&&businessNeed(q)&&!spontaneous&&!/\b(sem|nao|suporte|atendente|humano)\b/.test(q))return answer(businessNote,[menu('human','Atendimento humano'),menu('home','Menu principal')]);
  const clean=q.replace(/\b(?:vim pelo site (?:da )?plenium|conheci (?:o |a )?plenium pelo site)\b/g,'');let families=portfolio.filter(p=>aliases[p.id].test(clean));if(families.length>1&&families.some(p=>p.id!=='GESTAO'))families=families.filter(p=>p.id!=='GESTAO'||/plenium gestao|gestao administrativa/.test(clean));
- if(!actionFamily&&!proposal&&!explicit.length&&!(/\d/.test(q)&&families.length)&&!/\b(preco|precos|valor|valores|custa|custam|mensalidade|quanto|planos|plano|desconto|descontos|recarga|recargas|informacoes|funcionalidades|recursos|ofertas|conhecer|avaliacao personalizada)\b/.test(q)&&!families.some(p=>aliases[p.id].exec(q)?.[0]===q)&&!(families.length===1&&/\b(preciso|tenho|gostaria|busco|sistema|solucao)\b/.test(q)&&!/\b(nao|sem|suporte|cancelar|problema|atendente|humano)\b/.test(q)))return null;
+ if(!spontaneous&&!actionFamily&&!proposal&&!explicit.length&&!(/\d/.test(q)&&families.length)&&!/\b(preco|precos|valor|valores|custa|custam|mensalidade|quanto|planos|plano|desconto|descontos|recarga|recargas|informacoes|funcionalidades|recursos|ofertas|conhecer|avaliacao personalizada)\b/.test(q)&&!families.some(p=>aliases[p.id].exec(q)?.[0]===q)&&!(families.length===1&&/\b(preciso|tenho|gostaria|busco|sistema|solucao)\b/.test(q)&&!/\b(nao|sem|suporte|cancelar|problema|atendente|humano)\b/.test(q)))return null;
  if(!proposal&&!explicit.length&&/\b(recarga|recargas|anual|implantacao)\b/.test(q))return answer('Confirme essa condição comercial com contato@pleniumgestao.com.br.');
- if(!actionFamily&&!proposal&&!explicit.length&&!families.length)return home();
+ if(!spontaneous&&!actionFamily&&!proposal&&!explicit.length&&!families.length)return home();
  try{const r=await fetchImpl(`${base.replace(/\/$/,'')}/rest/v1/nexus_products?select=code,monthly_price,active,standalone&active=eq.true&limit=501`,{headers,cache:'no-store',method:'GET'});if(!r.ok)throw Error();const rows=await r.json();if(!Array.isArray(rows)||rows.length>500)throw Error();const live=liveOffers(rows);
+ if(spontaneous&&(Object.keys(spontaneous.quantities).length||/recomend|indicam|ofertas/.test(q))){
+  const p=portfolio.find(x=>x.id===spontaneous.family);
+  return answer(guidance(spontaneous,live).reply+(businessNeed(q)?'\n\n'+businessNote:''),topics(p));
+ }
  if(actionFamily){const p=actionFamily;const available=live.filter(o=>o.family===p.id&&o.standalone);const mode=action.split(':')[1];if(!available.length)return answer('Não há ofertas vigentes para este produto. Consulte contato@pleniumgestao.com.br.',topics(p));const one=available.find(o=>o.code===mode);if(one)return answer('*PLENIUM | '+p.name.toUpperCase()+'*\n\n'+detail(p,one)+'\n\nEscopo funcional proposto, sujeito à confirmação comercial.',topics(p));if(mode==='compare')return answer(overview(p,available),planMenu(p,available));}
 
  if(!action&&!proposal&&!explicit.length&&families.length>=1){
