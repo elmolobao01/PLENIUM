@@ -40,6 +40,14 @@ async function execute(request, mark) {
     if(!['guests','rooms','operations','rates','catalog','finance','policy','work','indicators','reports'].includes(kind)) return reply({message:'Cadastro inválido.'},400);
     const writable=['CLIENT_ADMIN','MANAGER','SUPERVISOR','OPERATOR'].includes(role);
     const manageCatalog=['CLIENT_ADMIN','MANAGER'].includes(role);
+    const copyTier=manageCatalog&&['ECO','INTEGRA'].includes(license.plan)?license.plan:null;
+    const copyScope=copyTier==='INTEGRA'?org+'.'+user.id:null;
+    if(q.has('copy')){
+      const source=q.get('copy');
+      if(!copyTier||!['rooms','rates'].includes(kind)||request.method!=='POST'||!units.some(u=>u.id===source)||
+         (copyTier!=='INTEGRA'&&(source!==unit||q.get('mode')!=='single')))
+        return reply({message:'Cópia indisponível neste plano ou unidade.'},403);
+    }
     if(['rooms','rates','catalog','policy','indicators','reports'].includes(kind)&&!manageCatalog)
       return reply({message:'Cadastros disponíveis somente para Administrador ou Gestor.'},403);
     if(kind==='finance'&&request.method==='GET'&&q.get('unitsOnly')==='1') return reply({units});
@@ -389,6 +397,8 @@ async function execute(request, mark) {
       }
       if(request.method==='POST') {
         const b=await request.clone().json();
+        if(q.has('copy')&&!(b.tariffAction==='create'&&!b.id||b.tariffAction==='edit'&&!b.settingKind&&Array.isArray(b.periods)))
+          return reply({message:'Operação de cópia inválida.'},400);
         if(b.tariffAction==='save_matrix'){
           if(!manageCatalog||request.headers.get('origin')!==new URL(request.url).origin)
             return reply({message:'Operação não autorizada.'},403);
@@ -408,7 +418,7 @@ async function execute(request, mark) {
       if(request.method==='GET') {
         const r=await fetch(`${base}/rest/v1/rpc/nexus_hotel_rates_bundle`,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id}),cache:'no-store'});
         const d=await r.json(); if(!r.ok)return reply({message:'Consulta tarifária indisponível.'},503);
-        return reply({...d,units,writable:manage,manageCatalog,canDelete:manageCatalog});
+        return reply({...d,units,copyTier,copyScope,writable:manage,manageCatalog,canDelete:manageCatalog});
       }
       if(request.method!=='POST'||!manage||request.headers.get('origin')!==new URL(request.url).origin) return reply({message:'Operação não autorizada.'},403);
       const b=await request.json();
@@ -601,7 +611,7 @@ async function execute(request, mark) {
       const search=kind==='guests'&&term?`&or=(name.ilike.*${encodeURIComponent(term)}*${doc?`,cpf.ilike.*${doc}*,rg.ilike.*${doc}*,document.ilike.*${doc}*`:''})`:'';
       const state=kind==='guests'&&q.get('status')!=='all'?`&active=eq.${q.get('status')!=='inactive'}`:'';
       const [data,classification,features]=await Promise.all([rows(`${table}?${filter}${state}${search}&select=*&order=name.asc,id.asc&limit=101&offset=${page*100}`),catalog('list'),kind==='rooms'?catalog('list',{kind:'room_feature'}):null]);
-      return reply({items:data.slice(0,100),more:data.length>100,units,writable,manageCatalog,canDelete:manageCatalog,classifications:classification.items,...(features?{featureItems:features.items}:{}),limit:license.limits.quartos});
+      return reply({items:data.slice(0,100),more:data.length>100,units,copyTier,copyScope,writable,manageCatalog,canDelete:manageCatalog,classifications:classification.items,...(features?{featureItems:features.items}:{}),limit:license.limits.quartos});
     }
     if(!writable) return reply({message:'Perfil sem permissão de edição.'},403);
     if(request.headers.get('origin')!==new URL(request.url).origin) return reply({message:'Origem inválida.'},403);
