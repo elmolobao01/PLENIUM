@@ -1,3 +1,4 @@
+import {copyOperation} from './copy.mjs';
 import {coverageStart} from "../../../portal/hotel-coverage.mjs";
 import {profileNames,operatorLabel} from "../../../portal/hotel-identity.mjs";
 import { workAudit,elapsed,localBoundary } from "../../../portal/hotel-audit.mjs";
@@ -56,6 +57,23 @@ async function execute(request, mark) {
     if(request.method!=='GET'&&request.headers.get('origin')!==new URL(request.url).origin)
       return reply({message:'Origem inválida.'},403);
     if(request.method==='GET'&&!q.get('unit')&&q.get('resolveOnly')==='1'&&['reports','indicators'].includes(kind))return reply({units,unit});
+    if(q.get('duplicate')==='1'){
+      if(request.method!=='POST'||!copyTier||!['rooms','rates','work'].includes(kind))return reply({message:'Cópia não autorizada.'},403);
+      const b=await request.json();
+      if(!b||!units.some(x=>x.id===b.dest)||copyTier!=='INTEGRA'&&b.dest!==unit||
+         (['maintenance','cleaning'].includes(b.area)?'work':b.area)!==kind)return reply({message:'Destino inválido.'},403);
+      try{
+        const result=await copyOperation(b,copyTier,license.limits.quartos,async p_data=>{
+          const r=await fetch(base+'/rest/v1/rpc/nexus_hotel_copy',{method:'POST',cache:'no-store',
+            headers:{...headers,'Content-Type':'application/json'},
+            body:JSON.stringify({p_org:context.organization_id,p_actor:user.id,p_source:unit,p_unit:b.dest,p_data})});
+          const value=await r.json();
+          if(!r.ok)throw Error(value.code==='23505'?'Registro duplicado.':value.code==='P0001'?value.message:'Falha transacional. Atualize a prévia e confira a instalação SQL.');
+          return value;
+        });
+        return reply(result);
+      }catch(e){return reply({message:e.message},400)}
+    }
     const filter=`organization_id=eq.${org}&unit_id=eq.${encodeURIComponent(unit)}`;
     const uuid=id=>typeof id==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id);
     async function directory(values){
@@ -517,7 +535,7 @@ async function execute(request, mark) {
         const labels=await operators(records);
         for(const e of history)e.actor_name=labels.find(x=>String(x.id)===String(e.id))?.actor_name||'Operador histórico não identificado';
       }
-      return reply({...(Array.isArray(result)?{history:result}:result),units,unit,writable,manageCatalog,
+      return reply({...(Array.isArray(result)?{history:result}:result),units,unit,writable,manageCatalog,copyTier,
         supervisor:['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role)});
     }
     if(kind==='operations'&&request.method==='GET'&&q.get('incidents')==='1'){
