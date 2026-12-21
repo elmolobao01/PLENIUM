@@ -3,7 +3,7 @@
 function HotelLoading(){return <section role="status" className="client-panel">Carregando Hotelaria…</section>}
 const CatalogWorkspace=dynamic(()=>import('./hotel-work-catalog').then(m=>m.CatalogWorkspace),{loading:HotelLoading});
 const HotelWork=dynamic(()=>import('./hotel-work'),{loading:HotelLoading});
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useLayoutEffect, useState, useRef } from "react";
 import dynamic from "next/dynamic";
 import {usePortalSession} from "./single-tab";
 const UsersManagement = dynamic(() => import("./users-management"), { loading: () => <section className="client-panel">Carregando…</section> });
@@ -114,9 +114,16 @@ export default function PortalPage() {
   const options=hotel&&selected==='Relatórios'?reportGroups:selected==="Meu Chatbot"?guideOptions[selected]:hotel&&canEdit&&selected==='Gestão'&&management?["Receitas da Hotelaria",...(management.features||[])]:selected==='Configurações'?[...(canEdit?["Dados do negócio","Unidades","Usuários e permissões",...(licensedChat&&canUseChatbot?["Chatbot"]:[]),...(hotel?["Política de Hospedagem","Tipos de limpeza","Tipos de manutenção"]:[])]:[]),"Preferências e notificações"]:hotel&&selected==='Cadastros'?["Hóspedes","Acomodações","Tarifas","Produtos e serviços",...(canEdit?["Limpeza e Governança","Manutenção"]:[])]:hotel&&selected==='Operação'?["Mapa de Hospedagem","Mapa de disponibilidade","Recepção","Fechamento financeiro","Caixa","Limpeza e Governança","Manutenção","Ocorrências"]:guideOptions[selected]||[...new Set((featureProduct?.features||[]).filter(f=>selected==='Indicadores'?isIndicator(f):selected==='Relatórios'?isReport(f):selected==='Gestão'?true:!isReport(f)&&!isIndicator(f)))];
   const option=options.includes(activeOption)?activeOption:options[0];
   function invalidateHotel(kind){hotelCache.current.clear();readCache.current.invalidate(kind==='catalog'?['catalog','rooms','guests','rates']:[kind]);}
-  function chooseGuide(item){if(selected==="Configurações"){hotelCache.current.clear();readCache.current.clear();}setActiveModule(item);setActiveOption(null);}
-  useEffect(()=>{
-   const frame=requestAnimationFrame(()=>{
+  const [reentry,restartView]=useState(0);
+  function chooseGuide(item){if(hotel&&selected===item)restartView(n=>n+1);if(selected==="Configurações"){hotelCache.current.clear();readCache.current.clear();}setActiveModule(item);setActiveOption(null);}
+  useLayoutEffect(()=>{
+   if(!hotel)return;
+   const previous=history.scrollRestoration;
+   history.scrollRestoration='manual';
+   return()=>{history.scrollRestoration=previous};
+  },[hotel]);
+  useLayoutEffect(()=>{
+   const reset=()=>{
     if(hotel)document.querySelector(".client-workspace h1")?.focus({preventScroll:true});
     window.scrollTo(0,0);
     const workspace=document.querySelector('.plenium-work-area > .client-workspace');
@@ -127,12 +134,15 @@ export default function PortalPage() {
      if(hotel&&nav.parentElement.scrollWidth>nav.parentElement.clientWidth)
        nav.parentElement.scrollLeft+=a.left-b.left-14;
      if(a.top<b.top||a.bottom>b.bottom)side.scrollTop+=a.top-b.top-60;}
-   });return()=>cancelAnimationFrame(frame);
-  },[selected,option,hotel]);
+   };
+   if(hotel){reset();return}
+   const frame=requestAnimationFrame(reset);
+   return()=>cancelAnimationFrame(frame);
+  },[selected,option,hotel,reentry]);
 
   const queue=useChatbotQueue("/api/portal/chatbot/inbox",licensedChat&&canUseChatbot);
   useEffect(()=>{const change=()=>setFull(Boolean(document.fullscreenElement));document.addEventListener('fullscreenchange',change);return()=>document.removeEventListener('fullscreenchange',change);},[]);
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     const header=document.querySelector('.plenium-fixed-navigation');
     const shell=header?.closest('.plenium-operational');
     if(!shell)return;
@@ -188,7 +198,7 @@ export default function PortalPage() {
    {item==="Meu Chatbot"&&queue?.waiting>0&&<span className="plenium-queue-count" aria-label={`${queue.waiting} aguardando atendente`}>{queue.waiting}</span>}</button>)}</nav>
   </div><div className={`plenium-work-area${hotelMapPage?' hotel-map-standard':hotelWarmPage?' hotel-warm':''}${(selected==='Dashboard'||hotel&&selected==='Indicadores')?' dashboard-only':preferences.sidebarCollapsed?' is-collapsed':''}`}>
   {selected!=='Dashboard'&&!(hotel&&selected==='Indicadores')&&<aside className="plenium-sidebar"><button className="ghost-button plenium-sidebar-toggle" aria-expanded={!preferences.sidebarCollapsed} aria-label={preferences.sidebarCollapsed?'Expandir menu lateral':'Recolher menu lateral'} onClick={()=>update({sidebarCollapsed:!preferences.sidebarCollapsed})}>{preferences.sidebarCollapsed?'☰':'‹ Recolher menu'}</button>
-  {!preferences.sidebarCollapsed&&<nav aria-label={`Opções de ${guideLabel(selected)}`}><h2>{guideLabel(selected)}</h2>{options.map(item=><button key={item} aria-current={option===item?'page':undefined} onClick={()=>setActiveOption(item)}>{item}{item==="Fila de atendimento"&&queue?.waiting>0&&<span className="plenium-queue-count">{queue.waiting}</span>}</button>)}{!options.length&&<p>Nenhuma opção prevista.</p>}</nav>}</aside>}
+  {!preferences.sidebarCollapsed&&<nav aria-label={`Opções de ${guideLabel(selected)}`}><h2>{guideLabel(selected)}</h2>{options.map(item=><button key={item} aria-current={option===item?'page':undefined} onClick={()=>{if(hotel&&option===item)restartView(n=>n+1);setActiveOption(item)}}>{item}{item==="Fila de atendimento"&&queue?.waiting>0&&<span className="plenium-queue-count">{queue.waiting}</span>}</button>)}{!options.length&&<p>Nenhuma opção prevista.</p>}</nav>}</aside>}
   <section className={`client-workspace${selected==="Meu Chatbot"?" plenium-inbox-workspace":""}`}><header className="client-topbar"><div><span className="eyebrow">AMBIENTE PLENIUM</span><h1 tabIndex={hotel?-1:undefined}>{hotel&&selected==='Indicadores'?'Indicadores Gerenciais':option||guideLabel(selected)}</h1><p>{current?`PLENIUM ${current.name} · ${current.plan}`:organization.nomeFantasia}</p></div></header>
   {alert&&<div role="status" className="client-panel">{alert} <button className="ghost-button" onClick={()=>setAlert('')}>Dispensar</button></div>}
   {hotel&&canEdit&&selected==='Configurações'&&option==='Política de Hospedagem'?

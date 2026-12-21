@@ -29,9 +29,8 @@ export default function HotelReports({company,group,unit,onUnitChange,onNavigate
   if(table){table.scrollTop=0;table.scrollLeft=0}
   const title=panel.closest('.client-workspace')?.querySelector('.client-topbar h1');
   title?.focus({preventScroll:true});
-  for(let el=panel;el;el=el.parentElement)el.scrollTop=0;
-  const frame=requestAnimationFrame(()=>window.scrollTo(0,0));
-  return()=>cancelAnimationFrame(frame);
+  panel.closest('.plenium-work-area')?.scrollTo({top:0,behavior:'instant'});
+  window.scrollTo({top:0,behavior:'instant'});
  },[group,tab]);
  useEffect(()=>{setTab(financialTabs[0]);setSelected(null);},[group]);
  const filters=useRef(new Map());

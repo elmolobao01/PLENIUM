@@ -184,6 +184,14 @@ function CashView({unit,onUnitChange,management=false}){
   finance(unit,management?'report':'cash_list',{from:since,page}).then(d=>{if(live){D(d);setLoadedUnit(unit);}}).catch(e=>{if(live)E(e.message)});
   return()=>{live=false};
  },[unit,management,since,page]);
+ const movements=useRef(null);
+ useEffect(()=>{
+  const panel=movements.current;
+  if(!entryDetails||!panel)return;
+  panel.querySelector('.hotel-table-scroll')?.scrollTo({top:0,left:0});
+  panel.focus({preventScroll:true});
+  panel.scrollIntoView({block:'start',behavior:'instant'});
+ },[entryDetails]);
  const requestSeq=useRef(0);
  useEffect(()=>()=>{requestSeq.current++},[unit,page,management]);
  async function detail(id,index=0){
@@ -240,9 +248,11 @@ function CashView({unit,onUnitChange,management=false}){
     <tbody>{data.sessions?.map(s=><tr key={s.id}><td>{new Date(s.created_at).toLocaleString('pt-BR')}</td><td>{s.actor_name||'Operador não identificado'}</td>
      <td data-closed={!!s.closed_at}>{s.closed_at?'Fechado':'Aberto'}</td><td>{money(s.expected_cash)}</td><td>{s.difference==null?'—':money(s.difference)}</td>
      <td>{Object.entries(s.methods||{}).map(([k,v])=><ReceiptMethod key={k} method={k}>{data.methods[k]||k} · {money(v)}</ReceiptMethod>)}</td>
-     <td><button type="button" className="ghost-button" onClick={()=>detail(s.id)}>Ver movimentos</button></td></tr>)}</tbody>
+     <td><button type="button" className="ghost-button" aria-pressed={entryDetails?.id===s.id} onClick={()=>detail(s.id)}>Ver movimentos</button></td></tr>)}</tbody>
    </table></div>
-   <div><button className="ghost-button" disabled={page===0||busy} onClick={()=>setPage(p=>p-1)}>Anterior</button> <span>Página {page+1}</span> <button className="ghost-button" disabled={!data.has_more||busy} onClick={()=>setPage(p=>p+1)}>Próxima</button></div>{entryDetails&&<section><h3>Movimentos do caixa</h3><div className="hotel-table-scroll"><table><thead><tr><th>Data do movimento</th><th>Registro (hora local)</th><th>Operador</th><th>Operação</th><th>Forma</th><th>Valor</th><th>Observação</th></tr></thead><tbody>{entryDetails.entries.map(e=><tr key={e.id}><td>{String(e.payment_date||'').slice(0,10).split('-').reverse().join('/')||'—'}</td><td>{e.created_at?new Date(e.created_at).toLocaleString('pt-BR'):'—'}</td><td>{e.actor_name||"Operador não identificado"}</td><td>{({payment:'Recebimento',reverse:'Estorno',supply:'Suprimento',withdrawal:'Sangria'})[e.kind]||e.kind}</td><td><ReceiptMethod method={e.method}>{data.methods[e.method]||e.method}</ReceiptMethod></td><td>{money(e.amount)}</td><td>{e.notes||'—'}</td></tr>)}</tbody></table></div><div className="hotel-actions"><button className="ghost-button" disabled={!movementPage} onClick={()=>detail(entryDetails.id,movementPage-1)}>Anterior</button><span>Página {movementPage+1}</span><button className="ghost-button" disabled={!entryDetails.more} onClick={()=>detail(entryDetails.id,movementPage+1)}>Próxima</button></div></section>}
+   <div><button className="ghost-button" disabled={page===0||busy} onClick={()=>setPage(p=>p-1)}>Anterior</button> <span>Página {page+1}</span> <button className="ghost-button" disabled={!data.has_more||busy} onClick={()=>setPage(p=>p+1)}>Próxima</button></div>{entryDetails&&<section ref={movements} tabIndex={-1} className="hotel-movements" aria-label="Movimentos do caixa"><h3>Movimentos do caixa</h3>
+   {data.sessions.filter(s=>s.id===entryDetails.id).map(s=><p key={s.id}>Abertura em {new Date(s.created_at).toLocaleString('pt-BR')} · {s.actor_name}</p>)}
+   {!entryDetails.entries.length&&<p>Nenhuma movimentação registrada.</p>}<div className="hotel-table-scroll"><table><thead><tr><th>Data do movimento</th><th>Registro (hora local)</th><th>Operador</th><th>Operação</th><th>Forma</th><th>Valor</th><th>Observação</th></tr></thead><tbody>{entryDetails.entries.map(e=><tr key={e.id}><td>{String(e.payment_date||'').slice(0,10).split('-').reverse().join('/')||'—'}</td><td>{e.created_at?new Date(e.created_at).toLocaleString('pt-BR'):'—'}</td><td>{e.actor_name||"Operador não identificado"}</td><td>{({payment:'Recebimento',reverse:'Estorno',supply:'Suprimento',withdrawal:'Sangria'})[e.kind]||e.kind}</td><td><ReceiptMethod method={e.method}>{data.methods[e.method]||e.method}</ReceiptMethod></td><td>{money(e.amount)}</td><td>{e.notes||'—'}</td></tr>)}</tbody></table></div><div className="hotel-actions"><button className="ghost-button" disabled={!movementPage} onClick={()=>detail(entryDetails.id,movementPage-1)}>Anterior</button><span>Página {movementPage+1}</span><button className="ghost-button" disabled={!entryDetails.more} onClick={()=>detail(entryDetails.id,movementPage+1)}>Próxima</button></div></section>}
   </>}
  </section>;
 }

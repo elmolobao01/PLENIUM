@@ -618,3 +618,26 @@ html:has(.plenium-operational[data-hotel]){scroll-behavior:auto}
  .plenium-operational[data-hotel] .plenium-actions{gap:6px}
  .plenium-operational[data-hotel] .plenium-actions :is(.ghost-button,.plenium-chat-launch){padding:9px 10px}
 }
+
+/* Hotelaria 10.4 — a navegação e o conteúdo ocupam linhas independentes.
+   Em telas compactas a página continua com rolagem nativa. */
+.plenium-operational[data-hotel] .plenium-work-area{overflow-anchor:none}
+@media screen and (min-width:821px){
+ .plenium-operational[data-hotel][data-compact-nav=false]{
+   display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:100dvh;min-height:0;overflow:clip;
+ }
+ .plenium-operational[data-hotel][data-compact-nav=false]>.plenium-fixed-navigation{position:static}
+ .plenium-operational[data-hotel][data-compact-nav=false]>.plenium-work-area{
+   min-height:0;overflow:auto;scrollbar-gutter:stable;overscroll-behavior-y:contain;
+ }
+ .plenium-operational[data-hotel][data-compact-nav=false] .plenium-sidebar{top:0}
+ .plenium-operational[data-hotel][data-compact-nav=false] .client-workspace :is(header,section,h1,h2,h3,a,summary,[id],[tabindex],input,button,select,textarea){scroll-margin-block-start:1rem}
+}
+.plenium-operational[data-hotel] .hotel-movements{min-width:0;scroll-margin-block-start:1rem}
+.plenium-operational[data-hotel] .hotel-movements h3{margin-block:0.75rem}
+
+@media screen and (max-width:820px){
+ .plenium-operational[data-hotel] .hotel-report .hotel-report-nav{margin-bottom:0;gap:0.5rem}
+ .plenium-operational[data-hotel] .hotel-report{row-gap:0.75rem}
+ .plenium-operational[data-hotel] .hotel-report .hotel-dash-toolbar label{flex-basis:9rem}
+}
