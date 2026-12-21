@@ -93,6 +93,20 @@ await t.test('Recepção, diária automática, prorrogação, consumo e saída',
  assert.deepEqual(operations.slice(-5).map(x=>x.p_action),['reserve','checkin','extend','consume','checkout']);
  await op('cancel',{reason:'',confirmed:true},400);
 });
+await t.test('10.5 | gestão separada, relatórios e hotelaria por código',async()=>{
+ role='MANAGER';
+ for(const level of ['CORE','ECO','INTEGRA']){
+  products=[{code:'HOTELARIA_'+level}];
+  await call('finance',{action:'report'},403);
+  await call('operations',null);
+  products.push({code:'GESTAO_CORE'});
+  await call('finance',{action:'report'});
+  assert.equal(last.body.p_actor,id);
+ }
+ products=[{code:'GESTAO_CORE'},{code:'CHATBOT_AI'},{code:'WEBSITE_BASIC'}];
+ await call('operations',null,403);
+ await call('finance',{action:'cash_list'},403);
+});
 await t.test('Sem licença o servidor rejeita até a listagem',async()=>{
  products=[];await call('operations',null,403);
  assert.equal(last.name,'nexus_hotel_access_context');
