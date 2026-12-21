@@ -304,6 +304,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
 
  return <section className={`client-panel hotel-map-panel${referenceMap?' hotel-map-reference':''}`}>
  {dashboard&&<h2>Dashboard do negócio</h2>}<label className="hotel-map-unit">Unidade <select disabled={busy} value={unit} onChange={e=>{QQ(null);onUnitChange(e.target.value);R('');setFilter('all');setReceptionAction('');setReceptionMessage('')}}><option value="">Selecione a unidade</option>{units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label>{error&&<p role="alert">{error}</p>}{!data&&!error&&<p>Carregando…</p>}{dashboard?<><div className="client-metrics">{Object.entries(states).map(([k,[label,color]])=><article key={k}><span>{label}</span><strong style={{color}}>{rooms.filter(r=>r.display_state===k).length}</strong></article>)}</div><button className="primary-button" onClick={onOpen}>Abrir Mapa de Hospedagem</button></>:<>
+ {data?.unit&&!rooms.length&&<p role="status">Não há acomodações disponíveis no cadastro desta unidade. Confira Cadastros → Acomodações com o gestor antes de reservar.</p>}
  {reception&&data?.writable&&unit&&<section className="hotel-reception-actions" aria-label="Ações da recepção">
   <div className="hotel-actions">
    <button type="button" className="primary-button" disabled={busy} onClick={()=>{

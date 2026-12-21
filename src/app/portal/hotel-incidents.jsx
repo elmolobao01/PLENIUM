@@ -23,20 +23,21 @@ export default function HotelIncidents({unit,onUnitChange,onSaved}){
  const [form,setForm]=useState(null);
  const [revision,reload]=useState(0);
  const [saving,setSaving]=useState(false);
+ const [pending,setPending]=useState(true);
  const [loadError,setLoadError]=useState('');
  const [formError,setFormError]=useState('');
  const [message,setMessage]=useState('');
  const url=`/api/portal/hotelaria?kind=operations&unit=${encodeURIComponent(unit)}`;
  useEffect(()=>{
   const controller=new AbortController();
-  setLoadError('');
+  setLoadError('');setPending(true);
   fetch(url+'&incidents=1&page='+page+'&incidentRoom='+encodeURIComponent(filter),{cache:'no-store',signal:controller.signal}).then(async response=>{
    const result=await response.json();
    if(!response.ok)throw Error(result.message||'Não foi possível consultar as ocorrências.');
    if(controller.signal.aborted)return;
    setData(result);
    if(!unit&&result.unit)onUnitChange(result.unit);
-  }).catch(error=>{if(!controller.signal.aborted)setLoadError(error.message);});
+  }).catch(error=>{if(!controller.signal.aborted)setLoadError(error.message);}).finally(()=>{if(!controller.signal.aborted)setPending(false)});
   return()=>controller.abort();
  },[url,revision,page,filter]);
 
@@ -102,7 +103,7 @@ export default function HotelIncidents({unit,onUnitChange,onSaved}){
       {event.orders?.map(o=><button key={o.id} type="button" className="ghost-button" onClick={()=>O({...o,room_name:event.room_name})}>Abrir ordem {o.order_number?'#'+o.order_number:o.title}</button>)}{event.operation_detail?.blocking&&<small>Impediu a liberação</small>}</td>
     </tr>)}</tbody>
    </table></div>}
-   <div className="hotel-actions"><button disabled={!page} onClick={()=>P(page-1)}>Anterior</button> Página {page+1} <button disabled={!data.more} onClick={()=>P(page+1)}>Próxima</button></div>
+   <div className="hotel-actions"><button disabled={pending||!!loadError||!page} onClick={()=>P(page-1)}>Anterior</button> Página {page+1} <button disabled={pending||!!loadError||!data.more} onClick={()=>P(page+1)}>Próxima</button></div>
    {order&&<LinkedOrder order={order} unit={unit} close={()=>O(null)}/>}
   </>}
   {form&&<HotelActionDialog title={actions[form.action]} busy={saving} onClose={()=>setForm(null)}>

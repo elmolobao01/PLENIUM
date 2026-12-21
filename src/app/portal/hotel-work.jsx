@@ -382,8 +382,8 @@ export default function HotelWork({area,unit,onUnitChange,onSaved,settings=false
    {data.orders.slice(0,30).filter(order=>[order.title,order.room_name,order.location,order.responsible].join(' ').toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR'))).map(order=><article key={order.id} className="hotel-operational-row">
     <button className="hotel-work-row-button" onClick={()=>open('detail',order)}><strong>{order.room_name?'Acomodação '+order.room_name:order.location}</strong><span>{order.order_number?'#'+order.order_number+' · ':''}{order.title}<small className="hotel-owner">{order.responsible||"Sem responsável informado"}</small></span><span data-work-status={order.status}>{labels[order.status]}<MaintenanceState order={order}/></span><span>{priorities[(order.effective_priority||order.priority||2)-1]}</span><span>{formatDate(order.planned_at,data.timezone)}</span><span>{order.next_entry?'Próxima entrada: '+formatDate(order.next_entry,data.timezone):'Abrir ›'}</span></button>
    </article>)}
-   {page>0&&<button disabled={loading} onClick={()=>setPage(value=>value-1)}>Anterior</button>}
-   {data.orders.length>30&&<button disabled={loading} onClick={()=>setPage(value=>value+1)}>Próxima</button>}
+   <div className="hotel-pager"><button disabled={loading||!!error||page===0} onClick={()=>setPage(value=>value-1)}>Anterior</button><span aria-live="polite">Página {page+1}</span>
+   <button disabled={loading||!!error||data.orders.length<=30} onClick={()=>setPage(value=>value+1)}>Próxima</button></div>
   </>}
   {dialog&&resolved&&<WorkForm dialog={dialog} area={area} data={{...data,catalogItems:catalogItems||data.catalogItems}} busy={busy} error={formError} onClose={()=>setDialog(null)} onSave={save}/>}
  </section>;
