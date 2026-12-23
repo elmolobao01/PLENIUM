@@ -1,6 +1,6 @@
 "use client";
 
-const Sales=dynamic(()=>import("./hotel-sales"),{loading:HotelLoading});
+const Sales=dynamic(()=>import("./hotel-sales.jsx"),{loading:HotelLoading});
 function HotelLoading(){return <section role="status" className="client-panel">Carregando Hotelaria…</section>}
 const CatalogWorkspace=dynamic(()=>import('./hotel-work-catalog').then(m=>m.CatalogWorkspace),{loading:HotelLoading});
 const HotelWork=dynamic(()=>import('./hotel-work'),{loading:HotelLoading});
