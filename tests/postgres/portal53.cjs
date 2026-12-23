@@ -9,7 +9,7 @@ const code=es.buildSync({stdin:{contents:src,resolveDir:process.cwd()+'/src/app/
  const p=await browser.newPage();p.setDefaultTimeout(3500);
  const rooms=['01','16'].map(name=>({name,id:crypto.randomUUID(),active:true,capacity:2,category:'Luxo',occupancy_type:'Duplo',floor:'Térreo',accommodation_type:'Casa',room_features:[{id:'tv',quantity:2}]}));
  const classes=['category','occupancy','floor','type'].map((kind,i)=>({kind,id:kind,name:['Luxo','Duplo','Térreo','Casa'][i],active:true}));
- const settings=[{id:'m',kind:'modality',name:'Simples',active:true},{id:'p',name:'Diária',kind:'price',plan_id:'a',active:true,config:{category_id:'category',occupancy_id:'occupancy',modality_id:'m',value:170}}];
+ const settings=[{kind:'period',id:'per',active:true,plan_id:'a',config:{label:'Verão',priority:'standard',recurrence:'daily'}},{id:'m',kind:'modality',name:'Simples',active:true},{id:'p',name:'Diária',kind:'price',plan_id:'a',active:true,config:{category_id:'category',occupancy_id:'occupancy',modality_id:'m',value:170}}];
  let sent=0;
  await p.route('**/*',async route=>{
   const r=route.request();
@@ -42,16 +42,14 @@ const code=es.buildSync({stdin:{contents:src,resolveDir:process.cwd()+'/src/app/
   await btn('Salvar edição').click();await p.getByText(/Cadastro salvo/).waitFor();await p.getByText('UH '+i).first().waitFor();
   assert.equal(rooms[i].room_features[0].quantity,3);
  }
- await open('rates');await btn('Duplicar diárias').click();
- await dialog.getByRole('group',{name:'Destino',exact:true}).getByLabel('Tarifa').selectOption('b');
- await dialog.getByLabel('Copiar valor').check();
- await dialog.getByLabel('Novo valor').fill('201');
- await btn('Confirmar duplicação').click();
- await dialog.getByText('Falha simulada').waitFor();
- assert.equal(await dialog.getByLabel('Novo valor').inputValue(),'201');
- await btn('Confirmar duplicação').click();await p.getByText(/diária\(s\) duplicada/).waitFor();
- assert.equal(await dialog.count(),0);assert.equal(sent,2);
- assert.equal(await p.locator('.hotel-rate-matrix select').first().inputValue(),'a');
- console.log('OK · janelas CORE/ECO e matriz');
+ await open('rates');await btn('Gerenciar ocupações').waitFor();
+ assert.equal(await p.getByText(/Duplicar/).count(),0);
+ assert.equal(await p.locator('.hotel-rate-matrix input[type=number]').first().inputValue(),'170');
+ await btn('Tarifas').click();
+ const plan=p.locator('.rate-entry').filter({hasText:'Verão'});
+ await plan.locator('header').waitFor();
+ assert.equal(await plan.locator('header').getByText('Duplicar tarifa').count(),1);
+ assert.equal(await plan.locator('.rate-window').getByText('Duplicar período').count(),1);
+ console.log('OK · acomodações, matriz sem cópia e ações de tarifas');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
