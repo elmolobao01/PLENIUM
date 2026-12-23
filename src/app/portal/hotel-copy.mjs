@@ -78,7 +78,7 @@ export function prepare(kind,item,from,to,options){
 }
 
 export const groups={
- rooms:['rooms'],rates:['plan','structure','period','price','package','rule','service','product'],
+ rooms:['rooms'],rates:['plan','structure','period','package','rule','service','product'],
  cleaning:['cleaning','procedure','inspection','material','linen'],
  maintenance:['maintenance','equipment','schedule']
 };

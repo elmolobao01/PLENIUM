@@ -1,14 +1,11 @@
 "use client";
-import MatrixCopy from './hotel-matrix-copy.jsx';
-import {Duplicate} from './hotel-duplicate';
 import {useState} from 'react';
 
 const keyOf=value=>String(value||'').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('pt-BR').trim();
 const order=['individual','duplo','triplo','quadruplo','quintuplo','familiar','coletivo'];
 const rank=row=>{const index=order.indexOf(keyOf(row.name));return index<0?order.length:index;};
 
-export default function HotelPriceMatrix({duplicate,url,classes,settings,plans,services,editable,onSaved,onManageOccupancy,onManageCategories}){
- const [copy,show]=useState(null);
+export default function HotelPriceMatrix({url,classes,settings,plans,services,editable,onSaved,onManageOccupancy,onManageCategories}){
  const [tariff,T]=useState(''),[modality,M]=useState(''),[draft,D]=useState({});
  const [included,I]=useState([]),[busy,B]=useState(false),[feedback,F]=useState('');
  const [categoryFilter,setCategoryFilter]=useState('');
@@ -54,12 +51,11 @@ export default function HotelPriceMatrix({duplicate,url,classes,settings,plans,s
    D({});F(`${result.updated} valor(es) salvo(s).`);onSaved();
   }catch(e){F(e.message)}finally{B(false)}
  }
- return <><form className="hotel-rate-matrix" onSubmit={save}>
+ return <form className="hotel-rate-matrix" onSubmit={save}>
   <div className="hotel-rate-matrix-heading"><h3>Valores das diárias</h3>
    {editable&&<div className="hotel-actions">
     <button type="button" className="ghost-button" disabled={busy} onClick={onManageCategories}>Editar categorias</button>
     <button type="button" className="ghost-button" disabled={busy} onClick={onManageOccupancy}>Gerenciar ocupações</button>
-    {duplicate&&<button type="button" className="ghost-button" disabled={busy||!canEdit||!modeId||!!changed.length} onClick={()=>show({})}>Duplicar diárias</button>}
    </div>}
   </div>
   <div className="hotel-guest-toolbar">
@@ -85,7 +81,7 @@ export default function HotelPriceMatrix({duplicate,url,classes,settings,plans,s
      type="number" min="0" max="99999999.99" step=".01" disabled={!canEdit||busy}
      placeholder="Sem preço" value={draft[key]??record?.config.value??''}
      onChange={e=>D({...draft,[key]:e.target.value})}/>
-     {record?.active&&duplicate&&<Duplicate disabled={!canEdit||busy||!!changed.length} label={record.name} onClick={()=>show({category:col.id,occupancy:row.id})}/>}{record&&!record.active&&<small>Inativo</small>}</>}</td>;
+     {record&&!record.active&&<small>Inativo</small>}</>}</td>;
    })}</tr>)}</tbody>
   </table></div>:<p>Para exibir a matriz, selecione uma tarifa e uma modalidade e confira as categorias e ocupações ativas.</p>}
   {canEdit&&planId&&modeId&&services.some(item=>item.active)&&<details><summary>Serviços inclusos nas novas células</summary>
@@ -95,5 +91,5 @@ export default function HotelPriceMatrix({duplicate,url,classes,settings,plans,s
   </details>}
   {feedback&&<p role="status">{feedback}</p>}
   {canEdit&&<div className="hotel-actions"><button className="primary-button" disabled={busy||!changed.length}>Salvar valores</button></div>}
- </form>{copy&&<MatrixCopy {...{plans,modes,categories,occupancy,settings,planId,modeId,categoryId,url}} seed={copy} close={()=>show(null)} done={n=>{show(null);F(n+" diária(s) duplicada(s).");onSaved()}}/>}</>;
+ </form>;
 }

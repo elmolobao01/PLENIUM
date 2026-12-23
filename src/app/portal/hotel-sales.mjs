@@ -1,0 +1,64 @@
+export const statuses={draft:'Rascunho',waiting:'Aguardando resposta',negotiating:'Em negociação',approved:'Aprovado',declined:'Recusado',expired:'Expirado',converted:'Convertido em reserva',cancelled:'Cancelado'};
+export const actions={draft:['waiting','cancelled'],waiting:['negotiating','approved','declined','cancelled'],negotiating:['waiting','approved','declined','cancelled'],approved:['negotiating','cancelled']};
+export const money=v=>v==null?'—':Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+export const day=d=>d?.slice(0,10).split('-').reverse().join('/')||'—';
+export const clock=(t,z)=>t?new Date(t).toLocaleString('pt-BR',{timeZone:z||'America/Bahia',dateStyle:'short',timeStyle:'short'}):'—';
+export function status(row,now){return actions[row.state]&&Date.parse(row.expires)<=now?'expired':row.state}
+export function summary(rows,now){
+ const counts=Object.fromEntries(Object.keys(statuses).map(k=>[k,0]));
+ let potential=0,booked=0,soon=0;
+ for(const r of rows){
+  const s=status(r,now);counts[s]++;
+  if(s==='converted')booked+=Number(r.value);
+  else if(actions[s]){potential+=Number(r.value);if(Date.parse(r.expires)-now<=48*3600000)soon++}
+ }
+ return {counts,potential,booked,soon,rate:rows.length?100*counts.converted/rows.length:0};
+}
+export function revise(s){
+ const {name,guest,phone,email,arrival,departure,adults,children,payment,cancel,notes,contacts,valid}=s;
+ return {name,guest:guest||'',phone,email,arrival,departure,adults,children,payment,cancel,notes,contacts,valid,
+  options:s.options.map(o=>({room:o.input.room,daily_variant:o.variantId,service_items:o.input.service_items,terms:o.terms,manual:o.input.rate_override,nightly:o.input.nightly,reason:o.input.override_reason}))};
+}
+const join=(...v)=>v.filter(Boolean).join(' · ');
+export function lines(doc){
+ const rows=[],add=(key,value)=>rows.push([key,String(value||'—')]);
+ const voucher=!doc.snapshot,d=doc.snapshot||doc,brand=d.brand||{};
+ if(voucher&&!['reserved','occupied'].includes(d.status))throw Error('Reserva inválida.');
+ add(voucher?'Reserva':'Orçamento',voucher?d.number:doc.number+' · versão '+doc.rev);
+ add('Estabelecimento',join(brand.company,brand.name));
+ add('Contato e endereço',d.contacts||join(brand.address,brand.phone,brand.email));
+ add(voucher?'Hóspede':'Cliente',d.name);
+ add('Hospedagem',day(d.arrival)+' a '+day(d.departure));
+ if(!voucher){
+  add('Válido até',clock(doc.expires,d.zone));add('Situação',statuses[status(doc,Date.now())]);
+  add('Ocupantes',d.adults+' adulto(s) · '+d.children+' criança(s)');
+  add('Responsável',d.author);if(d.checkin||d.checkout)add('Horários',join(d.checkin,d.checkout));
+ }else{
+  add('Situação',d.status==='occupied'?'Em hospedagem':'Reservada');
+  add('Entrada e saída',clock(d.entry,d.zone)+' · '+clock(d.exit,d.zone));
+ }
+ for(const [i,o] of (voucher?[d]:d.options).entries()){
+  const r=o.room,q=o.quote||o;
+  add(voucher?'Acomodação':'Alternativa '+(i+1)+(doc.approved===i?' · aprovada':''),join(r.name,r.type,r.category,r.occupancy,o.variant,q.package_name));
+  for(const n of q.nights||[]){
+   add(day(n.date),join(n.tariff_name||n.daily_name,n.period_name,'Base '+money(n.base??n.amount),...(n.rules||[]).map(x=>join(x.name||x.config?.type,money(x.amount))),n.package_adjustment&&'Pacote '+money(n.package_adjustment),'Final '+money(n.amount)));
+  }
+  const included=[...new Set((q.nights||[]).flatMap(n=>[...(n.services||[]),...(n.package_services||[])]).map(s=>s.name))];
+  if(included.length)add('Incluídos',included.join(', '));
+  for(const l of q.service_lines||[])add(l.name,join('Quantidade '+(l.charged_quantity??l.quantity),money(l.total)));
+  if(o.terms)add('Condições',o.terms);
+  if(o.input?.rate_override){add('Hospedagem de referência',money(o.base));add('Diária autorizada',money(o.input.nightly));}
+  if(q.package_charge)add('Pacote',join(money(q.package_charge.total),'Desconto '+money(q.package_charge.discount),'Acréscimo '+money(q.package_charge.surcharge)));
+  add(voucher?'Hospedagem contratada':'Total da alternativa',money(o.amount));
+ }
+ if(voucher){
+  for(const x of d.payments||[])add(x.kind==='reverse'?'Estorno':'Pagamento',join(day(x.date),money(x.amount)));
+  add('Total da conta',money(d.total));add('Pagamentos líquidos',money(d.paid));add('Saldo pendente',money(d.balance));
+  if(+d.credit)add('Crédito',money(d.credit));add('Posição em',clock(d.now,d.zone));
+ }
+ add('Pagamento',d.payment||'Consultar o estabelecimento');
+ add('Cancelamento',d.cancel||d.policy?.cancellation_policy||'Consultar o estabelecimento');
+ if(d.notes)add('Observações',d.notes);
+ add('Importante',voucher?'Voucher de hospedagem. Não substitui documento fiscal ou comprovante de pagamento.':'Este orçamento não confirma reserva nem bloqueia acomodação. Disponibilidade sujeita à confirmação.');
+ return rows;
+}

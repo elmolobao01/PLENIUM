@@ -99,11 +99,7 @@ export default function HotelCopy({area,unit,data,done,servicesOnly=false}){
       <p>{names.join(' · ')}</p></>:<label>{advanced?'Novos nomes, um por linha':'Novo nome'}
        {advanced?<textarea required rows={3} value={form.names||''} onChange={e=>field('names',e.target.value)}/>:
        <input required value={form.names||''} onChange={e=>field('names',e.target.value)}/>}</label>}
-     {(options.linked||['period','price'].includes(kind))&&<Select title="Tarifa de destino" values={options.plans} value={form.plan} set={v=>field('plan',v)}/>}
-     {kind==='price'&&<><Select title="Modalidade" values={options.modalities} value={form.modality} set={v=>field('modality',v)}/>
-      <Select title="Ocupação" values={options.classes.filter(c=>c.kind==='occupancy')} byName value={form.occupancy} set={v=>field('occupancy',v)}/>
-      {names.map((n,i)=><Select key={i} title={'Categoria de '+n} values={options.classes.filter(c=>c.kind==='category')} byName value={form.category?.[i]}
-       set={v=>field('category',Object.assign([...(form.category||[])],{[i]:v}))}/>)}</>}
+     {(options.linked||kind==='period')&&<Select title="Tarifa de destino" values={options.plans} value={form.plan} set={v=>field('plan',v)}/>}
      {kind==='period'&&names.map((n,i)=>{
       const value=form.windows?.[i]||options.window||{};
       const change=v=>field('windows',Object.assign([...(form.windows||[])],{[i]:v}));

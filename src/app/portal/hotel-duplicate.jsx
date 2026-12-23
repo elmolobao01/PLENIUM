@@ -2,11 +2,11 @@
 import {useRef} from 'react';
 import './hotel-duplicate.css';
 
-export function Duplicate({onClick,disabled,label}){
+export function Duplicate({onClick,disabled,label,text='Duplicar'}){
  return <button type="button" className="ghost-button hotel-duplicate" disabled={disabled} aria-label={'Duplicar '+label} onClick={onClick}>
   <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none" aria-hidden="true">
    <rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/>
-  </svg>Duplicar</button>;
+  </svg>{text}</button>;
 }
 export function Origin({row,inactive=false}){
  return <div className="duplicate-origin">Origem · <strong>{row.config?.label||row.name||row.title}</strong>

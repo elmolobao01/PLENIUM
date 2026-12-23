@@ -1,0 +1,21 @@
+.hotel-sales{display:grid;gap:18px;min-width:0}
+.hotel-sales :is(h2,h3,p){margin:0}
+.hotel-sales .sales-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:14px;align-items:end}
+.hotel-sales :is(article,fieldset,.metric){min-width:0;padding:16px;border:1px solid var(--hotel-line,#d5e0ea);border-radius:12px;display:grid;gap:12px;margin:0}
+.hotel-sales legend{font-weight:700}
+.hotel-sales label{display:grid;gap:5px;min-width:0}
+.hotel-sales :is(input:not([type=checkbox]),select,textarea){width:100%;box-sizing:border-box;min-width:0;min-height:40px;padding:8px;border:1px solid #9faebc;border-radius:7px}
+.hotel-sales button{cursor:pointer;border:1px solid var(--hotel-line,#bccddd);border-radius:8px;padding:9px 13px;font-weight:650}
+.hotel-sales button:disabled{cursor:wait;opacity:.6}
+.hotel-sales button[aria-pressed=true],.hotel-sales .main{background:color-mix(in srgb,var(--accent,#124f91) 65%,#102234);color:white}
+.hotel-sales .bar{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+.hotel-sales .metric strong{font-size:1.35rem}
+.hotel-sales .sheet{background:white;color:#132e47;padding:clamp(12px,3vw,36px);border-top:5px solid var(--accent,#144b85);border-radius:10px}
+.hotel-sales .row{display:grid;grid-template-columns:minmax(100px,30%) 1fr;gap:10px;padding:10px 0;border-bottom:1px solid #dee5eb;overflow-wrap:anywhere}
+.hotel-sales .sheet img{height:54px;max-width:180px;object-fit:contain}
+.hotel-sales [role=alert]{background:#fff1df;color:#812a01;padding:14px;border-radius:8px}
+.hotel-sales .scroll{overflow:auto}
+.hotel-sales table{width:100%;text-align:left}
+.hotel-sales :is(td,th){padding:10px;border-bottom:1px solid var(--hotel-line,#dee5eb)}
+@media(max-width:550px){.hotel-sales .row{grid-template-columns:1fr}.hotel-sales .bar button{flex:1 1 auto}}
+@media print{body:has(.sales-print) *{visibility:hidden}body:has(.sales-print) .sales-print,body:has(.sales-print) .sales-print *{visibility:visible}.sales-print{position:absolute;inset:0}.sales-print .row{break-inside:avoid}}

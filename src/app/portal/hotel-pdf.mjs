@@ -6,18 +6,18 @@ const literal=value=>'('+Array.from(String(value).normalize('NFC'),c=>{
 }).join('')+')';
 const binary=s=>Uint8Array.from(s,c=>c.charCodeAt(0));
 const stream=(s,dict='')=>`<<${dict} /Length ${s.length}>>\nstream\n${s}\nendstream`;
-async function logo(){
- const image=new Image();image.src='/branding/plenium-symbol.png';await image.decode();
+async function logo(src){
+ const image=new Image();image.crossOrigin='anonymous';image.src=src||'/branding/plenium-symbol.png';await image.decode();
  const c=document.createElement('canvas');c.width=c.height=160;
  const g=c.getContext('2d');g.fillStyle='white';g.fillRect(0,0,160,160);
  const ratio=160/Math.max(image.width,image.height),w=image.width*ratio,h=image.height*ratio;
  g.drawImage(image,(160-w)/2,(160-h)/2,w,h);
  return atob(c.toDataURL('image/jpeg',.94).split(',')[1]);
 }
-export async function hotelPDF({title,company,meta,filters='',columns,rows,totals=[],name='PLENIUM-Hotelaria'}){
+export async function hotelPDF({title,company,meta,filters='',columns,rows,logoUrl,download=true,totals=[],name='PLENIUM-Hotelaria'}){
  const wide=columns.length>6,large=columns.length>11;
  const [W,H]=large?[1191,842]:wide?[842,595]:[595,842],margin=27,width=W-54;
- const img=await logo(),ctx=document.createElement('canvas').getContext('2d');
+ const img=await logo(logoUrl).catch(()=>logo()),ctx=document.createElement('canvas').getContext('2d');
  const pages=[],stamp=new Date().toLocaleString('pt-BR',{timeZone:'America/Bahia'});
  let s='',y=0;
  const ink='.07 .14 .23',orange='.72 .22 .055';
@@ -84,6 +84,6 @@ export async function hotelPDF({title,company,meta,filters='',columns,rows,total
  objects.forEach((obj,i)=>{xref+=String(bytes).padStart(10,'0')+' 00000 n \n';const block=`${i+1} 0 obj\n${obj}\nendobj\n`;parts.push(block);bytes+=block.length});
  parts.push(`xref\n0 ${objects.length+1}\n${xref}trailer\n<< /Size ${objects.length+1} /Root 1 0 R >>\nstartxref\n${bytes}\n%%EOF`);
  const blob=new Blob(parts.map(binary),{type:'application/pdf'}),a=document.createElement('a');
- a.href=URL.createObjectURL(blob);a.download=name+'.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+ if(!download)return blob; a.href=URL.createObjectURL(blob);a.download=name+'.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
  return blob;
 }

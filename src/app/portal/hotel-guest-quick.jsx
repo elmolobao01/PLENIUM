@@ -69,9 +69,9 @@ export function GuestPicker({unit,guests=[],value,onChange,onSelect,label='Hósp
  </div>;
 }
 
-export function QuickGuest({unit,guest,onClose,onSaved}) {
+export function QuickGuest({unit,guest,onClose,onSaved,prefill}) {
  const dialog=useRef(null);
- const [form,setForm]=useState({name:guest?.name||''});
+ const [form,setForm]=useState({name:guest?.name||'',...prefill});
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const [loading,setLoading]=useState(!!guest);
  const initial=useRef(null);
