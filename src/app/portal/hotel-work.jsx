@@ -1,4 +1,5 @@
 "use client";
+import {Duplicate,Origin,useDuplicate,confirmLabel} from './hotel-duplicate';
 
 import HotelCopy from './hotel-copy.jsx';
 import {useEffect,useState} from 'react';
@@ -55,7 +56,7 @@ function allowed(order,supervisor){
 }
 
 function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
- const {action:initialAction,order,type}=dialog;
+ const {action:initialAction,order,type,copy}=dialog;
  const unified=initialAction==='detail';
  const [history,setHistory]=useState({entries:[],page:0,more:false});
  const [historyError,setHistoryError]=useState('');
@@ -147,9 +148,10 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
   if(['approve','reject'].includes(action))payload.inspection_results=inspectionResults;
   onSave(action,payload);
  }
- return <HotelActionDialog title={unified?order.title:action==='save_type'?(maintenance?'Tipo de manutenção':'Tipo de limpeza'):
+ return <HotelActionDialog title={copy?'Duplicar '+(schedule?'programação preventiva':maintenance?'tipo de manutenção':'tipo de limpeza'):unified?order.title:action==='save_type'?(maintenance?'Tipo de manutenção':'Tipo de limpeza'):
   action==='delete_type'?'Excluir tipo':schedule?'Programação preventiva':creating?'Nova ordem de manutenção':actions[action]} busy={busy} onClose={onClose} wide={creating||action==='save_type'}>
   <div className={"hotel-work-dialog"+(action==='save_type'?" hotel-type-editor":"")}>
+  {copy&&<Origin row={copy} inactive/>}
   {unified&&<><div className="hotel-work-summary"><strong>{order.room_name?`Acomodação ${order.room_name}`:order.location}</strong><span>{labels[order.status]} · {priorities[(order.effective_priority||order.priority||2)-1]}</span><span>Próxima entrada: {formatDate(order.next_entry,data.timezone)}</span><span>Previsão: {formatDate(order.planned_at,data.timezone)}</span><span>Responsável: {order.responsible||(order.assignee?'Operador histórico não identificado':'Não atribuído')}</span></div>
   <nav className="hotel-inner-tabs">{[['details','Detalhes'],['execution','Execução'],['history','Histórico']].map(([key,label])=><button key={key} disabled={busy} aria-pressed={tab===key} onClick={()=>{setTab(key);setOperation('');if(key==='history'&&!history.entries.length&&!loadingHistory)loadHistory(0)}}>{label}</button>)}</nav></>}
   {unified&&action==='detail'?<>
@@ -191,7 +193,7 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
     {(!creating||!roomId)&&<label>Previsão de início<input name="planned_at" type="datetime-local" defaultValue={localInput(order?.planned_at,data.timezone)}/></label>}
     <label>Prioridade<select name="priority" defaultValue={order?.priority||2}>{priorities.map((priority,i)=>
      <option key={priority} value={i+1}>{priority}</option>)}</select></label>
-    {data.supervisor&&<label>Responsável<select name="assignee" defaultValue={order?.assignee||''}><option value="">Sem responsável</option>
+    {data.supervisor&&<label>Responsável<select disabled={!!copy} name="assignee" defaultValue={order?.assignee||''}><option value="">Sem responsável</option>
      {data.people.map(person=><option key={person.id} value={person.id}>{person.name}</option>)}</select></label>}
    </div>}
    {schedule&&<div className="hotel-work-form-grid">
@@ -210,15 +212,15 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
     <label>Duração em minutos<input type="number" name="minutes" min="1" max="10080" required defaultValue={order?.minutes||60}/></label>
     <label>Antecedência em dias<input type="number" name="lead_days" min="0" max="365" required defaultValue={order?.lead_days||0}/></label>
     <p>Programações vinculadas a uma acomodação bloqueiam o período de intervenção.</p>
-    <label><input name="active" type="checkbox" defaultChecked={order?.active??true}/> Ativa</label>
+    {!copy&&<label><input name="active" type="checkbox" defaultChecked={order?.active??true}/> Ativa</label>}
    </div>}
    {action==='save_type'&&<>
     <nav className="hotel-inner-tabs hotel-type-tabs">{(maintenance?[['general','Geral'],['procedures','Procedimentos']]:[['general','Geral'],['procedures','Procedimentos'],['materials','Materiais'],['linen','Enxoval'],['criteria','Inspeção']]).map(([key,label])=><button type="button" key={key} aria-pressed={typeTab===key} onClick={()=>setTypeTab(key)}>{label}</button>)}</nav>
     <section hidden={typeTab!=='general'}>
     <div className="hotel-work-form-grid">
-     <label>Nome<input name="name" defaultValue={type?.name} required maxLength={120}/></label>
+     <label>{copy?'Nome do tipo':'Nome'}<input name="name" defaultValue={type?.name} required maxLength={copy?100:120}/></label>
      <label>Tempo estimado em minutos<input name="minutes" type="number" required min="1" max="10080" defaultValue={type?.config?.minutes||60}/></label>
-     <label><input name="active" type="checkbox" defaultChecked={type?.active??true}/> Ativo</label>
+     {!copy&&<label><input name="active" type="checkbox" defaultChecked={type?.active??true}/> Ativo</label>}
      <label><input name="inspection" type="checkbox" defaultChecked={type?.config?.inspection}/> Exigir inspeção</label>
 
     </div>
@@ -274,14 +276,14 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
     </select></label>)}
    {preview&&<p role={preview.conflict?'alert':'status'}>{preview.message||`Duração de ${durationLabel(preview.minutes)}. Período sem conflitos identificados. A disponibilidade será validada novamente ao abrir a ordem.`}</p>}
    {error&&<p role="alert">{error}</p>}
-   <div className="hotel-action-footer"><button type="button" disabled={busy} onClick={()=>unified?setOperation(''):onClose()}>Voltar</button>
-    <button className="primary-button" disabled={busy||checking||preview?.conflict||(action==='finish'&&incomplete)}>{busy?'Salvando…':checking?'Consultando…':creating?(roomId&&!preview?'Verificar conflitos':'Abrir ordem de serviço'):'Confirmar'}</button></div>
+   <div className="hotel-action-footer"><button type="button" disabled={busy} onClick={()=>unified?setOperation(''):onClose()}>{copy?'Cancelar':'Voltar'}</button>
+    <button className="primary-button" disabled={busy||checking||preview?.conflict||(action==='finish'&&incomplete)}>{copy?confirmLabel(busy):busy?'Salvando…':checking?'Consultando…':creating?(roomId&&!preview?'Verificar conflitos':'Abrir ordem de serviço'):'Confirmar'}</button></div>
   </form>}
   </div>
  {manage&&<HotelActionDialog title="Gerenciar catálogo de manutenção" onClose={()=>setManage('')}>
    <nav className="hotel-inner-tabs"><button type="button" aria-pressed={manage==='maintenance_category'} onClick={()=>setManage('maintenance_category')}>Categorias</button>
     <button type="button" aria-pressed={manage==='equipment'} onClick={()=>setManage('equipment')}>Equipamentos</button></nav>
-   <CatalogList key={manage} unit={data.unit} kind={manage} items={catalog} rooms={data.rooms} onChange={reloadCatalog}/>
+   <CatalogList copyTier={data.copyTier} area={area} key={manage} unit={data.unit} kind={manage} items={catalog} rooms={data.rooms} onChange={reloadCatalog}/>
   </HotelActionDialog>}
  </HotelActionDialog>;
 }
@@ -301,6 +303,12 @@ export default function HotelWork({area,unit,onUnitChange,onSaved,settings=false
  const [status,setStatus]=useState('');
  const [page,setPage]=useState(0);
  const [revision,refresh]=useState(0);
+ const duplicate=useDuplicate();
+ function duplicateWork(record,schedule=false){
+  duplicate.reset();setFormError('');setNotice('');
+  setDialog(schedule?{action:'save_schedule',copy:record,order:{...record,id:undefined,assignee:null}}:
+   {action:'save_type',copy:record,type:{...record,id:undefined}});
+ }
  const [dialog,setDialog]=useState(null);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
@@ -323,6 +331,8 @@ export default function HotelWork({area,unit,onUnitChange,onSaved,settings=false
  }
  function filter(value){setStatus(value);setPage(0);}
  async function save(action,payload){
+  if(dialog?.copy)return duplicate.submit({unit:data.unit,area,kind:action==='save_schedule'?'schedule':area,row:dialog.copy,draft:payload,
+   busy:setBusy,error:setFormError,success:msg=>{setDialog(null);setNotice(msg);onSaved?.();refresh(v=>v+1)}});
   setBusy(true);setFormError('');
   try{
    const result=await request(new URLSearchParams({unit:data.unit}),{...payload,action,area});
@@ -350,13 +360,13 @@ export default function HotelWork({area,unit,onUnitChange,onSaved,settings=false
   </div>
   {error&&<p role="alert">{error} <button onClick={()=>refresh(value=>value+1)}>Tentar novamente</button></p>}
   {loading&&<p role="status">Carregando…</p>}
-  {resolved&&settings&&!loading&&data.copyTier&&<HotelCopy key={area+data.unit} area={area} data={data} unit={data.unit}
+  {resolved&&settings&&!loading&&data.copyTier==='INTEGRA'&&<HotelCopy key={area+data.unit} area={area} data={data} unit={data.unit}
     done={msg=>{setNotice(msg);onSaved?.();refresh(v=>v+1)}}/>}
   {resolved&&settings&&data.types.length===0&&!loading&&<p>Nenhum tipo cadastrado.</p>}
   {resolved&&settings&&data.types.map(type=><article className="hotel-catalog-type" key={type.id}>
    <div><strong>{type.name}</strong><small>{type.active?'Ativo':'Inativo'}</small></div><div className="hotel-catalog-actions">
    <button onClick={()=>open('save_type',type)}>Editar</button>{' '}
-   {data.copyTier&&<button onClick={()=>open('save_type',{...type,id:undefined,name:type.name+' (cópia)',active:false})}>Duplicar e editar</button>}{' '}
+   {data.copyTier&&<Duplicate label={type.name} disabled={busy||loading} onClick={()=>duplicateWork(type)}/>}{' '}
    <button onClick={()=>open('save_type',{...type,active:!type.active})}>{type.active?'Desativar':'Reativar'}</button>
    <button onClick={()=>open('delete_type',type)}>Excluir</button></div>
   </article>)}
@@ -371,7 +381,7 @@ export default function HotelWork({area,unit,onUnitChange,onSaved,settings=false
    {notice&&<p role="status">{notice}</p>}
    {data.schedules.map(schedule=><article key={schedule.id}>
     <p>{schedule.title} · {schedule.active?'Ativa':'Inativa'} · {frequencies[schedule.frequency]} · {formatDate(schedule.next_at,data.timezone)}</p>
-    <button type="button" onClick={()=>open('save_schedule',schedule)}>Editar programação</button>
+    <button type="button" onClick={()=>open('save_schedule',schedule)}>Editar programação</button>{data.copyTier&&<Duplicate label={schedule.title} disabled={busy||loading} onClick={()=>duplicateWork(schedule,true)}/>}
    </article>)}
   </section>}
   {resolved&&!settings&&<>

@@ -1,11 +1,12 @@
 "use client";
+import {Duplicate} from './hotel-duplicate';
 import {useState} from 'react';
 
 const keyOf=value=>String(value||'').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('pt-BR').trim();
 const order=['individual','duplo','triplo','quadruplo','quintuplo','familiar','coletivo'];
 const rank=row=>{const index=order.indexOf(keyOf(row.name));return index<0?order.length:index;};
 
-export default function HotelPriceMatrix({url,classes,settings,plans,services,editable,onSaved,onManageOccupancy,onManageCategories}){
+export default function HotelPriceMatrix({duplicate,url,classes,settings,plans,services,editable,onSaved,onManageOccupancy,onManageCategories}){
  const [tariff,T]=useState(''),[modality,M]=useState(''),[draft,D]=useState({});
  const [included,I]=useState([]),[busy,B]=useState(false),[feedback,F]=useState('');
  const [categoryFilter,setCategoryFilter]=useState('');
@@ -81,7 +82,7 @@ export default function HotelPriceMatrix({url,classes,settings,plans,services,ed
      type="number" min="0" max="99999999.99" step=".01" disabled={!canEdit||busy}
      placeholder="Sem preço" value={draft[key]??record?.config.value??''}
      onChange={e=>D({...draft,[key]:e.target.value})}/>
-     {record&&!record.active&&<small>Inativo</small>}</>}</td>;
+     {record?.active&&duplicate&&<Duplicate disabled={!canEdit||busy||!!changed.length} label={record.name} onClick={()=>duplicate(record)}/>}{record&&!record.active&&<small>Inativo</small>}</>}</td>;
    })}</tr>)}</tbody>
   </table></div>:<p>Para exibir a matriz, selecione uma tarifa e uma modalidade e confira as categorias e ocupações ativas.</p>}
   {canEdit&&planId&&modeId&&services.some(item=>item.active)&&<details><summary>Serviços inclusos nas novas células</summary>

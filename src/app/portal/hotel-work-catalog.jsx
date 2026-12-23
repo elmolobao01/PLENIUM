@@ -1,4 +1,5 @@
 "use client";
+import {Duplicate,Origin,useDuplicate,confirmLabel} from './hotel-duplicate';
 
 import {useEffect,useState} from 'react';
 import HotelActionDialog from './hotel-action-dialog';
@@ -20,7 +21,9 @@ export async function workRequest(unit,{catalog=false,area,body,signal}={}){
  return data;
 }
 
-export function CatalogList({unit,kind,items,rooms,onChange}){
+export function CatalogList({unit,kind,items,rooms,onChange,area,copyTier}){
+ const duplicate=useDuplicate();
+ const [notice,notify]=useState('');
  const [search,setSearch]=useState('');
  const [status,setStatus]=useState('active');
  const [editing,setEditing]=useState(null);
@@ -30,11 +33,13 @@ export function CatalogList({unit,kind,items,rooms,onChange}){
   item.name.toLocaleLowerCase('pt-BR').includes(search.trim().toLocaleLowerCase('pt-BR')));
  const categories=items.filter(item=>item.kind==='maintenance_category'&&item.active);
  async function save(action,payload){
+  if(editing?.copy)return duplicate.submit({area,kind,unit,row:editing.copy,draft:payload,busy:setBusy,error:setError,
+   success:msg=>{setEditing(null);notify(msg);onChange()}});
   setBusy(true);setError('');
   try{await workRequest(unit,{catalog:true,body:{...payload,action}});await onChange();setEditing(null);}
   catch(e){setError(e.message);}finally{setBusy(false);}
  }
- function edit(row){setEditing(row);setError('');}
+ function edit(row){notify('');setEditing(row);setError('');}
  return <>
   <div className="hotel-work-toolbar">
    <label>Pesquisar<input value={search} onChange={e=>setSearch(e.target.value)}/></label>
@@ -43,17 +48,17 @@ export function CatalogList({unit,kind,items,rooms,onChange}){
    </select></label>
    <button className="primary-button" onClick={()=>edit({})}>{kind==='maintenance_category'?'Nova categoria':`Novo ${singular[kind]}`}</button>
   </div>
-  {error&&!editing&&<p role="alert">{error}</p>}
+  {notice&&<p role="status">{notice}</p>}{error&&!editing&&<p role="alert">{error}</p>}
   {!rows.length&&<p>Nenhum cadastro corresponde à pesquisa.</p>}
   <div className="hotel-catalog-list">{rows.map(row=><div key={row.id}>
    <div><strong>{row.name}</strong><small>{items.find(i=>i.id===row.parent_id)?.name||row.config?.group||''} {row.active?'· Ativo':'· Inativo'}</small></div>
-   <div className="hotel-catalog-actions"><button onClick={()=>edit(row)}>Editar</button>{' '}
+   <div className="hotel-catalog-actions"><button onClick={()=>edit(row)}>Editar</button>{copyTier&&row.active&&<Duplicate label={row.name} disabled={busy} onClick={()=>{duplicate.reset();edit({...row,id:undefined,copy:row})}}/>}{' '}
     <button disabled={busy} onClick={()=>save(row.active?'deactivate':'activate',{id:row.id})}>{row.active?'Desativar':'Reativar'}</button>{' '}
     <button onClick={()=>edit({...row,remove:true})}>Excluir</button></div>
   </div>)}</div>
-  {editing&&<HotelActionDialog title={editing.remove?'Excluir cadastro':editing.id?'Editar cadastro':'Novo cadastro'}
+  {editing&&<HotelActionDialog title={editing.copy?'Duplicar '+singular[kind]:editing.remove?'Excluir cadastro':editing.id?'Editar cadastro':'Novo cadastro'}
    busy={busy} wide onClose={()=>setEditing(null)}>
-   <form className="hotel-work-dialog" onSubmit={e=>{
+   {editing.copy&&<Origin row={editing.copy}/>}<form className="hotel-work-dialog" onSubmit={e=>{
     e.preventDefault();
     const form=Object.fromEntries(new FormData(e.currentTarget));
     const config={...editing.config,description:form.description,group:form.group,position:Number(form.position)||0,
@@ -62,7 +67,7 @@ export function CatalogList({unit,kind,items,rooms,onChange}){
     save(editing.remove?'delete':'save',{kind,id:editing.id,name:form.name,parent_id:form.parent,config});
    }}>
     {editing.remove?<p>Confirma a exclusão de {editing.name}?</p>:<div className="hotel-work-form-grid">
-     <label>Nome<input name="name" required maxLength={200} defaultValue={editing.name}/></label>
+     <label>{editing.copy?singular[kind][0].toUpperCase()+singular[kind].slice(1):'Nome'}<input name="name" required maxLength={editing.copy?100:200} defaultValue={editing.name}/></label>
      <label>Descrição<input name="description" maxLength={500} defaultValue={editing.config?.description}/></label>
      <label>Grupo<input name="group" maxLength={100} defaultValue={editing.config?.group}/></label>
      <label>Ordem<input name="position" type="number" min="0" max="10000" defaultValue={editing.config?.position||0}/></label>
@@ -77,8 +82,8 @@ export function CatalogList({unit,kind,items,rooms,onChange}){
      </>}
     </div>}
     {error&&<p role="alert">{error}</p>}
-    <div className="hotel-action-footer"><button type="button" disabled={busy} onClick={()=>setEditing(null)}>Voltar</button>
-     <button className="primary-button" disabled={busy}>{editing.remove?'Confirmar exclusão':'Salvar'}</button></div>
+    <div className="hotel-action-footer"><button type="button" disabled={busy} onClick={()=>setEditing(null)}>{editing.copy?"Cancelar":"Voltar"}</button>
+     <button className="primary-button" disabled={busy}>{editing.copy?confirmLabel(busy):editing.remove?'Confirmar exclusão':'Salvar'}</button></div>
    </form>
   </HotelActionDialog>}
  </>;
@@ -115,7 +120,7 @@ export function CatalogWorkspace({area,unit,onUnitChange,children}){
    <div className="hotel-work-toolbar"><label>Unidade<select value={unit||data?.unit||''} onChange={e=>{setData(null);onUnitChange(e.target.value);}}>
     <option value="">Selecione</option>{data?.units?.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}
    </select></label></div>
-   {data?.unit&&data.manageCatalog&&<CatalogList key={tab+data.unit} unit={data.unit} kind={tab}
+   {data?.unit&&data.manageCatalog&&<CatalogList copyTier={data.copyTier} area={area} key={tab+data.unit} unit={data.unit} kind={tab}
     items={data.items} rooms={data.rooms} onChange={reload}/>}
   </>}
  </section>;
