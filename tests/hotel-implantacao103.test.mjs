@@ -117,9 +117,9 @@ await t.test('10.5.1 | autorizações no servidor',async()=>{
  const row={name:'02',category:'Teste',occupancy_type:'Duplo',floor:'Térreo',accommodation_type:'Apartamento',capacity:2};
  const copy='rooms&copy='+id+'&mode=single';
  products=[{code:'HOTELARIA_CORE'}];await call(copy,row,403);
- products=[{code:'HOTELARIA_ECO'}];await call(copy,row);
+ products=[{code:'HOTELARIA_ECO'}];await call(copy,row,403);await call('rooms',row);assert.equal(last.body.p_limit,40);
  await call(copy,row,403,'hotelaria',other);await call('rooms&copy='+id+'&mode=batch',row,403);
- products=[{code:'HOTELARIA_INTEGRA'}];await call('rooms&copy='+id+'&mode=batch',row,200,'hotelaria',other);
+ products=[{code:'HOTELARIA_INTEGRA'}];await call('rooms&copy='+id+'&mode=batch',row,403,'hotelaria',other);await call('rooms',row,200,'hotelaria',other);
  assert.equal(last.body.p_unit,other);assert.equal(last.body.p_limit,100);
  await call('rooms&copy='+org+'&mode=batch',row,403);
  role='OPERATOR';await call(copy,row,403);
