@@ -1,0 +1,30 @@
+ARQUIVOS NOVOS E ALTERADOS
+src/app/api/portal/hotelaria/route.js
+src/app/portal/hotel-copy.jsx
+src/app/portal/hotel-copy.mjs
+src/app/portal/hotel-duplicate.css
+src/app/portal/hotel-duplicate.jsx
+src/app/portal/hotel-guest-quick.jsx
+src/app/portal/hotel-pdf.mjs
+src/app/portal/hotel-price-matrix.jsx
+src/app/portal/hotel-rates.jsx
+src/app/portal/hotel-sales.css
+src/app/portal/hotel-sales.jsx
+src/app/portal/hotel-sales.mjs
+src/app/portal/page.jsx
+src/lib/commercial/portfolio.js
+supabase/migrations/PLENIUM-11.1.sql
+tests/fixtures/legacy-matrix.mjs
+tests/hotel-eco1053.test.mjs
+tests/hotel-sales11.test.mjs
+tests/postgres/browser11.cjs
+tests/postgres/portal53.cjs
+tests/postgres/sales11.cjs
+scripts/retirar-copia-diarias.mjs
+docs/11.1/ARQUIVOS.txt
+docs/11.1/PUBLICACAO.md
+docs/11.1/RELATORIO.md
+
+REMOÇÕES NA BASE 10.5.3
+src/app/portal/hotel-matrix-copy.jsx
+src/app/portal/hotel-matrix-copy.mjs
