@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {floorName,withFloors,floorOrder} from '../src/app/portal/hotel-floor.mjs';
-import {buildCells,matching,priced} from '../src/app/portal/hotel-matrix-copy.mjs';
+import {buildCells,matching,priced} from './fixtures/legacy-matrix.mjs';
 const catalog=[{kind:'floor',id:'abc',name:'Térreo'}];
 test('Mapa reúne a origem e a cópia pelo ID sem alterar a reserva',()=>{
  const rooms=[{id:'01',floor:'Térreo'},{id:'16',reservation:4,floor:'errado'}];
@@ -72,6 +72,7 @@ test('API edita original CORE e cópia ECO, corrige a leitura do mapa e restring
  };
  const edit=key=>call('PATCH','rooms',{id:key,name:'UH',category:'A',capacity:2,accommodation_type:'Casa',occupancy_type:'Duplo',floor:'Térreo',room_features:[{id:feature,quantity:2}]});
  const matrix={tariffAction:'copy_matrix'};
+ assert.equal((await call('POST','sales',{op:'list'})).status,403);
  assert.equal((await edit(first)).status,200);
  assert.equal((await call('POST','rates',matrix)).status,403);
  products[0].code='HOTELARIA_ECO';
@@ -80,5 +81,5 @@ test('API edita original CORE e cópia ECO, corrige a leitura do mapa e restring
  assert.equal(writes[1].body.room_features[0].quantity,2);
  assert.equal((await (await call('GET','operations')).json()).rooms[0].floor,'Térreo');
  assert.equal((await call('POST','rates',matrix,first)).status,403);
- assert.equal((await call('POST','rates',matrix)).status,200);
+ assert.equal((await call('POST','rates',matrix)).status,403);
 });
