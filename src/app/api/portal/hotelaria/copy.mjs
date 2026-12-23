@@ -1,3 +1,4 @@
+import {individual} from './individual.mjs';
 import {createHash} from 'node:crypto';
 import {choices,commands,freezeSource,groups,sequence,structureRows} from '../../../portal/hotel-copy.mjs';
 
@@ -10,7 +11,7 @@ export async function copyOperation(input,tier,limit,rpc){
  const {area,kind,action,model,version,request,source}=input;
  check(['ECO','INTEGRA'].includes(tier),'Licença insuficiente.');
  const plus=tier==='INTEGRA';
- check(Object.hasOwn(groups,area)&&groups[area].includes(kind));
+ check(Object.hasOwn(groups,area)&&(groups[area].includes(kind)||input.draft&&((area==='rates'&&kind==='modality')||(area==='maintenance'&&kind==='maintenance_category'))));
  check(['options','preview','copy','save','rename','activate','deactivate','delete'].includes(action));
  check(plus||(!model&&kind!=='structure'&&!input.sequence&&['options','preview','copy'].includes(action)),'Recurso exclusivo do INTEGRA.');
  if(model)check(id(model)&&Number.isInteger(version));
@@ -48,6 +49,16 @@ export async function copyOperation(input,tier,limit,rpc){
  }
  check(item,'Escolha uma origem disponível.');
  if(kind==='structure'&&input.selection!==undefined)check(Array.isArray(input.selection)&&input.selection.every(id),'Seleção inválida.');
+ if(input.draft){
+  check(!model&&!input.sequence&&!input.names&&!input.selection&&kind!=='structure'&&['preview','copy'].includes(action));
+  const commands=individual(kind,item,from,input.draft);
+  check(commands.length===1);
+  const proof=createHash('sha256').update(JSON.stringify([item,input.dest,commands])).digest('hex');
+  if(!write)return {proof};
+  check(proof===input.proof,'A origem mudou. Confira a duplicação.');
+  if(kind==='rooms')check(to.items.filter(x=>x.active).length<limit,'Limite contratual de acomodações excedido.');
+  return rpc({...base,...view,commands,count:1,op:'commit'});
+ }
  const snap=model&&action!=='save'&&kind!=='structure'?from:freezeSource(kind,item,from,input.selection);
  if(kind==='period'&&input.windows){
   check(Array.isArray(input.windows));

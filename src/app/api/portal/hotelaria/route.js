@@ -1,3 +1,4 @@
+import {naturalRooms} from './individual.mjs';
 import {copyOperation} from './copy.mjs';
 import {coverageStart} from "../../../portal/hotel-coverage.mjs";
 import {profileNames,operatorLabel} from "../../../portal/hotel-identity.mjs";
@@ -7,7 +8,7 @@ import { indicators, previousPeriod, validDate } from "../../../portal/hotel-ind
 import { validLease } from "@/lib/auth/portal-lease";
 import { commercialScope } from "@/lib/operational/scope.mjs";
 export const dynamic = "force-dynamic";
-const reply = (data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
+const reply = (data,status=200)=>Response.json(Array.isArray(data?.rooms)?{...data,rooms:naturalRooms(data.rooms)}:data,{status,headers:{"Cache-Control":"no-store"}});
 async function execute(request, mark) {
   const base=process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -43,12 +44,7 @@ async function execute(request, mark) {
     const manageCatalog=['CLIENT_ADMIN','MANAGER'].includes(role);
     const copyTier=manageCatalog&&['ECO','INTEGRA'].includes(license.plan)?license.plan:null;
     const copyScope=copyTier==='INTEGRA'?org+'.'+user.id:null;
-    if(q.has('copy')){
-      const source=q.get('copy');
-      if(!copyTier||!['rooms','rates'].includes(kind)||request.method!=='POST'||!units.some(u=>u.id===source)||
-         (copyTier!=='INTEGRA'&&(source!==unit||q.get('mode')!=='single')))
-        return reply({message:'Cópia indisponível neste plano ou unidade.'},403);
-    }
+    if(q.has('copy'))return reply({message:'Atualize a página para duplicar pela transação atual.'},403);
     if(['rooms','rates','catalog','policy','indicators','reports'].includes(kind)&&!manageCatalog)
       return reply({message:'Cadastros disponíveis somente para Administrador ou Gestor.'},403);
     if(kind==='finance'&&request.method==='GET'&&q.get('unitsOnly')==='1') return reply({units});
@@ -60,7 +56,7 @@ async function execute(request, mark) {
     if(q.get('duplicate')==='1'){
       if(request.method!=='POST'||!copyTier||!['rooms','rates','work'].includes(kind))return reply({message:'Cópia não autorizada.'},403);
       const b=await request.json();
-      if(!b||!units.some(x=>x.id===b.dest)||copyTier!=='INTEGRA'&&b.dest!==unit||
+      if(!b||b.draft&&b.dest!==unit||!units.some(x=>x.id===b.dest)||copyTier!=='INTEGRA'&&b.dest!==unit||
          (['maintenance','cleaning'].includes(b.area)?'work':b.area)!==kind)return reply({message:'Destino inválido.'},403);
       try{
         const result=await copyOperation(b,copyTier,license.limits.quartos,async p_data=>{
@@ -415,8 +411,6 @@ async function execute(request, mark) {
       }
       if(request.method==='POST') {
         const b=await request.clone().json();
-        if(q.has('copy')&&!(b.tariffAction==='create'&&!b.id||b.tariffAction==='edit'&&!b.settingKind&&Array.isArray(b.periods)))
-          return reply({message:'Operação de cópia inválida.'},400);
         if(b.tariffAction==='save_matrix'){
           if(!manageCatalog||request.headers.get('origin')!==new URL(request.url).origin)
             return reply({message:'Operação não autorizada.'},403);
@@ -466,7 +460,7 @@ async function execute(request, mark) {
         const seedResponse=await fetch(`${base}/rest/v1/nexus_hotel_work_catalog_seed?${filter}&select=unit_id&limit=1`,{headers,cache:'no-store'});
         if(!seedResponse.ok)return reply({message:'Não foi possível verificar a inicialização do catálogo.'},503);
         const seeded=(await seedResponse.json()).length>0;
-        return reply({items:d,units,unit,manageCatalog,seeded});
+        return reply({items:d,units,unit,manageCatalog,copyTier,seeded});
       }
       return reply(reading?{items:d,units,unit,manageCatalog}:d);
     }
@@ -557,7 +551,7 @@ async function execute(request, mark) {
       const ids=history.slice(0,30).map(e=>e.id);
       const links=ids.length?await rows(`nexus_hotel_work_orders?${filter}&select=id,incident_id,order_number,title,area,status,room_id,block_from,block_until&incident_id=in.(${ids.join(',')})`):[];
       const events=(await operators(history.slice(0,30))).map(({nexus_hotel_rooms,...e})=>({...e,room_name:nexus_hotel_rooms.name,orders:links.filter(x=>x.incident_id===e.id&&x.room_id===e.room_id)}));
-      return reply({...result,events,choices,more:history.length>30,units,unit,writable});
+      return reply({...result,events,choices:naturalRooms(choices),more:history.length>30,units,unit,writable});
     }
     if(kind==='operations'&&request.method==='GET'&&q.get('roomHistory')){
       const room=q.get('roomHistory');
@@ -628,7 +622,16 @@ async function execute(request, mark) {
       const term=(q.get('search')||'').trim().slice(0,160).replace(/[*,()%"\\]/g,' '); const doc=term.replace(/[^a-zA-Z0-9]/g,'');
       const search=kind==='guests'&&term?`&or=(name.ilike.*${encodeURIComponent(term)}*${doc?`,cpf.ilike.*${doc}*,rg.ilike.*${doc}*,document.ilike.*${doc}*`:''})`:'';
       const state=kind==='guests'&&q.get('status')!=='all'?`&active=eq.${q.get('status')!=='inactive'}`:'';
-      const [data,classification,features]=await Promise.all([rows(`${table}?${filter}${state}${search}&select=*&order=name.asc,id.asc&limit=101&offset=${page*100}`),catalog('list'),kind==='rooms'?catalog('list',{kind:'room_feature'}):null]);
+      async function roomPage(){
+        const rooms=[];
+        for(let offset=0;;offset+=500){
+          const block=await rows('nexus_hotel_rooms?'+filter+'&select=*&order=id&limit=500&offset='+offset);
+          rooms.push(...block);
+          if(block.length<500)break;
+        }
+        return naturalRooms(rooms).slice(page*100,page*100+101);
+      }
+      const [data,classification,features]=await Promise.all([kind==='rooms'?roomPage():rows(`${table}?${filter}${state}${search}&select=*&order=name.asc,id.asc&limit=101&offset=${page*100}`),catalog('list'),kind==='rooms'?catalog('list',{kind:'room_feature'}):null]);
       return reply({items:data.slice(0,100),more:data.length>100,units,copyTier,copyScope,writable,manageCatalog,canDelete:manageCatalog,classifications:classification.items,...(features?{featureItems:features.items}:{}),limit:license.limits.quartos});
     }
     if(!writable) return reply({message:'Perfil sem permissão de edição.'},403);
