@@ -40,11 +40,12 @@ async function execute(request, mark) {
     const kind=q.get('kind'); let unit=q.get('unit');
     if(request.method==='GET' && !unit && units.length===1) unit=units[0].id;
     const table={guests:'nexus_hotel_guests',rooms:'nexus_hotel_rooms'}[kind];
-    if(!['guests','rooms','operations','rates','catalog','finance','policy','work','indicators','reports'].includes(kind)) return reply({message:'Cadastro inválido.'},400);
+    if(!['guests','rooms','operations','sales','rates','catalog','finance','policy','work','indicators','reports'].includes(kind)) return reply({message:'Cadastro inválido.'},400);
     const writable=['CLIENT_ADMIN','MANAGER','SUPERVISOR','OPERATOR'].includes(role);
     const manageCatalog=['CLIENT_ADMIN','MANAGER'].includes(role);
     const copyTier=manageCatalog&&['ECO','INTEGRA'].includes(license.plan)?license.plan:null;
     const copyScope=copyTier==='INTEGRA'?org+'.'+user.id:null;
+    if(kind==='sales'&&(!writable||!['ECO','INTEGRA'].includes(license.plan)))return reply({message:'Comercial indisponível.'},403);
     if(q.has('copy'))return reply({message:'Atualize a página para duplicar pela transação atual.'},403);
     if(['rooms','rates','catalog','policy','indicators','reports'].includes(kind)&&!manageCatalog)
       return reply({message:'Cadastros disponíveis somente para Administrador ou Gestor.'},403);
@@ -405,6 +406,16 @@ async function execute(request, mark) {
         try{return reply(await catalog(b.action,{kind,id:b.id}));}catch(e){return reply({message:e.message},400);}
       }
     }
+    if(kind==='sales'){
+      if(request.method!=='POST')return reply({units,unit,manageCatalog});
+      const input=await request.json();
+      if(!input||JSON.stringify(input).length>80000)return reply({message:'Pedido inválido.'},400);
+      const response=await fetch(base+'/rest/v1/rpc/nexus_hotel_sales',{method:'POST',cache:'no-store',
+        headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,p_data:input})});
+      const data=await response.json();
+      if(!response.ok)return reply({message:data.code==='P0001'?data.message:data.code==='23P01'?'Período indisponível.':'Não foi possível concluir. Confira os dados e a instalação do Comercial.'},409);
+      return reply(data);
+    }
     if(kind==='rates') {
       async function plans(action,data={}) {
         const r=await fetch(`${base}/rest/v1/rpc/${data.settingKind?'nexus_hotel_tariff_settings_manage':'nexus_hotel_tariff_plan'}`,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,p_action:action,p_data:data.settingKind?{...data,kind:data.settingKind}:data}),cache:'no-store'});
@@ -412,11 +423,11 @@ async function execute(request, mark) {
       }
       if(request.method==='POST') {
         const b=await request.clone().json();
-        if(b.tariffAction==='copy_matrix'&&!copyTier)return reply({message:'Licença insuficiente.'},403);
-        if(['copy_matrix','save_matrix'].includes(b.tariffAction)){
+        if(b.tariffAction==='copy_matrix')return reply({message:'Licença insuficiente.'},403);
+        if(b.tariffAction==='save_matrix'){
           if(!manageCatalog||request.headers.get('origin')!==new URL(request.url).origin)
             return reply({message:'Operação não autorizada.'},403);
-          const r=await fetch(`${base}/rest/v1/rpc/nexus_hotel_${b.tariffAction==='copy_matrix'?'copy':'save'}_matrix`,{
+          const r=await fetch(`${base}/rest/v1/rpc/nexus_hotel_save_matrix`,{
             method:'POST',headers:{...headers,'Content-Type':'application/json'},cache:'no-store',
             body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,p_data:b})
           });
