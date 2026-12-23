@@ -2,17 +2,25 @@ button.hotel-duplicate{display:inline-flex;align-items:center;justify-content:ce
 .hotel-duplicate svg{flex:none}
 .duplicate-origin{margin:8px 0 16px;padding:12px 14px;background:#f1f5f9;color:#172b44;border-inline-start:4px solid var(--accent,#18519e);border-radius:6px;overflow-wrap:anywhere}
 .duplicate-origin p{margin:5px 0 0}
-dialog:has(.duplicate-origin){max-width:calc(100vw - 24px);max-height:92dvh;overflow:auto;overscroll-behavior:contain}
-dialog:has(.duplicate-origin) :is(label,fieldset,section,form,select,input,textarea){min-width:0;max-width:100%;box-sizing:border-box}
-dialog:has(.duplicate-origin) :is(input:not([type=checkbox],[type=radio]),select){min-height:40px;width:100%}
-dialog:has(.duplicate-origin) :is(.hotel-room-save,.hotel-modal-footer,.hotel-action-footer){display:flex;gap:10px;align-items:center;justify-content:flex-end;flex-wrap:wrap;grid-column:1/-1;width:100%;margin-top:14px}
-dialog:has(.duplicate-origin) .primary-button{background:color-mix(in srgb,var(--accent,#18519e) 55%,#0c182c);color:white;min-height:42px}
-dialog:has(.duplicate-origin) button:disabled{opacity:.65;cursor:wait}
+dialog:has(.duplicate-origin,.duplicate-room,.matrix-copy){max-width:calc(100vw - 24px);max-height:92dvh;overflow:auto;overscroll-behavior:contain}
+dialog:has(.duplicate-origin,.duplicate-room,.matrix-copy) :is(label,fieldset,section,form,select,input,textarea){min-width:0;max-width:100%;box-sizing:border-box}
+dialog:has(.duplicate-origin,.duplicate-room,.matrix-copy) :is(input:not([type=checkbox],[type=radio]),select){min-height:40px;width:100%}
+dialog:has(.duplicate-origin,.duplicate-room,.matrix-copy) :is(.hotel-room-save,.hotel-modal-footer,.hotel-action-footer){display:flex;gap:10px;align-items:center;justify-content:flex-end;flex-wrap:wrap;grid-column:1/-1;width:100%;margin-top:14px}
+dialog:has(.duplicate-origin,.duplicate-room,.matrix-copy) .primary-button{background:color-mix(in srgb,var(--accent,#18519e) 55%,#0c182c);color:white;min-height:42px}
+dialog:has(.duplicate-origin,.duplicate-room,.matrix-copy) button:disabled{opacity:.65;cursor:wait}
 .duplicate-room{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .duplicate-room label{display:grid;gap:6px}
 .duplicate-room .hotel-room-feature-editor{grid-column:1/-1}
 .hotel-record-actions,.hotel-catalog-actions{flex-wrap:wrap;gap:6px}
 @media(max-width:640px){
- dialog:has(.duplicate-origin) :is(.duplicate-room,.hotel-work-form-grid,.hotel-guest-fields){grid-template-columns:minmax(0,1fr)}
- dialog:has(.duplicate-origin) :is(.hotel-room-save,.hotel-modal-footer,.hotel-action-footer) button{width:100%}
+ dialog:has(.duplicate-origin,.duplicate-room,.matrix-copy) :is(.duplicate-room,.hotel-work-form-grid,.hotel-guest-fields){grid-template-columns:minmax(0,1fr)}
+ dialog:has(.duplicate-origin,.duplicate-room,.matrix-copy) :is(.hotel-room-save,.hotel-modal-footer,.hotel-action-footer) button{width:100%}
 }
+.hotel-records small.period-copy-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:8px 0;padding:8px 0;border-top:1px solid #ced9e4}
+.period-copy-row span{flex:1 1 14rem;overflow-wrap:anywhere}
+.matrix-copy fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));min-width:0;gap:12px;border:1px solid #ced9e4;border-radius:10px;margin:12px 0;padding:14px}
+.matrix-copy legend{font-weight:700}
+.matrix-copy :is(select,input[type=number]){display:block;width:100%;min-height:40px;box-sizing:border-box}
+.matrix-copy label{display:block;min-width:0}
+.matrix-copy [role=alert]{color:#91241a;background:#fff3ee;padding:10px}
+.matrix-copy .hotel-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}

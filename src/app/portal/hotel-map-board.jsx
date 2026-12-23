@@ -1,4 +1,5 @@
 "use client";
+import {floorOrder} from './hotel-floor.mjs';
 import {RoomFeatureIcons} from './hotel-room-features';
 import {useEffect,useState} from 'react';
 
@@ -103,7 +104,7 @@ export default function HotelMapBoard({data,states,selected,onRoom,filter,onFilt
  const view=queueRows.filter(r=>match(r)&&fields.every(([key])=>!criteria[key]||r.room[key]===criteria[key])&&
   (!criteria.name||r.room.name.toLocaleLowerCase('pt-BR').includes(criteria.name.toLocaleLowerCase('pt-BR'))));
  const queueEmpty=checkin?'Nenhum check-in pendente.':ongoing?'Nenhuma hospedagem em andamento.':'Nenhuma saída pendente.';
- const floors=[...new Set(view.map(r=>r.room.floor||'Sem pavimento'))].sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true}));
+ const floors=[...new Set(view.map(r=>r.room.floor||'Sem pavimento'))].sort(floorOrder);
  if(governance||maintenance)return <>
   <div className="hotel-map-filters" aria-label="Indicadores operacionais">{filters.map(([id,label,test])=><button key={id} type="button" aria-pressed={filter===id} onClick={()=>onFilter(id)}>{label} <strong>{queueRows.filter(test).length}</strong></button>)}</div>
   <label>Pesquisar acomodação <input type="search" value={criteria.name||''} onChange={e=>C({...criteria,name:e.target.value})}/></label>
@@ -125,13 +126,13 @@ export default function HotelMapBoard({data,states,selected,onRoom,filter,onFilt
    <div className="hotel-map-criteria">
    <label>Acomodação<input type="search" value={criteria.name||''} onChange={e=>C({...criteria,name:e.target.value})}/></label>
    {fields.map(([key,label])=><label key={key}>{label}<select value={criteria[key]||''} onChange={e=>C({...criteria,[key]:e.target.value})}>
-    <option value="">Todos</option>{[...new Set(queueRows.map(r=>r.room[key]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true}))
+    <option value="">Todos</option>{[...new Set(queueRows.map(r=>r.room[key]).filter(Boolean))].sort(key==='floor'?floorOrder:(a,b)=>a.localeCompare(b,'pt-BR',{numeric:true}))
      .map(x=><option key={x}>{x}</option>)}
    </select></label>)}
    </div>
   </details>
   {data&&!view.length&&<p>{queue&&filter==='all'&&!Object.values(criteria).some(Boolean)?queueEmpty:'Nenhuma acomodação corresponde aos filtros.'}</p>}
-  {floors.map(floor=><section className="hotel-map-floor" key={floor}>{(!reference||floors.length>1)&&<h3>{floor}</h3>}
+  {floors.map(floor=><section className="hotel-map-floor" key={floor}><h3>{floor}</h3>
    <div className={`hotel-map-card-grid${informative?' hotel-map-compact-grid':''}`}>{view.filter(r=>(r.room.floor||'Sem pavimento')===floor).map(({room,active,labels,stays})=>{
     const guestStay=checkin?stays.filter(dueArrival).sort((a,b)=>a.arrival.localeCompare(b.arrival))[0]:active;
     const displayState=room.work?.blocked&&room.display_state==='available'?'maintenance':room.display_state;
