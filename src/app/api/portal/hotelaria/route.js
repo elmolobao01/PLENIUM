@@ -1,3 +1,4 @@
+import {businessInput} from './business.mjs';
 import {withFloors} from '../../../portal/hotel-floor.mjs';
 import {naturalRooms} from './individual.mjs';
 import {copyOperation} from './copy.mjs';
@@ -40,13 +41,25 @@ async function execute(request, mark) {
     const kind=q.get('kind'); let unit=q.get('unit');
     if(request.method==='GET' && !unit && units.length===1) unit=units[0].id;
     const table={guests:'nexus_hotel_guests',rooms:'nexus_hotel_rooms'}[kind];
-    if(!['guests','rooms','operations','sales','rates','catalog','finance','policy','work','indicators','reports'].includes(kind)) return reply({message:'Cadastro inválido.'},400);
+    if(!['guests','rooms','operations','business','sales','rates','catalog','finance','policy','work','indicators','reports'].includes(kind)) return reply({message:'Cadastro inválido.'},400);
     const writable=['CLIENT_ADMIN','MANAGER','SUPERVISOR','OPERATOR'].includes(role);
     const manageCatalog=['CLIENT_ADMIN','MANAGER'].includes(role);
     const copyTier=manageCatalog&&['ECO','INTEGRA'].includes(license.plan)?license.plan:null;
     const copyScope=copyTier==='INTEGRA'?org+'.'+user.id:null;
     if(kind==='sales'&&(!writable||!['ECO','INTEGRA'].includes(license.plan)))return reply({message:'Comercial indisponível.'},403);
     if(q.has('copy'))return reply({message:'Atualize a página para duplicar pela transação atual.'},403);
+    if(kind==='business'){
+      if(!manageCatalog)return reply({message:'Cadastro restrito à gestão.'},403);
+      if(request.method!=='POST'||request.headers.get('origin')!==new URL(request.url).origin)return reply({message:'Origem inválida.'},403);
+      if(unit&&!units.some(u=>u.id===unit))return reply({message:'Unidade não autorizada.'},403);
+      if(Number(request.headers.get('content-length'))>1450000)return reply({message:'Arquivo muito grande.'},413);
+      let input;
+      try{input=await businessInput(await request.json())}catch(e){return reply({message:e.message},400)}
+      const r=await fetch(base+'/rest/v1/rpc/nexus_hotel_identity',{method:'POST',cache:'no-store',headers:{...headers,'Content-Type':'application/json'},
+        body:JSON.stringify({p_org:context.organization_id,p_unit:unit||null,p_actor:user.id,p_data:input})});
+      const d=await r.json();
+      return r.ok?reply({...d,units,limit:license.limits.unidades}):reply({message:d.code==='P0001'?d.message:'Não foi possível consultar ou salvar os dados do negócio.'},409);
+    }
     if(['rooms','rates','catalog','policy','indicators','reports'].includes(kind)&&!manageCatalog)
       return reply({message:'Cadastros disponíveis somente para Administrador ou Gestor.'},403);
     if(kind==='finance'&&request.method==='GET'&&q.get('unitsOnly')==='1') return reply({units});
@@ -314,7 +327,9 @@ async function execute(request, mark) {
           p_data:request.method==='GET'?{}:await request.json()})
       });
       const d=await r.json();
-      return r.ok?reply({...d,units}):reply({message:d.code==='P0001'?d.message:'Não foi possível consultar ou salvar a política.'},400);
+      if(!r.ok)return reply({message:d.code==='P0001'?d.message:'Não foi possível consultar ou salvar a política.'},400);
+      const saved=await rows('nexus_hotel_unit_policy?organization_id=eq.'+org+'&unit_id=eq.'+encodeURIComponent(unit)+'&select=config');
+      return reply({...d,units,persisted:['checkin','checkout','timezone'].every(k=>!!saved[0]?.config?.[k])});
     }
     if(kind==='finance'){
       if(request.method!=='POST'||request.headers.get('origin')!==new URL(request.url).origin)
@@ -411,6 +426,8 @@ async function execute(request, mark) {
       const input=await request.json();
       if(!input||JSON.stringify(input).length>80000)return reply({message:'Confira o tamanho e os dados da proposta.'},400);
       if(['settings','configure'].includes(input.op)&&!manageCatalog)return reply({message:'Configuração comercial restrita à gestão.'},403);
+      delete input._operator;
+      if(['list','save','transition','configure','refresh','convert'].includes(input.op))input._operator=(await directory([user.id])).get(user.id)||null;
       const response=await fetch(base+'/rest/v1/rpc/nexus_hotel_sales',{method:'POST',cache:'no-store',
         headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,p_data:input})});
       const data=await response.json();
