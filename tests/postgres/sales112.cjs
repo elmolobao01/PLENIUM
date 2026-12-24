@@ -167,6 +167,7 @@ const db=new Client(),second=new Client();
  ctx.role='MANAGER';await db.query('update mock_scope set ctx=$1',[ctx]);
  let pending;if(process.env.CASH_SQL)pending=await require('./advances113.cjs')({db,second,read,id,run,org,u,a,g,r1,r2,form,config,next,ctx,identity});
  if(process.env.TEST_BROWSER)await require('./browser112.cjs')({run,u,r1,r2,direct,identity,businessInput,pending});
+ if(process.env.PROFILE_REF)await require('./profiles112.cjs')({db,org,u,a,r1,g,ctx,read,id});
  console.log('OK · propostas, histórico, vigência, concorrência, voucher, isolamento e CORE');
  }finally{await db.end();await second.end()}
 })().catch(e=>{console.error(e);process.exitCode=1});
