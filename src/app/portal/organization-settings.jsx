@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-export default function OrganizationSettings({ organization, organizationId, mode }) {
+export default function OrganizationSettings({ organization, organizationId, mode, onCreated }) {
   const [units, setUnits] = useState([]);
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
@@ -22,7 +22,7 @@ export default function OrganizationSettings({ organization, organizationId, mod
     const response = await fetch("/api/portal/units", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ organizationId, name: name.trim(), code: code.trim() }) });
     const data = await response.json();
     if (!response.ok) setMessage(data?.message || "Não foi possível cadastrar a unidade.");
-    else { setName(""); setCode(""); setMessage("Unidade cadastrada com sucesso."); await load(); }
+    else { setName(""); setCode(""); setMessage("Unidade cadastrada com sucesso."); await load();if(data.unit?.id)onCreated?.(data.unit.id); }
     setSaving(false);
   }
 

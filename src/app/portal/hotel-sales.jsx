@@ -6,7 +6,7 @@ import {hotelPDF} from './hotel-pdf.mjs';
 import {money,day,clock,summary,revise,lines,status,statuses,actions} from './hotel-sales.mjs';
 import './hotel-sales.css';
 import {Center,Settings} from './hotel-sales-controls.jsx';
-import {localDate} from './hotel-sales.mjs';
+import {publicText,localDate} from './hotel-sales.mjs';
 
 
 const blank=()=>({room:'',daily_variant:'',service_items:[],terms:''});
@@ -54,11 +54,11 @@ function Alternative({unit,data,form,o,change,remove,index,manager}){
 }
 function Document({doc,organization,run,fresh}){
  const voucher=!doc.snapshot;
- const [contacts,setContacts]=useState(''),[terms,setTerms]=useState('');
- const present=d=>voucher?{...d,contacts:d.contacts||contacts||[d.brand?.address,d.brand?.email,d.brand?.phone].filter(Boolean).join(' · '),cancel:d.cancel||d.policy?.cancellation_policy||terms}:d;
- const content=lines(present(doc)),title=voucher?'Voucher de hospedagem':'Orçamento de hospedagem';
- const brand=(doc.snapshot||doc).brand,company=brand?.name||organization.nomeFantasia;
- const logoUrl=brand?.logo||organization.logoUrl;
+ 
+ 
+ const content=lines(doc),title=voucher?'Voucher de hospedagem':'Orçamento de hospedagem';
+ const brand=(doc.snapshot||doc).brand,company=brand?.name||'Hospedagem';
+ const logoUrl=brand?.logo||null;
  async function output(mode){
   const target=mode==='pdf'?null:window.open('about:blank','_blank');
   if(target)target.opener=null;
@@ -68,26 +68,26 @@ function Document({doc,organization,run,fresh}){
    const [latest]=await fresh();
    if(!latest||latest.rev!==doc.rev||!actions[status(latest,Date.now())]||latest.state==='draft')throw Error('Proposta vencida ou alterada. Reabra a Central.');
   }
-  const rows=lines(present(live)),name=(voucher?'Voucher-':'Orcamento-')+(live.code||live.number);
-  const text=[company,title,...rows.map(r=>r.join(' · '))].join('\n');
+  const rows=lines(live),name=(voucher?'Voucher-':'Orcamento-')+(live.code||live.number);
+  const text=[publicText(company),title,...rows.map(r=>r.join(' · '))].join('\n');
   if(mode==='email'||mode==='whatsapp'){
    const phone=String(live.snapshot?.phone||'').replace(/\D/g,'');
    const number=[10,11].includes(phone.length)?'55'+phone:phone;
    const url=mode==='email'?'mailto:'+encodeURIComponent(live.snapshot?.email||'')+'?subject='+encodeURIComponent(title)+'&body=':'https://wa.me/'+number+'?text=';
    const a=document.createElement('a');a.href=url+encodeURIComponent(text);a.target='_blank';a.rel='noreferrer noopener';if(target)target.location.replace(a.href);else a.click();return;
   }
-  const blob=await hotelPDF({title,company,logoUrl,meta:live.code||live.number,columns:[['field','Informação'],['value','Detalhes']],rows,name,download:mode==='pdf'});
+  const blob=await hotelPDF({commercial:true,draft:!voucher&&!live.snapshot.issued&&live.state==='draft',title,company:publicText(company),logoUrl,meta:[live.code,live.snapshot?.issued&&'Emissão '+clock(live.snapshot.issued,live.snapshot.zone),live.expires&&live.state!=='draft'&&'Validade '+clock(live.expires,live.snapshot.zone)].filter(Boolean).join('   •   '),columns:[['field','Informação'],['value','Detalhes']],rows,name,download:mode==='pdf'});
   if(mode==='print'){
    const url=URL.createObjectURL(blob);
    const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';if(target)target.location.replace(url);else a.click();setTimeout(()=>URL.revokeObjectURL(url),120000);
   }
   }catch(err){target?.close();throw err}
  }
- return <>{voucher&&!doc.contacts&&<label>Endereço e contatos para este voucher<input value={contacts} placeholder="Complementar dados da unidade" onChange={e=>setContacts(e.target.value)}/></label>}
- {voucher&&!doc.cancel&&!doc.policy?.cancellation_policy&&<label>Política de cancelamento contratada<input value={terms} placeholder="Informe a condição da reserva, quando aplicável" onChange={e=>setTerms(e.target.value)}/></label>}
+ return <>
  <div className="bar">{[['pdf','Baixar PDF'],['print','Abrir PDF para imprimir'],...(voucher||actions[status(doc,Date.now())]&&doc.state!=='draft'&&!doc.archived?[['whatsapp','WhatsApp'],['email','E-mail']]:[])].map(([k,label])=><button key={k} onClick={()=>run(()=>output(k))}>{label}</button>)}</div>
  <section className="sheet sales-print"><img alt={company} src={logoUrl||'/branding/plenium-symbol.png'}/><h2>{title}</h2>
- {content.map(([k,v],i)=><div key={i} className="row"><strong>{k}</strong><span>{v}</span></div>)}</section></>;
+ {doc.state==='draft'&&<strong>RASCUNHO</strong>}
+ {content.map(([k,...v],i)=><div key={i} className={/Total|Saldo pendente/.test(k)?'row amount':'row'}><strong>{k}</strong><span>{v.join(' · ')}</span></div>)}<small>Powered by PLENIUM</small></section></>;
 }
 export default function Sales({unit,onUnitChange,...props}){
  const [scope,S]=useState(),[error,E]=useState('');
@@ -97,7 +97,7 @@ export default function Sales({unit,onUnitChange,...props}){
  if(unit&&scope.unit!==unit)return <p>Consultando unidade…</p>;
  return <Workspace key={unit} {...props} unit={unit} scope={scope} select={onUnitChange}/>;
 }
-function Workspace({settings,unit,scope,organization,invalidate,select}){
+function Workspace({resume,resumed,onConfigure,settings,unit,scope,organization,invalidate,select}){
  const [tab,T]=useState('Orçamentos'),[form,F]=useState(null),[data,D]=useState(),[list,L]=useState(),[history,H]=useState([]),[view,V]=useState(0);
  const [now,Z]=useState(Date.now()),lock=useRef({}),alert=useRef(null);
  const [pin,setPin]=useState(null),[preview,setPreview]=useState('');
@@ -124,7 +124,7 @@ function Workspace({settings,unit,scope,organization,invalidate,select}){
   if(!list)P({start:localDate(Date.parse(a.now)-29*86400000,a.zone),end:localDate(a.now,a.zone)});
   if(!data||target==='Vouchers'||target==='Orçamentos'||tab==='Proposta')D(await api(unit,null,'operations','&compactGuests=1'));
  }
- useEffect(()=>{if(unit)run(refresh)},[unit]);
+ useEffect(()=>{if(unit)run(async()=>{await refresh();if(resume&&!settings){await open(resume);resumed()}})},[unit]);
  useEffect(()=>{if(!list?.now)return;const offset=Date.parse(list.now)-Date.now();const timer=setInterval(()=>Z(Date.now()+offset),1000);return()=>clearInterval(timer)},[list]);
  function navigate(t){setPin(null);T(t);E('');N('');X(null);U(null);V(0);F(null);H([]);G(null);I('');J('')}
  async function open(number){
@@ -146,7 +146,7 @@ function Workspace({settings,unit,scope,organization,invalidate,select}){
   lock.current.key=null;
   if(result.reservation)invalidate('rooms');
   await open(result.number);
-  N(result.reservation?'Reserva confirmada · '+result.reservation:'Versão registrada.');
+  N(result.reservation?'Reserva confirmada':'Versão registrada.');
   await refresh();
  }
  function edit(f){T('Editar');F(f);X(null);E('');N('')}
@@ -163,8 +163,10 @@ function Workspace({settings,unit,scope,organization,invalidate,select}){
  <div className="bar"><label>Unidade<select disabled={busy} value={unit||''} onChange={e=>select(e.target.value)}><option value="">Selecione</option>{scope.units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
  {!settings&&['Painel','Orçamentos','Vouchers'].map(t=><button key={t} disabled={busy||!unit} aria-pressed={t===tab} onClick={()=>{navigate(t);run(()=>refresh(t))}}>{t}</button>)}
  {!settings&&list&&data&&<button className="main" disabled={busy} onClick={()=>{navigate('Editar');edit({adults:1,children:0,cancel:list.config?.cancel||'',version:list.version,options:[blank()]})}}>Novo orçamento</button>}</div>
- {busy&&<p role="status">Processando…</p>}{error&&<p ref={alert} role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
+ {busy&&<p role="status">Processando…</p>}{error&&<div ref={alert} role="alert">{error}
+ {onConfigure&&['Dados do negócio','Unidades','Usuários e permissões','Política de Hospedagem','Comercial'].filter(k=>error.includes(k)).map(k=><button key={k} type="button" onClick={()=>onConfigure(k,current?.state==='draft'?current.number:null)}>Abrir {k}</button>)}</div>}{notice&&<p role="status">{notice}</p>}
  {unit&&<fieldset disabled={busy}>
+ {settings&&list&&<p>{list.policy.persisted?'Horários registrados na Política de Hospedagem.':'Horários padrão. Salve a Política de Hospedagem antes de emitir.'}</p>}
  {settings&&list&&<Settings key={list.version} data={list} save={config=>run(async()=>{
    const body={op:'configure',config,version:list.version},key=JSON.stringify(body);
    if(lock.current.key!==key)Object.assign(lock.current,{key,request:crypto.randomUUID()});
@@ -178,7 +180,7 @@ function Workspace({settings,unit,scope,organization,invalidate,select}){
  </>}
  {!settings&&list&&tab==='Orçamentos'&&<Center list={list} now={now} pin={pin} open={number=>run(()=>open(number))}/>}
  {tab==='Editar'&&form&&<form onInvalid={e=>E('Confira o campo '+(e.target.closest('label')?.firstChild?.textContent||'obrigatório')+'.')} onSubmit={e=>{e.preventDefault();run(()=>write('save',{form}))}}>
- <fieldset><legend>Identificação do cliente · {list.author}</legend>
+ <fieldset><legend>Identificação do cliente · {list.author||'Confira Usuários e permissões'}</legend>
  <GuestPicker unit={unit} guests={form.guest?[{id:form.guest,name:form.name}]:[]} value={form.guest||''} label="Buscar hóspede cadastrado (opcional)" onChange={id=>{if(!id)F(f=>({...f,guest:''}))}} onSelect={g=>run(async()=>{
  const {guest:x}=await api(unit,null,'guests','&guestId='+g.id);F(f=>({...f,guest:x.id,name:x.name,phone:x.phone||'',email:x.email||''}));
  })}/>
@@ -199,8 +201,9 @@ function Workspace({settings,unit,scope,organization,invalidate,select}){
  <div className="bar"><button className="main">Calcular e salvar rascunho</button><button type="button" onClick={()=>current?T('Proposta'):navigate('Painel')}>Cancelar</button></div></fieldset></form>}
  {tab==='Proposta'&&selected&&<>
  <h2>{current.code} · {current.snapshot.name} · {statuses[state]}</h2>
- <label>Histórico de versões e situações<select value={view} onChange={e=>V(+e.target.value)}>{history.map((h,i)=><option key={h.rev} value={i}>v{h.rev} · {statuses[h.state]} · {clock(h.recorded,list.zone)} · {h.author} {h.reason}{h.expired_at?' · Expirado pelo sistema em '+clock(h.expired_at,list.zone):''}</option>)}</select></label>
+ <label>Histórico de versões e situações<select value={view} onChange={e=>V(+e.target.value)}>{history.map((h,i)=><option key={h.rev} value={i}>v{h.rev} · {statuses[h.state]} · {clock(h.recorded,list.zone)} · {publicText(h.author)||'Autoria histórica indisponível'} {h.reason}{h.expired_at?' · Expirado pelo sistema em '+clock(h.expired_at,list.zone):''}</option>)}</select></label>
  {view===0&&<>
+ {state==='draft'&&<button onClick={()=>run(()=>write('refresh'))}>Atualizar dados do rascunho</button>}
  {data&&(actions[state]||state==='expired')&&<div className="bar"><button onClick={()=>edit({...revise(current.snapshot),...(!scope.manageCatalog?{options:revise(current.snapshot).options.map(o=>({...o,manual:false}))}:{}),version:list.version,cancel:scope.manageCatalog&&current.snapshot.configVersion===list.version?current.snapshot.cancel:list.config?.cancel||''})}>{state==='draft'?'Editar rascunho':state==='expired'?'Revisar para reemitir':'Revisar orçamento'}</button>
  {actions[state]?.filter(k=>!['approved','declined','cancelled'].includes(k)).map(k=><button key={k} onClick={()=>run(()=>write('transition',{state:k}))}>{state==='draft'?'Emitir orçamento':statuses[k]}</button>)}</div>}
  {actions[state]?.includes('approved')&&<div className="bar"><select aria-label="Alternativa aprovada" value={choice} onChange={e=>I(e.target.value)}><option value="">Alternativa aprovada</option>{current.snapshot.options.map((o,i)=><option key={i} value={i}>{i+1} · {o.room.name} · {money(o.amount)}</option>)}</select>
@@ -224,7 +227,7 @@ function Workspace({settings,unit,scope,organization,invalidate,select}){
  {tab==='Vouchers'&&<>
  <h2>Reservas confirmadas e hospedagens em andamento</h2>
  <select aria-label="Reserva" value={voucher?.number||''} onChange={e=>{const id=e.target.value;if(!id)U(null);else run(()=>showVoucher(id))}}><option value="">Selecione a reserva</option>
- {reservations.map(r=><option key={r.id} value={r.id}>{day(r.arrival)} · {data.guests?.find(g=>g.id===r.guest_id)?.name||r.guest_name||r.guest_id} · {data.rooms.find(h=>h.id===r.room_id)?.name}</option>)}</select>
+ {reservations.map(r=><option key={r.id} value={r.id}>{day(r.arrival)} · {data.guests?.find(g=>g.id===r.guest_id)?.name||r.guest_name||'Hóspede'} · {data.rooms.find(h=>h.id===r.room_id)?.name}</option>)}</select>
  {voucher&&<Document key={voucher.number} doc={voucher} organization={organization} run={run} fresh={()=>showVoucher(voucher.number)}/>}</>}
  </fieldset>}</section>
 }

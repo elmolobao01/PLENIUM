@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {central,day,clock,money,status,statuses} from './hotel-sales.mjs';
+import {publicText,central,day,clock,money,status,statuses} from './hotel-sales.mjs';
 
 export function Center({list,now,open,pin}){
  const [opts,set]=useState({tab:'Ativos',query:'',filter:'',sort:'updated',pin,page:0});
@@ -15,11 +15,11 @@ export function Center({list,now,open,pin}){
  {!rows.length&&<p>Nenhum orçamento encontrado.</p>}
  {rows.slice(page*20,page*20+20).map(r=><article key={r.number}>
  <div className="bar"><strong>{r.code} · {r.name}</strong><b>{statuses[status(r,now)]}</b><button onClick={()=>open(r.number)}>Abrir</button></div>
- <div className="sales-grid"><span>Criação · {clock(r.created,list.zone)}<br/>{r.author}</span>
+ <div className="sales-grid"><span>Criação · {clock(r.created,list.zone)}<br/>{publicText(r.author)||'Autoria histórica indisponível'}</span>
  <span>Hospedagem<br/>{day(r.arrival)} a {day(r.departure)}</span>
  <span>Validade<br/>{r.state==='draft'?'A partir da emissão':clock(r.expires,list.zone)}</span>
  <strong>{money(r.value)}{r.maximum>r.value?' a '+money(r.maximum):''}</strong></div>
- {r.reservation&&<span>Reserva · {r.reservation}</span>}</article>)}
+ {r.reservation&&<span>Reserva · {r.bookingCode||'Vinculada'}</span>}</article>)}
  {last>0&&<div className="bar"><button disabled={!page} onClick={()=>set({...opts,page:page-1})}>Anterior</button>{page+1} / {last+1}<button disabled={page===last} onClick={()=>set({...opts,page:page+1})}>Próxima</button></div>}
  </>;
 }

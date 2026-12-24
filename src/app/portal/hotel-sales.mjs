@@ -19,36 +19,55 @@ export function revise(s){
  return {name,guest:guest||'',phone,email,arrival,departure,adults,children,payment,cancel,notes,contacts,valid,
   options:s.options.map(o=>({room:o.input.room,daily_variant:o.variantId,service_items:o.input.service_items,terms:o.terms,manual:o.input.rate_override,nightly:o.input.nightly,reason:o.input.override_reason}))};
 }
+export const publicText=v=>String(v??'').replace(/(?:id:|row:)?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi,'').replace(/Responsável sem nome cadastrado/g,'Autoria histórica indisponível').trim();
+export function depositInfo(doc,amount){
+ const value=Number(doc.depositAmount),total=Math.round(Number(amount)*100);
+ if(!['percent','fixed'].includes(doc.deposit)||!(value>0)||!Number.isFinite(total))return null;
+ const cents=doc.deposit==='percent'?Math.round(total*Math.round(value*100)/10000):Math.round(value*100);
+ return {amount:cents/100,balance:(total-cents)/100,percent:doc.deposit==='percent'?value:total?100*cents/total:null};
+}
 const join=(...v)=>v.filter(Boolean).join(' · ');
 export function lines(doc){
- const rows=[],add=(key,value)=>rows.push([key,String(value||'—')]);
+ const rows=[],add=(key,value)=>rows.push([publicText(key),publicText(value)||'—']);
  const voucher=!doc.snapshot,d=doc.snapshot||doc,brand=d.brand||{};
  if(voucher&&!['reserved','occupied'].includes(d.status))throw Error('Reserva inválida.');
- add(voucher?'Reserva':'Orçamento',voucher?d.number:(doc.code||doc.number)+' · versão '+doc.rev);
- add('Estabelecimento',join(brand.company,brand.name));
+ if(voucher){add('Reserva',d.bookingCode);add('Voucher',d.code)}
+ else add('Orçamento',(doc.code||'Orçamento')+' · versão '+doc.rev);
+ add('Estabelecimento',brand.name);
  add('Contato e endereço',d.contacts||join(brand.address,brand.phone,brand.email));
  add(voucher?'Hóspede':'Cliente',d.name);
  add('Hospedagem',day(d.arrival)+' a '+day(d.departure));
+ const nights=(Date.parse(d.departure)-Date.parse(d.arrival))/86400000;
+ if(nights>0)add('Diárias',nights);
  if(!voucher){
   if(d.issued)add('Emissão',clock(d.issued,d.zone));add('Válido até',doc.state==='draft'?'Rascunho sem validade comercial':clock(doc.expires,d.zone));add('Situação',statuses[status(doc,Date.now())]);
   add('Ocupantes',d.adults+' adulto(s) · '+d.children+' criança(s)');
-  add('Responsável',d.author);if(d.checkin||d.checkout)add('Horários',join(d.checkin,d.checkout));
+  add('Responsável',d.author);if(d.checkin||d.checkout)add('Horários',join(d.checkin&&'Entrada '+d.checkin,d.checkout&&'Saída '+d.checkout));
  }else{
+  if(d.adults)add('Ocupantes',d.adults+' adulto(s) · '+(d.children??0)+' criança(s)');
   add('Situação',d.status==='occupied'?'Em hospedagem':'Reservada');
-  add('Entrada e saída',clock(d.entry,d.zone)+' · '+clock(d.exit,d.zone));
+  add('Entrada e saída',(d.entry?clock(d.entry,d.zone):d.policy?.checkin||'—')+' · '+(d.exit?clock(d.exit,d.zone):d.policy?.checkout||'—'));
  }
  for(const [i,o] of (voucher?[d]:d.options).entries()){
   const r=o.room,q=o.quote||o;
-  add(voucher?'Acomodação':'Alternativa '+(i+1)+(doc.approved===i?' · aprovada':''),join(r.name,r.type,r.category,r.occupancy,o.variant,q.package_name));
+  add(voucher?'Acomodação':'Alternativa '+(i+1)+(doc.approved===i?' · aprovada':''),join(r.name,r.type,r.category,r.occupancy,o.variant||q.nights?.[0]?.daily_name,q.package_name));
+  if(q.nights?.length)rows.push(['Data','Tarifa e período','Base','Ajustes','Diária']);
   for(const n of q.nights||[]){
-   add(day(n.date),join(n.tariff_name||n.daily_name,n.period_name,'Base '+money(n.base??n.amount),...(n.rules||[]).map(x=>join(x.name||x.config?.type,money(x.amount))),n.package_adjustment&&'Pacote '+money(n.package_adjustment),'Final '+money(n.amount)));
+   const adjustments=join(...(n.rules||[]).map(x=>join(x.name||x.config?.type,money(x.amount))),n.package_adjustment&&'Pacote '+money(n.package_adjustment));
+   rows.push([day(n.date),publicText(join(n.tariff_name||n.daily_name,n.period_name))||'—',money(n.base??n.amount),publicText(adjustments)||'—',money(n.amount)]);
   }
   const included=[...new Set((q.nights||[]).flatMap(n=>[...(n.services||[]),...(n.package_services||[])]).map(s=>s.name))];
   if(included.length)add('Incluídos',included.join(', '));
   for(const l of q.service_lines||[])add(l.name,join('Quantidade '+(l.charged_quantity??l.quantity),money(l.total)));
   if(o.terms)add('Condições',o.terms);
-  if(o.input?.rate_override){add('Hospedagem de referência',money(o.base));add('Diária autorizada',money(o.input.nightly));}
+  if(o.input?.rate_override){add('Hospedagem de referência',money(o.base));add('Diária autorizada',money(o.input.nightly));const diff=Number(q.total)-Number(o.base);if(diff)add(diff<0?'Desconto autorizado':'Acréscimo autorizado',money(Math.abs(diff)));}
   if(q.package_charge)add('Pacote',join(money(q.package_charge.total),'Desconto '+money(q.package_charge.discount),'Acréscimo '+money(q.package_charge.surcharge)));
+  const signal=depositInfo(d,voucher?d.offerTotal??o.amount:o.amount);
+  if(signal){
+   add('Sinal previsto',join(signal.percent!=null?signal.percent.toLocaleString('pt-BR',{maximumFractionDigits:2})+'%':null,money(signal.amount)));
+   if(!voucher&&signal.balance>=0)add('Saldo após sinal previsto',money(signal.balance));
+   if(voucher)add('Sinal recebido','O sinal previsto não comprova recebimento. Consulte os pagamentos confirmados abaixo.');
+  }
   add(voucher?'Hospedagem contratada':'Total da alternativa',money(o.amount));
  }
  if(voucher){
@@ -75,7 +94,7 @@ export function central(items,now,{tab='Ativos',query='',filter='',sort='updated
  const rows=items.filter(r=>{
   const k=group(r,now);counts[k]++;
   return (tab==='Todos'||k===tab)&&(!filter||status(r,now)===filter)&&
-   ([r.code,r.name,r.email,r.phone,r.reservation].some(v=>fold(v).includes(term))||
+   ([r.code,r.name,r.email,r.phone,r.bookingCode,r.reservation].some(v=>fold(v).includes(term))||
     (!!digits&&/^[+()\d .-]+$/.test(term)&&String(r.phone||'').replace(/\D/g,'').includes(digits)));
  });
  const time=r=>Date.parse(r[sort])||(sort==='expires'?Infinity:0);

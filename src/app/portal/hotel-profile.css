@@ -1,0 +1,9 @@
+.hotel-profile,.hotel-profile form,.hotel-profile fieldset,.hotel-profile label{display:grid;gap:14px;min-width:0;overflow-wrap:anywhere}
+.hotel-profile label{gap:6px;align-content:start}
+.hotel-profile fieldset{margin:0;border:1px solid var(--hotel-line,#d8dfe6);border-radius:12px;padding:18px}
+.hotel-profile legend{font-weight:700;padding:0 6px;color:var(--accent)}
+.hotel-profile .profile-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:16px}
+.hotel-profile :is(input:not([type=checkbox]),select){box-sizing:border-box;width:100%;min-width:0;padding:10px;min-height:42px;border-radius:8px;border:1px solid #abb7c3}
+.hotel-profile button{justify-self:start}
+.hotel-profile [role=status]{padding:12px;background:var(--soft);border-left:3px solid var(--accent)}
+.hotel-profile input[type=checkbox]{accent-color:var(--accent)}
