@@ -13,7 +13,7 @@ const db=new Client(),second=new Client();
  create table nexus_hotel_reservations(id uuid primary key default gen_random_uuid(),organization_id uuid,unit_id uuid,room_id uuid,guest_id uuid,arrival date,departure date,status text,tariff_total numeric);
  create table cfg(amount numeric,paid numeric);insert into cfg values(140,0);
  create function nexus_hotel_policy_value(uuid,uuid) returns jsonb language sql as $$select '{"timezone":"America/Bahia","checkin":"14:00:00","checkout":"12:00"}'::jsonb$$;
- create function nexus_hotel_finance(uuid,uuid,uuid,text,jsonb) returns jsonb language sql as $$select jsonb_build_object('methods',jsonb_build_object('pix','Pix'),'total',amount,'paid',paid,'balance',amount-paid) from cfg$$;
+ create function nexus_hotel_finance(uuid,uuid,uuid,text,jsonb) returns jsonb language sql as $$select jsonb_build_object('methods',jsonb_build_object('pix','Pix','cash','Dinheiro'),'total',amount,'paid',paid,'balance',amount-paid) from cfg$$;
  create function nexus_hotel_operate(o uuid,u uuid,a uuid,op text,d jsonb) returns jsonb language plpgsql as $$
  declare v numeric;begin
  if exists(select from nexus_hotel_reservations where room_id=(d->>'room')::uuid and status='reserved') then raise exception 'Indisponível';end if;
@@ -165,7 +165,8 @@ const db=new Client(),second=new Client();
  await assert.rejects(run({...save,request:id()}),/capacidade/);
  await db.query('update nexus_hotel_rooms set capacity=2 where id=$1',[r1]);
  ctx.role='MANAGER';await db.query('update mock_scope set ctx=$1',[ctx]);
- if(process.env.TEST_BROWSER)await require('./browser112.cjs')({run,u,r1,r2,direct,identity,businessInput});
+ let pending;if(process.env.CASH_SQL)pending=await require('./advances113.cjs')({db,second,read,id,run,org,u,a,g,r1,r2,form,config,next,ctx,identity});
+ if(process.env.TEST_BROWSER)await require('./browser112.cjs')({run,u,r1,r2,direct,identity,businessInput,pending});
  console.log('OK · propostas, histórico, vigência, concorrência, voucher, isolamento e CORE');
  }finally{await db.end();await second.end()}
 })().catch(e=>{console.error(e);process.exitCode=1});

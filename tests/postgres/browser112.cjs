@@ -1,6 +1,6 @@
 const es=require('esbuild'),pw=require('playwright-core'),assert=require('node:assert/strict'),fs=require('fs');
-module.exports=async function testScreen({run,u,r1,r2,direct,identity,businessInput}){
- const src=`import React from 'react';import {createRoot} from 'react-dom/client';import Business from './hotel-business.jsx';import Sales from './hotel-sales.jsx';createRoot(document.querySelector('#app')).render(location.pathname==='/identity'?<Business product="Hotelaria · ECO" onBusiness={()=>{}}/>:<Sales settings={location.pathname==="/settings"} organization={{nomeFantasia:'Hotel'}} unit="${u}" invalidate={()=>{}}/>);`;
+module.exports=async function testScreen({run,u,r1,r2,direct,identity,businessInput,pending}){
+ const src=`import React from 'react';import {createRoot} from 'react-dom/client';import Business from './hotel-business.jsx';import Sales from './hotel-sales.jsx';createRoot(document.querySelector('#app')).render(location.pathname==='/identity'?<Business product="Hotelaria · ECO" onBusiness={()=>{}}/>:<Sales resume={location.pathname==='/advance'?'${pending}':null} resumed={()=>{}} settings={location.pathname==="/settings"} organization={{nomeFantasia:'Hotel'}} unit="${u}" invalidate={()=>{}}/>);`;
  const code=es.buildSync({stdin:{contents:src,resolveDir:process.cwd()+'/src/app/portal',loader:'jsx'},alias:{'@':process.cwd()+'/src'},loader:{'.css':'empty'},outfile:'bundle.js',jsx:'automatic',bundle:true,write:false,define:{'process.env.NODE_ENV':'"production"'}}).outputFiles[0].text;
  const c=(await import(require.resolve('@sparticuz/chromium'))).default;
  const browser=await pw.chromium.launch({args:c.args,executablePath:await c.executablePath()});
@@ -65,6 +65,24 @@ module.exports=async function testScreen({run,u,r1,r2,direct,identity,businessIn
  const ticket=fs.readFileSync(await (await file).path());
  for(const item of ['VCH-','RES-','35,00','105,00','Powered by PLENIUM'])assert.ok(ticket.includes(item),item);
  assert.ok(!ticket.includes(direct));assert.deepEqual(errors,[]);
+ if(pending){
+  await p.goto('https://mock.test/advance');await p.addScriptTag({content:code});
+  const convert=btn('Converter alternativa aprovada em reserva');
+  await convert.click();
+  const submit=btn('Efetivar reserva');
+  assert.ok(await submit.isDisabled());
+  await btn('Cancelar operação').click();
+  await convert.click();
+  await p.locator('dialog select').selectOption('pix');
+  await p.getByLabel('Valor recebido (R$)').fill('42');
+  await p.getByLabel('Confirmo o recebimento').check();
+  await btn('Registrar recebimento').click();
+  await p.getByText(/Adiantamento registrado/).waitFor();
+  await convert.click();await submit.click();
+  await btn('Consultar voucher da reserva').waitFor();
+  assert.deepEqual(errors,[]);
+  console.log('OK · Chromium, cancelar, registrar Pix e efetivar com sinal de 30%');
+ }
  console.log('OK · Chromium, rascunho, aprovação, PDF e visualização a 390 px');
  }catch(e){console.log((await p.locator('body').innerText()).slice(-1700));throw e}
  finally{await browser.close()}
