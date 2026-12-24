@@ -49,6 +49,12 @@ async function execute(request, mark) {
     if(kind==='sales'&&(!writable||!['ECO','INTEGRA'].includes(license.plan)))return reply({message:'Comercial indisponível.'},403);
     if(q.has('copy'))return reply({message:'Atualize a página para duplicar pela transação atual.'},403);
     if(kind==='business'){
+      if(request.method==='GET'&&q.has('header')&&units.some(u=>u.id===unit)){
+        const response=await fetch(base+'/rest/v1/rpc/nexus_hotel_identity',{method:'POST',cache:'no-store',headers:{...headers,'Content-Type':'application/json'},
+          body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,p_data:{op:'resolve'}})});
+        if(!response.ok)return reply({message:'Identidade indisponível.'},409);
+        const {name,logo}=await response.json();return reply({name,logo});
+      }
       if(!manageCatalog)return reply({message:'Cadastro restrito à gestão.'},403);
       if(request.method!=='POST'||request.headers.get('origin')!==new URL(request.url).origin)return reply({message:'Origem inválida.'},403);
       if(unit&&!units.some(u=>u.id===unit))return reply({message:'Unidade não autorizada.'},403);
@@ -427,7 +433,7 @@ async function execute(request, mark) {
       if(!input||JSON.stringify(input).length>80000)return reply({message:'Confira o tamanho e os dados da proposta.'},400);
       if(['settings','configure'].includes(input.op)&&!manageCatalog)return reply({message:'Configuração comercial restrita à gestão.'},403);
       delete input._operator;
-      if(['list','save','transition','configure','refresh','convert'].includes(input.op))input._operator=(await directory([user.id])).get(user.id)||null;
+      if(['list','save','transition','configure','refresh','convert','wait','receive','refund'].includes(input.op))input._operator=(await directory([user.id])).get(user.id)||null;
       const response=await fetch(base+'/rest/v1/rpc/nexus_hotel_sales',{method:'POST',cache:'no-store',
         headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,p_data:input})});
       const data=await response.json();
@@ -655,7 +661,15 @@ async function execute(request, mark) {
           stored.push(...await rows('nexus_hotel_rooms?'+filter+'&select=id,floor&id=in.('+ids.slice(i,i+50).join(',')+')'));
         const floors=manageCatalog?(await catalog('list').catch(()=>null))?.items||[]:[];
         const adjusted=withFloors(list,stored,floors);
-        if(b.action)d.room=adjusted[0];else d.rooms=adjusted;
+        if(b.action)d.room=adjusted[0];else{
+          d.rooms=adjusted;
+          if(['ECO','INTEGRA'].includes(license.plan)&&units.some(u=>u.id===unit)){
+            const res=await fetch(base+'/rest/v1/rpc/nexus_hotel_holds',{method:'POST',cache:'no-store',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_org:context.organization_id,p_unit:unit})});
+            if(!res.ok)return reply({message:'Falha ao consultar pré-reservas. Confira a migração 11.1.3.'},409);
+            const holds=await res.json();
+            for(const room of d.rooms)room.holds=holds.filter(h=>h.room===room.id).map(({arrival,departure,until_at})=>({arrival,departure,until_at}));
+          }
+        }
       }
       return reply({...d,units,writable,unit,rateOverride:manageCatalog,canReverseService:['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role)});
     }

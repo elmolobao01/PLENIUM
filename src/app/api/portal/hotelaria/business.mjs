@@ -10,6 +10,10 @@ export async function businessInput(body){
  }
  if(fields.email&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(fields.email))throw Error('E-mail inválido.');
  if(fields.website&&!/^https?:\/\/[^\s/]+\.[^\s]+$/i.test(fields.website))throw Error('Informe o website com https://');
+ if(fields.website){
+  try{const u=new URL(fields.website);if(u.username||u.password||!u.hostname.includes('.'))throw Error()}
+  catch{throw Error('Website inválido.')}
+ }
  if(fields.cep&&!/^\d{5}-?\d{3}$/.test(fields.cep))throw Error('CEP inválido.');
  if(fields.uf&&!/^[a-z]{2}$/i.test(fields.uf))throw Error('Informe a sigla da UF.');
  if(fields.uf)fields.uf=fields.uf.toUpperCase();
