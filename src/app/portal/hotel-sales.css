@@ -7,10 +7,10 @@
 .hotel-sales :is(input:not([type=checkbox]),select,textarea){width:100%;box-sizing:border-box;min-width:0;min-height:40px;padding:8px;border:1px solid #9faebc;border-radius:7px}
 .hotel-sales button{cursor:pointer;border:1px solid var(--hotel-line,#bccddd);border-radius:8px;padding:9px 13px;font-weight:650}
 .hotel-sales button:disabled{cursor:wait;opacity:.6}
-.hotel-sales button[aria-pressed=true],.hotel-sales .main{background:color-mix(in srgb,var(--accent,#124f91) 65%,#102234);color:white}
+.hotel-sales button[aria-pressed=true],.hotel-sales .main{background:color-mix(in srgb,var(--accent) 84%,black);color:white}
 .hotel-sales .bar{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
 .hotel-sales .metric strong{font-size:1.35rem}
-.hotel-sales .sheet{background:white;color:#132e47;padding:clamp(12px,3vw,36px);border-top:5px solid var(--accent,#144b85);border-radius:10px}
+.hotel-sales .sheet{background:white;color:inherit;padding:clamp(12px,3vw,36px);border-top:5px solid var(--accent);border-radius:10px}
 .hotel-sales .row{display:grid;grid-template-columns:minmax(100px,30%) 1fr;gap:10px;padding:10px 0;border-bottom:1px solid #dee5eb;overflow-wrap:anywhere}
 .hotel-sales .sheet img{height:54px;max-width:180px;object-fit:contain}
 .hotel-sales [role=alert]{background:#fff1df;color:#812a01;padding:14px;border-radius:8px}
@@ -19,3 +19,14 @@
 .hotel-sales :is(td,th){padding:10px;border-bottom:1px solid var(--hotel-line,#dee5eb)}
 @media(max-width:550px){.hotel-sales .row{grid-template-columns:1fr}.hotel-sales .bar button{flex:1 1 auto}}
 @media print{body:has(.sales-print) *{visibility:hidden}body:has(.sales-print) .sales-print,body:has(.sales-print) .sales-print *{visibility:visible}.sales-print{position:absolute;inset:0}.sales-print .row{break-inside:avoid}}
+.hotel-sales form{display:grid;gap:16px;min-width:0}
+.hotel-sales .bar{align-items:flex-end}
+.hotel-sales .bar label{max-width:100%}
+.hotel-sales .bar strong{margin-right:auto}
+.hotel-sales article,.hotel-sales form,.hotel-sales .sheet{overflow-wrap:anywhere}
+.hotel-sales .amount,.hotel-sales [role=status]{padding:12px;border-inline-start:4px solid var(--accent);background:color-mix(in srgb,var(--accent) 8%,transparent);font-size:1.08rem}
+.hotel-sales textarea{resize:vertical;min-height:80px}
+.hotel-sales button:not(.main):not([aria-pressed=true]){color:inherit;background:var(--surface,white)}
+.hotel-sales :is(button,input,textarea,select):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hotel-sales .row:has(strong){align-items:baseline}
+@media(max-width:600px){.hotel-sales .bar label,.hotel-sales .bar strong{width:100%}.hotel-sales fieldset{padding:10px}.hotel-sales .sales-grid{grid-template-columns:minmax(0,1fr)}}

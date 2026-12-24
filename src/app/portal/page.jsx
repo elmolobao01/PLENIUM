@@ -113,7 +113,7 @@ export default function PortalPage() {
   const guideLabel = item => item === "Operação" && hotel ? "Hospedagem" : item;
   const featureProduct=selected==='Gestão'?management:current;
   const licensedChat=["CHATBOT_BASIC","CHATBOT_AI"].includes(chatPlan);
-  const options=hotel&&selected==='Relatórios'?reportGroups:selected==="Meu Chatbot"?guideOptions[selected]:hotel&&canEdit&&selected==='Gestão'&&management?["Receitas da Hotelaria",...(management.features||[])]:selected==='Configurações'?[...(canEdit?["Dados do negócio","Unidades","Usuários e permissões",...(licensedChat&&canUseChatbot?["Chatbot"]:[]),...(hotel?["Política de Hospedagem","Tipos de limpeza","Tipos de manutenção"]:[])]:[]),"Preferências e notificações"]:hotel&&selected==='Cadastros'?["Hóspedes","Acomodações","Tarifas","Produtos e serviços",...(canEdit?["Limpeza e Governança","Manutenção"]:[])]:hotel&&selected==='Operação'?["Mapa de Hospedagem","Mapa de disponibilidade","Recepção",...(commercial?["Comercial"]:[]),"Fechamento financeiro","Caixa","Limpeza e Governança","Manutenção","Ocorrências"]:guideOptions[selected]||[...new Set((featureProduct?.features||[]).filter(f=>selected==='Indicadores'?isIndicator(f):selected==='Relatórios'?isReport(f):selected==='Gestão'?true:!isReport(f)&&!isIndicator(f)))];
+  const options=hotel&&selected==='Relatórios'?reportGroups:selected==="Meu Chatbot"?guideOptions[selected]:hotel&&canEdit&&selected==='Gestão'&&management?["Receitas da Hotelaria",...(management.features||[])]:selected==='Configurações'?[...(canEdit?["Dados do negócio","Unidades","Usuários e permissões",...(licensedChat&&canUseChatbot?["Chatbot"]:[]),...(commercial?["Comercial"]:[]),...(hotel?["Política de Hospedagem","Tipos de limpeza","Tipos de manutenção"]:[])]:[]),"Preferências e notificações"]:hotel&&selected==='Cadastros'?["Hóspedes","Acomodações","Tarifas","Produtos e serviços",...(canEdit?["Limpeza e Governança","Manutenção"]:[])]:hotel&&selected==='Operação'?["Mapa de Hospedagem","Mapa de disponibilidade","Recepção",...(commercial?["Comercial"]:[]),"Fechamento financeiro","Caixa","Limpeza e Governança","Manutenção","Ocorrências"]:guideOptions[selected]||[...new Set((featureProduct?.features||[]).filter(f=>selected==='Indicadores'?isIndicator(f):selected==='Relatórios'?isReport(f):selected==='Gestão'?true:!isReport(f)&&!isIndicator(f)))];
   const option=options.includes(activeOption)?activeOption:options[0];
   function invalidateHotel(kind){hotelCache.current.clear();readCache.current.invalidate(kind==='catalog'?['catalog','rooms','guests','rates']:[kind]);}
   const [reentry,restartView]=useState(0);
@@ -212,7 +212,7 @@ export default function PortalPage() {
     {(catalogItems,revision)=><HotelWork key={revision} area={option==='Manutenção'?'maintenance':'cleaning'} settings
      catalogItems={catalogItems} unit={hotelUnit} onUnitChange={setHotelUnit}/>}
    </CatalogWorkspace>:
-   commercial&&selected==='Operação'&&option==='Comercial'?<Sales organization={organization} unit={hotelUnit} onUnitChange={setHotelUnit} invalidate={invalidateHotel}/>:
+
    hotel&&((selected==='Operação'&&['Limpeza e Governança','Manutenção'].includes(option))||
      (selected==='Configurações'&&canEdit&&['Tipos de limpeza','Tipos de manutenção'].includes(option)))?
    <HotelWork key={option} area={['Manutenção','Tipos de manutenção'].includes(option)?'maintenance':'cleaning'}
@@ -220,7 +220,7 @@ export default function PortalPage() {
      roomPanel={selected==='Operação'?<HotelMap mode={option} cache={hotelCache.current} unit={hotelUnit} onUnitChange={setHotelUnit}/>:null} unit={hotelUnit} onUnitChange={setHotelUnit} onSaved={()=>hotelCache.current.clear()}/>:
    hotel&&selected==='Operação'&&option==='Ocorrências'?
    <HotelIncidents key={hotelUnit} unit={hotelUnit} onUnitChange={setHotelUnit} onSaved={()=>hotelCache.current.clear()}/>:
-   commercial&&selected==='Operação'&&option==='Comercial'?<Sales organization={organization} unit={hotelUnit} onUnitChange={setHotelUnit} invalidate={invalidateHotel}/>:
+   commercial&&(selected==='Operação'||(canEdit&&selected==='Configurações'))&&option==='Comercial'?<Sales key={selected} settings={selected==='Configurações'} organization={organization} unit={hotelUnit} onUnitChange={setHotelUnit} invalidate={invalidateHotel}/>:
    hotel&&((selected==='Operação'&&option==='Caixa')||(selected==='Gestão'&&option==='Receitas da Hotelaria'&&canEdit&&management))?
    <HotelCash key={option} unit={hotelUnit} onUnitChange={setHotelUnit} management={selected==='Gestão'}/>:
    selected==='Central do Cliente'&&canManageSubscription?(option==='Meu Financeiro'?<Financeiro/>:option==='Meus Produtos'?<OperationalProducts products={licenses} error={licenseError}/>:option==='Suporte'?<section className="client-panel"><h3>Suporte PLENIUM</h3><p>Entre em contato com nossa equipe.</p><a href="mailto:contato@pleniumgestao.com.br">contato@pleniumgestao.com.br</a><p>Central de chamados ainda não disponível.</p></section>:<CentralCliente central={central}/>):selected==='Meu Chatbot'&&canUseChatbot&&licensedChat?

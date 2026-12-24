@@ -3,14 +3,14 @@ export const actions={draft:['waiting','cancelled'],waiting:['negotiating','appr
 export const money=v=>v==null?'—':Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 export const day=d=>d?.slice(0,10).split('-').reverse().join('/')||'—';
 export const clock=(t,z)=>t?new Date(t).toLocaleString('pt-BR',{timeZone:z||'America/Bahia',dateStyle:'short',timeStyle:'short'}):'—';
-export function status(row,now){return actions[row.state]&&Date.parse(row.expires)<=now?'expired':row.state}
+export function status(row,now){return row.state!=='draft'&&actions[row.state]&&Date.parse(row.expires)<=now?'expired':row.state}
 export function summary(rows,now){
  const counts=Object.fromEntries(Object.keys(statuses).map(k=>[k,0]));
  let potential=0,booked=0,soon=0;
  for(const r of rows){
   const s=status(r,now);counts[s]++;
   if(s==='converted')booked+=Number(r.value);
-  else if(actions[s]){potential+=Number(r.value);if(Date.parse(r.expires)-now<=48*3600000)soon++}
+  else if(actions[s]){potential+=Number(r.value);if(s!=='draft'&&Date.parse(r.expires)-now<=48*3600000)soon++}
  }
  return {counts,potential,booked,soon,rate:rows.length?100*counts.converted/rows.length:0};
 }
@@ -24,13 +24,13 @@ export function lines(doc){
  const rows=[],add=(key,value)=>rows.push([key,String(value||'—')]);
  const voucher=!doc.snapshot,d=doc.snapshot||doc,brand=d.brand||{};
  if(voucher&&!['reserved','occupied'].includes(d.status))throw Error('Reserva inválida.');
- add(voucher?'Reserva':'Orçamento',voucher?d.number:doc.number+' · versão '+doc.rev);
+ add(voucher?'Reserva':'Orçamento',voucher?d.number:(doc.code||doc.number)+' · versão '+doc.rev);
  add('Estabelecimento',join(brand.company,brand.name));
  add('Contato e endereço',d.contacts||join(brand.address,brand.phone,brand.email));
  add(voucher?'Hóspede':'Cliente',d.name);
  add('Hospedagem',day(d.arrival)+' a '+day(d.departure));
  if(!voucher){
-  add('Válido até',clock(doc.expires,d.zone));add('Situação',statuses[status(doc,Date.now())]);
+  if(d.issued)add('Emissão',clock(d.issued,d.zone));add('Válido até',doc.state==='draft'?'Rascunho sem validade comercial':clock(doc.expires,d.zone));add('Situação',statuses[status(doc,Date.now())]);
   add('Ocupantes',d.adults+' adulto(s) · '+d.children+' criança(s)');
   add('Responsável',d.author);if(d.checkin||d.checkout)add('Horários',join(d.checkin,d.checkout));
  }else{
@@ -61,4 +61,24 @@ export function lines(doc){
  if(d.notes)add('Observações',d.notes);
  add('Importante',voucher?'Voucher de hospedagem. Não substitui documento fiscal ou comprovante de pagamento.':'Este orçamento não confirma reserva nem bloqueia acomodação. Disponibilidade sujeita à confirmação.');
  return rows;
+}
+
+export function group(row,now){
+ const s=status(row,now);
+ return s==='expired'?'Vencidos':actions[s]?'Ativos':'Encerrados';
+}
+export const localDate=(t,zone)=>new Intl.DateTimeFormat('sv-SE',{timeZone:zone}).format(new Date(t));
+export function central(items,now,{tab='Ativos',query='',filter='',sort='updated',pin}={}){
+ const counts={Ativos:0,Vencidos:0,Encerrados:0,Todos:items.length};
+ const fold=s=>String(s??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+ const term=fold(query.trim()),digits=term.replace(/\D/g,'');
+ const rows=items.filter(r=>{
+  const k=group(r,now);counts[k]++;
+  return (tab==='Todos'||k===tab)&&(!filter||status(r,now)===filter)&&
+   ([r.code,r.name,r.email,r.phone,r.reservation].some(v=>fold(v).includes(term))||
+    (!!digits&&/^[+()\d .-]+$/.test(term)&&String(r.phone||'').replace(/\D/g,'').includes(digits)));
+ });
+ const time=r=>Date.parse(r[sort])||(sort==='expires'?Infinity:0);
+ rows.sort((a,b)=>pin&&a.number===pin?-1:pin&&b.number===pin?1:(sort==='expires'?1:-1)*(time(a)-time(b)));
+ return {rows,counts};
 }
