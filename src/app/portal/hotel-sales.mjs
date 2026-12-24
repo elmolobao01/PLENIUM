@@ -3,14 +3,14 @@ export const actions={draft:['waiting','cancelled'],waiting:['negotiating','appr
 export const money=v=>v==null?'—':Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 export const day=d=>d?.slice(0,10).split('-').reverse().join('/')||'—';
 export const clock=(t,z)=>t?new Date(t).toLocaleString('pt-BR',{timeZone:z||'America/Bahia',dateStyle:'short',timeStyle:'short'}):'—';
-export function status(row,now){return row.state!=='draft'&&actions[row.state]&&Date.parse(row.expires)<=now?'expired':row.state}
+export function status(row,now){return row.state!=='draft'&&actions[row.state]&&Date.parse(row.pendingUntil||row.expires)<=now?'expired':row.state}
 export function summary(rows,now){
  const counts=Object.fromEntries(Object.keys(statuses).map(k=>[k,0]));
  let potential=0,booked=0,soon=0;
  for(const r of rows){
   const s=status(r,now);counts[s]++;
   if(s==='converted')booked+=Number(r.value);
-  else if(actions[s]){potential+=Number(r.value);if(s!=='draft'&&Date.parse(r.expires)-now<=48*3600000)soon++}
+  else if(actions[s]){potential+=Number(r.value);if(s!=='draft'&&Date.parse(r.pendingUntil||r.expires)-now<=48*3600000)soon++}
  }
  return {counts,potential,booked,soon,rate:rows.length?100*counts.converted/rows.length:0};
 }
@@ -40,6 +40,7 @@ export function lines(doc){
  const nights=(Date.parse(d.departure)-Date.parse(d.arrival))/86400000;
  if(nights>0)add('Diárias',nights);
  if(!voucher){
+  if(doc.pendingUntil)add('Pré-reserva não confirmada','Prazo de pagamento · '+clock(doc.pendingUntil,d.zone));
   if(d.issued)add('Emissão',clock(d.issued,d.zone));add('Válido até',doc.state==='draft'?'Rascunho sem validade comercial':clock(doc.expires,d.zone));add('Situação',statuses[status(doc,Date.now())]);
   add('Ocupantes',d.adults+' adulto(s) · '+d.children+' criança(s)');
   add('Responsável',d.author);if(d.checkin||d.checkout)add('Horários',join(d.checkin&&'Entrada '+d.checkin,d.checkout&&'Saída '+d.checkout));
@@ -66,7 +67,7 @@ export function lines(doc){
   if(signal){
    add('Sinal previsto',join(signal.percent!=null?signal.percent.toLocaleString('pt-BR',{maximumFractionDigits:2})+'%':null,money(signal.amount)));
    if(!voucher&&signal.balance>=0)add('Saldo após sinal previsto',money(signal.balance));
-   if(voucher)add('Sinal recebido','O sinal previsto não comprova recebimento. Consulte os pagamentos confirmados abaixo.');
+   if(voucher)add('Sinal recebido',d.advancePaid!=null?money(d.advancePaid):'O sinal previsto não comprova recebimento. Consulte os pagamentos confirmados abaixo.');
   }
   add(voucher?'Hospedagem contratada':'Total da alternativa',money(o.amount));
  }
@@ -97,7 +98,7 @@ export function central(items,now,{tab='Ativos',query='',filter='',sort='updated
    ([r.code,r.name,r.email,r.phone,r.bookingCode,r.reservation].some(v=>fold(v).includes(term))||
     (!!digits&&/^[+()\d .-]+$/.test(term)&&String(r.phone||'').replace(/\D/g,'').includes(digits)));
  });
- const time=r=>Date.parse(r[sort])||(sort==='expires'?Infinity:0);
+ const time=r=>Date.parse(sort==='expires'&&r.pendingUntil||r[sort])||(sort==='expires'?Infinity:0);
  rows.sort((a,b)=>pin&&a.number===pin?-1:pin&&b.number===pin?1:(sort==='expires'?1:-1)*(time(a)-time(b)));
  return {rows,counts};
 }

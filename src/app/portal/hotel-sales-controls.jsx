@@ -14,7 +14,7 @@ export function Center({list,now,open,pin}){
  <label>Ordenar por<select value={opts.sort} onChange={e=>update({sort:e.target.value})}><option value="updated">Última atualização</option><option value="created">Criação mais recente</option><option value="expires">Próximo vencimento</option></select></label></div>
  {!rows.length&&<p>Nenhum orçamento encontrado.</p>}
  {rows.slice(page*20,page*20+20).map(r=><article key={r.number}>
- <div className="bar"><strong>{r.code} · {r.name}</strong><b>{statuses[status(r,now)]}</b><button onClick={()=>open(r.number)}>Abrir</button></div>
+ <div className="bar"><strong>{r.code} · {r.name}</strong><b>{r.pendingUntil&&status(r,now)==='approved'?'Pré-reserva · '+money(r.advance)+' recebidos · prazo '+clock(r.pendingUntil,list.zone):statuses[status(r,now)]}</b><button onClick={()=>open(r.number)}>Abrir</button></div>
  <div className="sales-grid"><span>Criação · {clock(r.created,list.zone)}<br/>{publicText(r.author)||'Autoria histórica indisponível'}</span>
  <span>Hospedagem<br/>{day(r.arrival)} a {day(r.departure)}</span>
  <span>Validade<br/>{r.state==='draft'?'A partir da emissão':clock(r.expires,list.zone)}</span>
@@ -38,6 +38,8 @@ export function Settings({data,save}){
  <div className="bar">{Object.entries(data.methods||{}).map(([k,v])=><label key={k}><span><input type="checkbox" checked={c.accepted.includes(k)} onChange={e=>change({accepted:e.target.checked?[...c.accepted,k]:c.accepted.filter(x=>x!==k)})}/> {v}</span></label>)}</div>
  {!Object.keys(data.methods||{}).length&&<p>Confira as formas de pagamento cadastradas na Hotelaria.</p>}
  <div className="sales-grid">
+ {c.deposit!=='none'&&<><label>Prazo para pagamento em horas<input type="number" min="1" max="9999" placeholder="Até o vencimento" value={c.payHours||''} onChange={e=>change({payHours:e.target.value})}/><small>Conta da pré-reserva até, no máximo, a validade ou a entrada.</small></label>
+ <label><span><input type="checkbox" checked={!!c.hold} onChange={e=>change({hold:e.target.checked})}/> Bloquear temporariamente a acomodação até o prazo de pagamento</span></label></>}
  <label>Sinal<select value={c.deposit} onChange={e=>change({deposit:e.target.value})}><option value="none">Sem sinal</option><option value="percent">Percentual</option><option value="fixed">Valor em reais</option></select></label>
  {c.deposit!=='none'&&<label>{c.deposit==='percent'?'Percentual (%)':'Valor (R$)'}<input required type="number" min=".01" step=".01" max={c.deposit==='percent'?100:999999999} value={c.amount||''} onChange={e=>change({amount:e.target.value})}/></label>}</div>
  {field('confirmation','Condições de confirmação',true)}{field('balance','Pagamento do saldo')}{field('instructions','Orientações complementares')}

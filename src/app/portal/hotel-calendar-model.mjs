@@ -17,6 +17,7 @@ export function calendarCell(room,bookings,day,today,zone){
  const blocked=blocksPeriod(room,day,addDay(day,1),today,zone)||(day===today&&(room.state==='maintenance'));
  if(booking)return {state:booking.status,booking,blocked};
  if(blocked)return {state:'maintenance'};
+ if(room.holds?.some(h=>h.arrival<=day&&day<h.departure&&Date.parse(h.until_at)>Date.now()))return {state:'pending'};
  if(day===today&&(room.work?.cleaning||room.work?.inspection||['cleaning','checkout','unverified'].includes(room.state)))return {state:room.state==='unverified'?'unverified':'cleaning'};
  if(day===today&&room.state==='occupied')return {state:'occupied'};
  if(day<today)return {state:'past'};

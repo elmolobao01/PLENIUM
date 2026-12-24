@@ -21,6 +21,8 @@ export default function HotelMapBoard({data,states,selected,onRoom,filter,onFilt
  useEffect(()=>{const timer=setInterval(()=>NC(new Date()),30000);return()=>clearInterval(timer);},[]);
  const zone=data?.policy?.timezone||'America/Bahia';
  const today=localDay(zone,clock),tomorrow=offset(today,1),horizon=offset(today,Number(data?.policy?.notice_days||7));
+ const pending=room=>room.holds?.some(h=>Date.parse(h.until_at)>clock&&h.arrival<=today&&h.departure>today);
+ if(data?.rooms?.some(pending))states={...states,pending:['Pré-reserva','#6941a5']};
  const byRoom=new Map();
  for(const booking of data?.reservations||[]){
   if(!['reserved','occupied'].includes(booking.status))continue;
@@ -29,6 +31,7 @@ export default function HotelMapBoard({data,states,selected,onRoom,filter,onFilt
  }
  const guestNames=new Map((data?.guests||[]).map(g=>[g.id,g.name]));
  const rows=(data?.rooms||[]).map(room=>{
+  if(pending(room)&&room.display_state==='available'&&!room.work?.blocked)room={...room,display_state:'pending'};
   const stays=byRoom.get(room.id)||[];
   const active=stays.find(b=>b.status==='occupied');
   const next=stays.filter(b=>b.status==='reserved').sort((a,b)=>a.arrival.localeCompare(b.arrival))[0];
@@ -40,6 +43,7 @@ export default function HotelMapBoard({data,states,selected,onRoom,filter,onFilt
   const cleaningLate=room.state==='cleaning'&&room.operations?.expected_at&&!room.operations?.completed_at
    &&Date.parse(room.operations.expected_at)<clock;
   const labels=[];
+  for(const h of room.holds||[])if(Date.parse(h.until_at)>clock)labels.push(['pending','Pré-reserva · '+localDate(h.arrival)+' a '+localDate(h.departure)]);
   if(room.work?.inspection)labels.push(['risk','Inspeção pendente']);
   if(room.work?.cleaning)labels.push(['risk','Atividade de limpeza']);
   if(room.work?.blocked)labels.push(['risk','Bloqueio de manutenção']);

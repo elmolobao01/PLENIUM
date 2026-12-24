@@ -8,7 +8,7 @@ const flags=[['early','Permitir check-in antecipado'],['late','Permitir check-ou
  ['admin_required','Exigir autorização de Administrador ou Gestor'],['exceptions','Permitir horários excepcionais por reserva']];
 import './hotel-profile.css';
 const normalized=x=>({...x,checkin:x.checkin?.slice(0,5),checkout:x.checkout?.slice(0,5)});
-const minutes=value=>value?.split(':').reduce((a,b)=>a*60+Number(b),0);
+import {preparation} from './hotel-profile.mjs';
 
 export default function HotelPolicy({unit,onUnitChange,onSaved}){
  const [saved,P]=useState(false);
@@ -24,11 +24,11 @@ export default function HotelPolicy({unit,onUnitChange,onSaved}){
   }).catch(e=>{if(live)F(e.message)});
   return()=>{live=false};
  },[url]);
- const incompatible=config&&minutes(config.checkin)-minutes(config.checkout)<Number(config.cleaning_minutes);
+ const incompatible=config&&preparation(config)<Number(config.cleaning_minutes);
  async function save(e){
   e.preventDefault();B(true);F('');
   try{
-   const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({config,gap_reason:reason})});
+   const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({config,gap_reason:incompatible?reason:''})});
    const d=await r.json();if(!r.ok)throw Error(d.message);
    C(normalized(d.config));P(d.persisted);F('Política salva.');onSaved();
   }catch(e){F(e.message)}finally{B(false)}
@@ -48,6 +48,7 @@ export default function HotelPolicy({unit,onUnitChange,onSaved}){
     {numeric.map(([k,l,min,max],j)=>[0,0,1,2][j]===i&&<label key={k}>{l}<input type="number" required min={min} max={max} value={config[k]} onChange={e=>set(k,e.target.value)}/></label>)}
     {i===3&&[['early_service','Entrada antecipada'],['late_service','Saída tardia']].map(([k,l])=><label key={k}>{l}<select value={config[k]||''} onChange={e=>set(k,e.target.value)}><option value="">Sem cobrança vinculada</option>{services.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>)}
    </div></fieldset>)}
+   {Number.isFinite(preparation(config))&&<p>Intervalo padrão disponível · {preparation(config)} minutos</p>}
    {incompatible&&<label>Justificativa para o intervalo insuficiente de preparação
     <input required maxLength={500} value={reason} onChange={e=>R(e.target.value)}/></label>}
    <div className="hotel-actions"><button className="primary-button" disabled={busy}>Salvar política</button></div>

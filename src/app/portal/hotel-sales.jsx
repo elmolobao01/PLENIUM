@@ -3,7 +3,8 @@ import {useEffect,useRef,useState} from 'react';
 import {GuestPicker,QuickGuest} from './hotel-guest-quick';
 import {ServiceItems} from './hotel-services';
 import {hotelPDF} from './hotel-pdf.mjs';
-import {money,day,clock,summary,revise,lines,status,statuses,actions} from './hotel-sales.mjs';
+import Payment,{Ledger} from './hotel-payment.jsx';
+import {depositInfo,money,day,clock,summary,revise,lines,status,statuses,actions} from './hotel-sales.mjs';
 import './hotel-sales.css';
 import {Center,Settings} from './hotel-sales-controls.jsx';
 import {publicText,localDate} from './hotel-sales.mjs';
@@ -56,7 +57,7 @@ function Document({doc,organization,run,fresh}){
  const voucher=!doc.snapshot;
  
  
- const content=lines(doc),title=voucher?'Voucher de hospedagem':'Orçamento de hospedagem';
+ const content=lines(doc),title=voucher?'Voucher de hospedagem':doc.pendingUntil?'Pré-reserva não confirmada':'Orçamento de hospedagem';
  const brand=(doc.snapshot||doc).brand,company=brand?.name||'Hospedagem';
  const logoUrl=brand?.logo||null;
  async function output(mode){
@@ -110,6 +111,7 @@ function Workspace({resume,resumed,onConfigure,settings,unit,scope,organization,
  const [range,P]=useState({start:'',end:''});
  const [busy,B]=useState(false),[error,E]=useState(''),[notice,N]=useState(''),[delta,X]=useState(null);
  const [guest,G]=useState(null),[quick,Q]=useState(false),[voucher,U]=useState(null),[choice,I]=useState(''),[reason,J]=useState('');
+ const [payment,setPayment]=useState(null);
  const current=history[0],selected=history[view],state=current&&status(current,now);
  async function run(fn){
   if(lock.current.running)return;
@@ -126,7 +128,7 @@ function Workspace({resume,resumed,onConfigure,settings,unit,scope,organization,
  }
  useEffect(()=>{if(unit)run(async()=>{await refresh();if(resume&&!settings){await open(resume);resumed()}})},[unit]);
  useEffect(()=>{if(!list?.now)return;const offset=Date.parse(list.now)-Date.now();const timer=setInterval(()=>Z(Date.now()+offset),1000);return()=>clearInterval(timer)},[list]);
- function navigate(t){setPin(null);T(t);E('');N('');X(null);U(null);V(0);F(null);H([]);G(null);I('');J('')}
+ function navigate(t){setPayment(null);setPin(null);T(t);E('');N('');X(null);U(null);V(0);F(null);H([]);G(null);I('');J('')}
  async function open(number){
   const rows=await api(unit,{op:'history',number});
   if(!rows.length)throw Error('Proposta indisponível.');
@@ -136,7 +138,8 @@ function Workspace({resume,resumed,onConfigure,settings,unit,scope,organization,
   const body={op,number:current?.number,rev:current?.rev,...values},key=JSON.stringify(body);
   if(lock.current.key!==key)Object.assign(lock.current,{key,request:crypto.randomUUID()});
   const result=await api(unit,{...body,request:lock.current.request});
-  if(result.diverged){X(result);return}
+  if(result.diverged){setPayment(null);X(result);return}
+  if(op==='review'){setPayment(result);lock.current.key=null;return}
   if(op==='save'){
    const a=await api(unit,{op:'list'}).catch(()=>{throw Error(result.code+' foi gravado. Repita sem alterar os campos para recarregar a Central.')});
    if(!a.items.some(x=>x.number===result.number))throw Error('Gravação recebida, mas a consulta não confirmou o orçamento. Repita sem alterar os campos.');
@@ -144,9 +147,9 @@ function Workspace({resume,resumed,onConfigure,settings,unit,scope,organization,
    N(result.code+' · Rascunho salvo com sucesso.');lock.current.key=null;return;
   }
   lock.current.key=null;
-  if(result.reservation)invalidate('rooms');
+  setPayment(null);invalidate?.('rooms');
   await open(result.number);
-  N(result.reservation?'Reserva confirmada':'Versão registrada.');
+  N(result.reservation?'Reserva confirmada':op==='receive'?'Adiantamento registrado. Abra a efetivação para continuar.':op==='refund'?'Estorno registrado.':'Versão registrada.');
   await refresh();
  }
  function edit(f){T('Editar');F(f);X(null);E('');N('')}
@@ -200,7 +203,7 @@ function Workspace({resume,resumed,onConfigure,settings,unit,scope,organization,
  <p>{[list.brand?.name,list.contacts||'Solicite à administração a atualização dos contatos em Dados do negócio.',list.checkin&&'Entrada '+list.checkin,list.checkout&&'Saída '+list.checkout].filter(Boolean).join(' · ')}</p>
  <div className="bar"><button className="main">Calcular e salvar rascunho</button><button type="button" onClick={()=>current?T('Proposta'):navigate('Painel')}>Cancelar</button></div></fieldset></form>}
  {tab==='Proposta'&&selected&&<>
- <h2>{current.code} · {current.snapshot.name} · {statuses[state]}</h2>
+ <h2>{current.code} · {current.snapshot.name} · {current.pendingUntil&&state==='approved'?'Pré-reserva · aguardando pagamento ou efetivação':statuses[state]}</h2>
  <label>Histórico de versões e situações<select value={view} onChange={e=>V(+e.target.value)}>{history.map((h,i)=><option key={h.rev} value={i}>v{h.rev} · {statuses[h.state]} · {clock(h.recorded,list.zone)} · {publicText(h.author)||'Autoria histórica indisponível'} {h.reason}{h.expired_at?' · Expirado pelo sistema em '+clock(h.expired_at,list.zone):''}</option>)}</select></label>
  {view===0&&<>
  {state==='draft'&&<button onClick={()=>run(()=>write('refresh'))}>Atualizar dados do rascunho</button>}
@@ -208,14 +211,17 @@ function Workspace({resume,resumed,onConfigure,settings,unit,scope,organization,
  {actions[state]?.filter(k=>!['approved','declined','cancelled'].includes(k)).map(k=><button key={k} onClick={()=>run(()=>write('transition',{state:k}))}>{state==='draft'?'Emitir orçamento':statuses[k]}</button>)}</div>}
  {actions[state]?.includes('approved')&&<div className="bar"><select aria-label="Alternativa aprovada" value={choice} onChange={e=>I(e.target.value)}><option value="">Alternativa aprovada</option>{current.snapshot.options.map((o,i)=><option key={i} value={i}>{i+1} · {o.room.name} · {money(o.amount)}</option>)}</select>
  <button disabled={choice===''} onClick={()=>run(()=>write('transition',{state:'approved',index:+choice}))}>Registrar aprovação</button></div>}
+ {current.pendingUntil&&<p>{state==='expired'?'Prazo encerrado. Confira eventuais devoluções com a gestão.':'Aguardando pagamento ou efetivação'} · {clock(current.pendingUntil,list.zone)}</p>}
+ <Ledger items={current.advances} zone={list.zone} refund={scope.manageCatalog?v=>run(()=>write('refund',v)):null}/>
+ {payment&&<Payment row={current} payment={payment} execute={(op,v)=>run(()=>write(op,{guest:guest?.id,...v}))} busy={busy} error={error} close={()=>setPayment(null)}/>}
  {state==='approved'&&<article>
- {!current.snapshot.guest&&<><GuestPicker unit={unit} value={guest?.id||''} guests={guest?[guest]:[]} onSelect={G} onChange={id=>{if(!id)G(null)}}/>
+ {!current.snapshot.pendingGuest&&!current.snapshot.guest&&<><GuestPicker unit={unit} value={guest?.id||''} guests={guest?[guest]:[]} onSelect={G} onChange={id=>{if(!id)G(null)}}/>
  <button onClick={()=>run(async()=>{
  const name=current.snapshot.name,found=await api(unit,null,'guests','&lookup='+encodeURIComponent(name));
  if(found.items?.some(x=>x.name.trim().toLowerCase()===name.trim().toLowerCase())&&!window.confirm('Já existe um hóspede com este nome. Confirma que são pessoas diferentes?'))return;
  Q(true)
  })}>Cadastrar hóspede se ainda não existir</button></>}
- <button className="main" disabled={!current.snapshot.guest&&!guest} onClick={()=>{if(window.confirm('Confirmar reserva da alternativa '+(current.approved+1)+' para '+(guest?.name||current.snapshot.name)+'?'))run(()=>write('convert',{guest:guest?.id}))}}>Converter alternativa aprovada em reserva</button>
+ <button className="main" disabled={busy||(!current.snapshot.pendingGuest&&!current.snapshot.guest&&!guest)} onClick={()=>{if(depositInfo(current.snapshot,current.snapshot.options[current.approved].amount)?.amount)return run(()=>write('review',{guest:guest?.id}));if(window.confirm('Confirmar reserva da alternativa '+(current.approved+1)+' para '+(guest?.name||current.snapshot.name)+'?'))run(()=>write('convert',{guest:guest?.id}))}}>Converter alternativa aprovada em reserva</button>
  {delta&&<p role="alert">Condições alteradas. Anterior {money(delta.previous)} · Atual {money(delta.current)}. Revise e obtenha nova aprovação. Gestores podem justificar uma diária manual na revisão.</p>}</article>}
  {actions[state]&&<details><summary>Recusa ou cancelamento</summary><label>Motivo<input maxLength={500} value={reason} onChange={e=>J(e.target.value)}/></label>
  {['declined','cancelled'].filter(s=>actions[state].includes(s)).map(s=><button disabled={!reason.trim()} key={s} onClick={()=>run(()=>write('transition',{state:s,reason}))}>{statuses[s]}</button>)}</details>}
