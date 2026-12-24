@@ -409,11 +409,19 @@ async function execute(request, mark) {
     if(kind==='sales'){
       if(request.method!=='POST')return reply({units,unit,manageCatalog});
       const input=await request.json();
-      if(!input||JSON.stringify(input).length>80000)return reply({message:'Pedido inválido.'},400);
+      if(!input||JSON.stringify(input).length>80000)return reply({message:'Confira o tamanho e os dados da proposta.'},400);
+      if(['settings','configure'].includes(input.op)&&!manageCatalog)return reply({message:'Configuração comercial restrita à gestão.'},403);
       const response=await fetch(base+'/rest/v1/rpc/nexus_hotel_sales',{method:'POST',cache:'no-store',
         headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,p_data:input})});
       const data=await response.json();
-      if(!response.ok)return reply({message:data.code==='P0001'?data.message:data.code==='23P01'?'Período indisponível.':'Não foi possível concluir. Confira os dados e a instalação do Comercial.'},409);
+      if(!response.ok){
+        const errors={'23P01':'Período indisponível.','22P02':'Confira os valores e as identificações dos cadastros.',
+          '22007':'Informe datas válidas.','22008':'Data fora do intervalo permitido.',
+          '55P03':'Outra operação está em andamento. Repita sem alterar os dados.',
+          '23505':'Conflito de versão. Consulte a Central antes de tentar novamente.',
+          'PGRST202':'Confira a migração do Comercial no Supabase.'};
+        return reply({message:data.code==='P0001'?data.message:errors[data.code]||'Não foi possível concluir a operação comercial. Código '+(data.code||response.status)},409);
+      }
       return reply(data);
     }
     if(kind==='rates') {
