@@ -27,6 +27,8 @@ t.mock.method(globalThis,'fetch',async(link,opts)=>{
   nexus_organizations:[{id:org}],nexus_clients:[{id:other}],
   nexus_contracts:[{id:org,nexus_contract_items:products.map(nexus_products=>({nexus_products}))}],
   nexus_hotel_access_context:{organization_id:org,units,products,role},
+  nexus_client_access:products.some(x=>x.code==='HOTELARIA_ECO')?[{auth_user_id:id,display_name:'Operador local'}]:[],
+  nexus_hotel_identity:{id,organization_id:org,name:body.p_data?.name},
   nexus_organization_units:opts.method==='POST'?[{...body,id}]:units,
   nexus_hotel_cash_sessions:[{id,actor:id,operator_snapshot:'Abertura'}],
   nexus_hotel_cash_entries:[{id,actor:id,operator_snapshot:null},{id:other,actor:other,operator_snapshot:'Executor B'}],
@@ -57,8 +59,11 @@ await t.test('Contrato CORE, sem produtos de outro plano ou agregado órfão',as
  await call('operations',null,403);
 });
 await t.test('Unidade inicial, acesso e limite aplicados pelo servidor',async()=>{
- await call('',{name:'Unidade de ensaio',isMain:true},201,'units');
- assert.equal(last.body.organization_id,org);
+ await call('',{name:'Unidade de ensaio',isMain:true,limit:999,p_org:other},201,'units');
+ assert.equal(last.name,'nexus_hotel_identity');
+ assert.equal(last.body.p_org,org);
+ assert.equal(last.body.p_actor,id);
+ assert.deepEqual(last.body.p_data,{op:'create',name:'Unidade de ensaio',isMain:true,limit:1});
  units=[{id,name:'Unidade de ensaio'}];
  assert.deepEqual((await call('operations',null,200,'hotelaria','')).rooms,[]);
  await call('rooms',{name:'01',category:'Teste',occupancy_type:'Duplo',floor:'Térreo',accommodation_type:'Apartamento',capacity:2,limit:999,organization_id:other});
@@ -106,6 +111,17 @@ await t.test('10.5 | gestão separada, relatórios e hotelaria por código',asyn
  products=[{code:'GESTAO_CORE'},{code:'CHATBOT_AI'},{code:'WEBSITE_BASIC'}];
  await call('operations',null,403);
  await call('finance',{action:'cash_list'},403);
+});
+await t.test('Cadastro CORE, escopo e resolução do operador comercial pelo servidor',async()=>{
+ role='MANAGER';products=[{code:'HOTELARIA_CORE'}];
+ await call('business',{op:'read'});assert.equal(last.body.p_org,org);
+ await call('business',{op:'read'},403,'hotelaria',other);
+ await call('sales',{op:'list'},403);
+ products=[{code:'HOTELARIA_ECO'}];role='OPERATOR';
+ await call('business',{op:'read'},403);
+ await call('sales',{op:'list',_operator:'Forjado'});
+ assert.equal(last.body.p_data._operator,'Operador local');
+ role='MANAGER';
 });
 await t.test('Sem licença o servidor rejeita até a listagem',async()=>{
  products=[];await call('operations',null,403);
