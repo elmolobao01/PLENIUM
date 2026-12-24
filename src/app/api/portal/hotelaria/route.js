@@ -327,7 +327,7 @@ async function execute(request, mark) {
     if(kind==='policy'){
       if(request.method!=='GET'&&request.headers.get('origin')!==new URL(request.url).origin)
         return reply({message:'Operação não autorizada.'},403);
-      const r=await fetch(`${base}/rest/v1/rpc/nexus_hotel_policy_manage`,{
+      const r=await fetch(`${base}/rest/v1/rpc/nexus_hotel_profiles_manage`,{
         method:'POST',headers:{...headers,'Content-Type':'application/json'},cache:'no-store',
         body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,
           p_data:request.method==='GET'?{}:await request.json()})
@@ -474,6 +474,11 @@ async function execute(request, mark) {
       if(request.method==='GET') {
         const r=await fetch(`${base}/rest/v1/rpc/nexus_hotel_rates_bundle`,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id}),cache:'no-store'});
         const d=await r.json(); if(!r.ok)return reply({message:'Consulta tarifária indisponível.'},503);
+        if(copyTier){
+          const response=await fetch(base+'/rest/v1/rpc/nexus_hotel_profiles_manage',{method:'POST',headers:{...headers,'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({p_org:org,p_unit:unit,p_actor:user.id,p_data:{}})});
+          if(!response.ok)return reply({message:'Confira a migração das políticas 11.2.'},409);
+          d.profiles=(await response.json()).profiles.filter(p=>p.active);
+        }
         return reply({...d,units,copyTier,copyScope,writable:manage,manageCatalog,canDelete:manageCatalog});
       }
       if(request.method!=='POST'||!manage||request.headers.get('origin')!==new URL(request.url).origin) return reply({message:'Operação não autorizada.'},403);
