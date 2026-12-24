@@ -42,6 +42,10 @@ async function post(kind,body,status,area='hotelaria',origin='https://mock.test'
  assert.equal(r.status,status,JSON.stringify(body)+await r.text());assert(!called.includes('invite'));if(status!==200)assert(!called.includes('nexus_hotel_operate'));
 }
 
+ for(const op of ['review','wait','receive','convert','refund']){
+  await post('sales',{op,paid:500,amount:500},403);
+  assert.ok(!called.includes('nexus_hotel_sales'));
+ }
  const summary=async unit=>{
    const url='https://mock.test/api/portal/hotelaria?kind=reports&group=Financeiro&summary=1&from=2025-04-01&to=2025-04-03&unit='+unit;
    called=[];
