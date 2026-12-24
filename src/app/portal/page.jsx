@@ -218,7 +218,7 @@ export default function PortalPage() {
   {alert&&<div role="status" className="client-panel">{alert} <button className="ghost-button" onClick={()=>setAlert('')}>Dispensar</button></div>}
   {commercial&&selected==='Configurações'&&pendingOffer?.org===organization.id&&<button className="ghost-button" onClick={()=>{setHotelUnit(pendingOffer.unit);chooseGuide('Operação');setActiveOption('Comercial')}}>Voltar ao rascunho</button>}
   {hotel&&canEdit&&selected==='Configurações'&&option==='Política de Hospedagem'?
-   <HotelPolicy unit={hotelUnit} onUnitChange={setHotelUnit} onSaved={()=>hotelCache.current.clear()}/>:
+   <HotelPolicy unit={hotelUnit} onUnitChange={setHotelUnit} onSaved={()=>invalidateHotel('rates')}/>:
    hotel&&selected==='Operação'&&option==='Fechamento financeiro'?
    <HotelFinancialReview key={hotelUnit} unit={hotelUnit} onUnitChange={setHotelUnit}/>:
    hotel&&selected==='Cadastros'&&['Limpeza e Governança','Manutenção'].includes(option)?

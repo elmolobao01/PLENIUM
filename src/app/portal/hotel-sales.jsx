@@ -3,6 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import {GuestPicker,QuickGuest} from './hotel-guest-quick';
 import {ServiceItems} from './hotel-services';
 import {hotelPDF} from './hotel-pdf.mjs';
+import {estimatedExpiry,policyText} from './hotel-stay-policy.mjs';
 import Payment,{Ledger} from './hotel-payment.jsx';
 import {depositInfo,money,day,clock,summary,revise,lines,status,statuses,actions} from './hotel-sales.mjs';
 import './hotel-sales.css';
@@ -15,7 +16,7 @@ async function api(unit,body,kind='sales',extra=''){
  const r=await fetch('/api/portal/hotelaria?kind='+kind+'&unit='+encodeURIComponent(unit)+extra,{cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})}).catch(()=>{throw Error('Conexão interrompida. Repita sem alterar os dados para recuperar a mesma operação.')});
  const result=await r.json().catch(()=>{throw Error('Resposta indisponível. Confira a conexão e tente novamente sem alterar o formulário.')});if(!r.ok)throw Error(result.message||'Falha ao consultar a unidade.');return result;
 }
-function Alternative({unit,data,form,o,change,remove,index,manager}){
+function Alternative({unit,data,form,o,change,remove,index,manager,onEntry}){
  const [result,R]=useState(null);
  const {arrival,departure,adults,children}=form;
  const key=JSON.stringify([unit,o.room,arrival,departure,adults,children]);
@@ -28,12 +29,13 @@ function Alternative({unit,data,form,o,change,remove,index,manager}){
  },[key]);
  const offers=result?.key===key?result:null;
  const option=offers?.options?.find(x=>String(x.id)===o.daily_variant);
+ const [terms,setTerms]=useState(null);
  const [total,setTotal]=useState(null);
  useEffect(()=>{
-  setTotal(null);let live=true;
+  onEntry(null);setTerms(null);setTotal(null);let live=true;
   if(!option||o.service_items.some(x=>!x.service_id||!Number(x.quantity))||o.manual&&(!o.nightly||!o.reason?.trim()))return;
   const timer=setTimeout(()=>api(unit,{action:'quote',room:o.room,arrival,departure,adults,children,companions:[],service_items:o.service_items,daily_variant:o.manual?'':o.daily_variant,rate_override:!!o.manual,nightly:o.nightly,override_reason:o.reason},'operations')
-    .then(q=>live&&setTotal(money(q.grand_total??q.total))).catch(e=>live&&setTotal(e.message)),350);
+    .then(q=>{if(live){setTotal(money(q.grand_total??q.total));setTerms(q.lodging_policy);onEntry(Date.parse(q.planned_checkin_at))}}).catch(e=>live&&setTotal(e.message)),350);
   return()=>{live=false;clearTimeout(timer)};
  },[key,option,o.manual,o.nightly,o.reason,o.service_items]);
  return <fieldset><legend>Alternativa {index+1}</legend>
@@ -49,7 +51,7 @@ function Alternative({unit,data,form,o,change,remove,index,manager}){
  {o.manual&&<div className="sales-grid"><label>Diária ajustada (R$)<input type="number" min="0" step=".01" required value={o.nightly??''} onChange={e=>change({nightly:e.target.value})}/></label>
  <label>Justificativa<input required maxLength={500} value={o.reason||''} onChange={e=>change({reason:e.target.value})}/></label></div>}
  <label>Condições desta alternativa<input maxLength={1000} value={o.terms||''} onChange={e=>change({terms:e.target.value})}/></label>
- {option&&<strong className="amount">Total da alternativa · {total||'A calcular'}</strong>}
+ {terms&&<p>{policyText(terms)}</p>}{option&&<strong className="amount">Total da alternativa · {total||'A calcular'}</strong>}
  {remove&&<button type="button" onClick={remove}>Remover alternativa</button>}
  </fieldset>;
 }
@@ -101,13 +103,9 @@ export default function Sales({unit,onUnitChange,...props}){
 function Workspace({resume,resumed,onConfigure,settings,unit,scope,organization,invalidate,select}){
  const [tab,T]=useState('Orçamentos'),[form,F]=useState(null),[data,D]=useState(),[list,L]=useState(),[history,H]=useState([]),[view,V]=useState(0);
  const [now,Z]=useState(Date.now()),lock=useRef({}),alert=useRef(null);
- const [pin,setPin]=useState(null),[preview,setPreview]=useState('');
- useEffect(()=>{
-  setPreview('');if(!form?.arrival||!list?.config)return;
-  let live=true;
-  api(unit,{op:'preview',arrival:form.arrival}).then(x=>live&&setPreview(clock(x.expires,list.zone))).catch(e=>live&&setPreview(e.message));
-  return()=>{live=false};
- },[unit,form?.arrival,list?.config,Math.floor(now/60000)]);
+ const [pin,setPin]=useState(null),[entries,setEntries]=useState({});
+ const expiry=estimatedExpiry(now,list?.config,form?.options?.map((_,i)=>entries[i])||[]);
+ const preview=expiry&&clock(expiry,list.zone);
  const [range,P]=useState({start:'',end:''});
  const [busy,B]=useState(false),[error,E]=useState(''),[notice,N]=useState(''),[delta,X]=useState(null);
  const [guest,G]=useState(null),[quick,Q]=useState(false),[voucher,U]=useState(null),[choice,I]=useState(''),[reason,J]=useState('');
@@ -190,17 +188,17 @@ function Workspace({resume,resumed,onConfigure,settings,unit,scope,organization,
  <div className="sales-grid">{field('name','Cliente ou potencial hóspede','text',true,{readOnly:!!form.guest,maxLength:160})}{field('phone','WhatsApp','tel',false,{maxLength:40})}{field('email','E-mail','email',false,{maxLength:255})}
  </div></fieldset><fieldset><legend>Hospedagem</legend><div className="sales-grid">{field('arrival','Entrada','date')}{field('departure','Saída','date')}{field('adults','Adultos','number',true,{min:1})}{field('children','Crianças','number',true,{min:0})}
  </div></fieldset><fieldset><legend>Composição comercial</legend>
- {form.options.map((o,i)=><Alternative key={i} unit={unit} manager={scope.manageCatalog} data={data} form={form} o={o} index={i} change={patch=>F({...form,options:form.options.map((x,j)=>j===i?{...x,...patch}:x)})} remove={form.options.length>1?()=>F({...form,options:form.options.filter((_,j)=>i!==j)}):null}/>)}
+ {form.options.map((o,i)=><Alternative key={i} onEntry={time=>setEntries(old=>({...old,[i]:time}))} unit={unit} manager={scope.manageCatalog} data={data} form={form} o={o} index={i} change={patch=>F({...form,options:form.options.map((x,j)=>j===i?{...x,...patch}:x)})} remove={form.options.length>1?()=>F({...form,options:form.options.filter((_,j)=>i!==j)}):null}/>)}
  <p>O orçamento não bloqueia acomodações. Confira o total com serviços no rascunho antes de apresentar ao cliente.</p>
  <div className="bar"><button type="button" disabled={form.options.length>=12} onClick={()=>F({...form,options:[...form.options,blank()]})}>Adicionar alternativa</button>
  </div></fieldset>
  <fieldset><legend>Condições comerciais</legend>
  {!list.config&&<p>É possível salvar um rascunho. Antes de emitir, defina o prazo e as condições em Configurações → Comercial e revise o rascunho.</p>}
- <strong>Validade prevista se emitido agora · {preview||'Aguardando datas e configuração'} · {list.zone}</strong>
+ <strong>Validade se emitido agora, limitada à entrada mais cedo · {preview||'Aguardando as cotações'} · {list.zone}</strong>
  <p>Pagamento · {list.config?.payment||'A configurar'}</p>
  <label>Política de cancelamento<textarea readOnly={!scope.manageCatalog} maxLength={1000} value={form.cancel||''} onChange={e=>F({...form,cancel:e.target.value})}/></label>
  <label>Observações<textarea maxLength={1500} value={form.notes||''} onChange={e=>F({...form,notes:e.target.value})}/></label>
- <p>{[list.brand?.name,list.contacts||'Solicite à administração a atualização dos contatos em Dados do negócio.',list.checkin&&'Entrada '+list.checkin,list.checkout&&'Saída '+list.checkout].filter(Boolean).join(' · ')}</p>
+ <p>{[list.brand?.name,list.contacts||'Solicite à administração a atualização dos contatos em Dados do negócio.'].filter(Boolean).join(' · ')}</p>
  <div className="bar"><button className="main">Calcular e salvar rascunho</button><button type="button" onClick={()=>current?T('Proposta'):navigate('Painel')}>Cancelar</button></div></fieldset></form>}
  {tab==='Proposta'&&selected&&<>
  <h2>{current.code} · {current.snapshot.name} · {current.pendingUntil&&state==='approved'?'Pré-reserva · aguardando pagamento ou efetivação':statuses[state]}</h2>

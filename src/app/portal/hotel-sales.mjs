@@ -1,3 +1,4 @@
+import {policyText} from './hotel-stay-policy.mjs';
 export const statuses={draft:'Rascunho',waiting:'Aguardando resposta',negotiating:'Em negociação',approved:'Aprovado',declined:'Recusado',expired:'Expirado',converted:'Convertido em reserva',cancelled:'Cancelado'};
 export const actions={draft:['waiting','cancelled'],waiting:['negotiating','approved','declined','cancelled'],negotiating:['waiting','approved','declined','cancelled'],approved:['negotiating','cancelled']};
 export const money=v=>v==null?'—':Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -43,7 +44,7 @@ export function lines(doc){
   if(doc.pendingUntil)add('Pré-reserva não confirmada','Prazo de pagamento · '+clock(doc.pendingUntil,d.zone));
   if(d.issued)add('Emissão',clock(d.issued,d.zone));add('Válido até',doc.state==='draft'?'Rascunho sem validade comercial':clock(doc.expires,d.zone));add('Situação',statuses[status(doc,Date.now())]);
   add('Ocupantes',d.adults+' adulto(s) · '+d.children+' criança(s)');
-  add('Responsável',d.author);if(d.checkin||d.checkout)add('Horários',join(d.checkin&&'Entrada '+d.checkin,d.checkout&&'Saída '+d.checkout));
+  add('Responsável',d.author);if(!d.options?.some(o=>o.quote?.lodging_policy)&&(d.checkin||d.checkout))add('Horários',join(d.checkin&&'Entrada '+d.checkin,d.checkout&&'Saída '+d.checkout));
  }else{
   if(d.adults)add('Ocupantes',d.adults+' adulto(s) · '+(d.children??0)+' criança(s)');
   add('Situação',d.status==='occupied'?'Em hospedagem':'Reservada');
@@ -52,6 +53,8 @@ export function lines(doc){
  for(const [i,o] of (voucher?[d]:d.options).entries()){
   const r=o.room,q=o.quote||o;
   add(voucher?'Acomodação':'Alternativa '+(i+1)+(doc.approved===i?' · aprovada':''),join(r.name,r.type,r.category,r.occupancy,o.variant||q.nights?.[0]?.daily_name,q.package_name));
+  const policy=voucher?d.policy:q.lodging_policy;
+  if(policy?.entry_policy)add('Condições da hospedagem',policyText(policy,!voucher));
   if(q.nights?.length)rows.push(['Data','Tarifa e período','Base','Ajustes','Diária']);
   for(const n of q.nights||[]){
    const adjustments=join(...(n.rules||[]).map(x=>join(x.name||x.config?.type,money(x.amount))),n.package_adjustment&&'Pacote '+money(n.package_adjustment));

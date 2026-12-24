@@ -14,10 +14,11 @@ import {addDay,calendarCell,blocksPeriod} from './hotel-calendar-model.mjs';
 const states={available:['Disponível','#6B7280'],reserved:['Reservado','#EAB308'],occupied:['Ocupado','#16A34A'],checkout:['Check-out realizado','#2563EB'],cleaning:['Aguardando limpeza','#EA580C'],maintenance:['Manutenção','#DC2626'],unverified:['Situação não apurada','#64748b']};
 const money=n=>Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const dateLabel=new Intl.DateTimeFormat('pt-BR',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric',timeZone:'UTC'});
+import {policyText} from './hotel-stay-policy.mjs';
 function QuoteDetails({quote,compact=false}) {
  const serviceNames=[...new Map(quote.nights.flatMap(n=>[...(n.services||[]),...(n.package_services||[])]).map(s=>[s.id,s.name])).values()];
  return <section aria-label="Composição tarifária da hospedagem">
-  {!compact&&<h4>Composição tarifária da hospedagem</h4>}
+  {quote.lodging_policy&&<p>{policyText(quote.lodging_policy)}</p>}{!compact&&<h4>Composição tarifária da hospedagem</h4>}
   <div className="hotel-table-scroll"><table><thead><tr>
    <th>Data e dia da semana</th><th>Tarifa</th><th>Valor original</th><th>Descontos</th><th>Acréscimos</th><th>Valor final</th>
   </tr></thead><tbody>{quote.nights.map(n=>{
@@ -378,7 +379,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
    <div><small>Total da hospedagem</small><strong>{money(total)}</strong></div>
   </header>
   <dl className="hotel-stay-dates">
-   <div><dt>Entrada</dt><dd>{localDate(b.arrival)} às {localTime(b.planned_checkin_at,b.lodging_policy?.timezone||zone,data?.policy?.checkin)}</dd></div>
+   {b.lodging_policy?.entry_policy&&<div><dt>Condições contratadas</dt><dd>{policyText(b.lodging_policy,false)}</dd></div>}<div><dt>Entrada</dt><dd>{localDate(b.arrival)} às {localTime(b.planned_checkin_at,b.lodging_policy?.timezone||zone,data?.policy?.checkin)}</dd></div>
    <div><dt>Saída</dt><dd>{localDate(b.departure)} às {localTime(b.planned_checkout_at,b.lodging_policy?.timezone||zone,data?.policy?.checkout)}</dd></div>
    <div><dt>Ocupação</dt><dd>{Number(b.occupancy_snapshot?.adults||1)+Number(b.occupancy_snapshot?.children||0)} hóspede(s)</dd></div>
    {b.tariff_nights?.[0]?.daily_name&&<div><dt>Diária</dt><dd>{b.tariff_nights[0].daily_name}</dd></div>}
@@ -460,7 +461,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
      ['Capacidade',room.capacity],['Pavimento',room.floor]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value??'—'}</dd></div>)}
   </dl></section>
   <section><h4>Dados da hospedagem</h4>
-   <small>Entrada padrão {data?.policy?.checkin||'14:00'} · Saída até {data?.policy?.checkout||'12:00'}</small>
+   <small>{selectedOffer?.lodging_policy&&!override?policyText(selectedOffer.lodging_policy):'Confira os horários na cotação.'}</small>
    <GuestPicker unit={unit} guests={guests} onSelect={rememberGuest} excluded={companions.map(g=>g.id)} value={form.guest} onChange={guest=>{F(f=>({...f,guest}));setPayer('');}}/>
    <div className="hotel-actions">
     <button type="button" onClick={()=>openNewGuest(g=>F(f=>({...f,guest:g.id})))}>Cadastrar novo hóspede</button>
@@ -484,7 +485,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
     <p>{nights} noite(s) · {(Number(form.adults)||0)+(Number(form.children)||0)} hóspede(s)</p>
    </div>
    {!capacityOk&&<p role="alert">A acomodação admite até {room.capacity} pessoa(s), somando adultos e crianças.</p>}
-   {immediate&&earlyTime<(data?.policy?.checkin||'14:00')&&<div className="hotel-guest-fields">
+   {immediate&&earlyTime<((!override&&selectedOffer?.lodging_policy?.checkin)||data?.policy?.checkin||'14:00')&&<div className="hotel-guest-fields">
     <label>Entrada antecipada<input type="time" value={earlyTime} onChange={e=>ET(e.target.value)}/></label>
     <label>Justificativa<input maxLength={500} value={earlyReason} onChange={e=>ER(e.target.value)}/></label>
    </div>}

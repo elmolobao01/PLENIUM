@@ -1,4 +1,5 @@
 "use client";
+import {conflict} from './hotel-stay-policy.mjs';
 import {floorOrder} from './hotel-floor.mjs';
 import {RoomFeatureIcons} from './hotel-room-features';
 import {useEffect,useState} from 'react';
@@ -20,7 +21,7 @@ export default function HotelMapBoard({data,states,selected,onRoom,filter,onFilt
  const [clock,NC]=useState(()=>new Date());
  useEffect(()=>{const timer=setInterval(()=>NC(new Date()),30000);return()=>clearInterval(timer);},[]);
  const zone=data?.policy?.timezone||'America/Bahia';
- const today=localDay(zone,clock),tomorrow=offset(today,1),horizon=offset(today,Number(data?.policy?.notice_days||7));
+ const today=localDay(zone,clock),tomorrow=offset(today,1);
  const pending=room=>room.holds?.some(h=>Date.parse(h.until_at)>clock&&h.arrival<=today&&h.departure>today);
  if(data?.rooms?.some(pending))states={...states,pending:['Pré-reserva','#6941a5']};
  const byRoom=new Map();
@@ -42,7 +43,12 @@ export default function HotelMapBoard({data,states,selected,onRoom,filter,onFilt
    (next.arrival<today||actualMinute>(data?.policy?.checkin||'14:00')));
   const cleaningLate=room.state==='cleaning'&&room.operations?.expected_at&&!room.operations?.completed_at
    &&Date.parse(room.operations.expected_at)<clock;
+  const horizon=offset(today,Number(next?.lodging_policy?.notice_days||data?.policy?.notice_days||7));
   const labels=[];
+  const ordered=stays.filter(s=>['reserved','occupied'].includes(s.status)).sort((x,y)=>x.arrival.localeCompare(y.arrival));
+  if(ordered.some((s,i)=>i>0&&conflict(ordered[i-1],s)))labels.push(['risk','Intervalo de preparação insuficiente']);
+  if(next?.planned_checkin_at&&next.arrival<=horizon)labels.push(['entry','Entrada prevista · '+localTime(next.planned_checkin_at,zone)]);
+  if(active?.planned_checkout_at)labels.push(['exit','Saída prevista · '+localTime(active.planned_checkout_at,zone)]);
   for(const h of room.holds||[])if(Date.parse(h.until_at)>clock)labels.push(['pending','Pré-reserva · '+localDate(h.arrival)+' a '+localDate(h.departure)]);
   if(room.work?.inspection)labels.push(['risk','Inspeção pendente']);
   if(room.work?.cleaning)labels.push(['risk','Atividade de limpeza']);
@@ -90,7 +96,7 @@ export default function HotelMapBoard({data,states,selected,onRoom,filter,onFilt
  ['completed','Concluída / a encaminhar',r=>r.room.state==='maintenance'&&!!r.room.operations?.completed_at],
  ['blocked','Com impedimento',r=>r.room.state==='maintenance'&&!!r.room.operations?.blocked],
  ['available','Disponíveis para intervenção',r=>r.room.state==='available'],
- ['urgent','Reserva próxima',r=>r.room.state==='maintenance'&&!!r.next&&r.next.arrival<=horizon],
+ ['urgent','Reserva próxima',r=>r.room.state==='maintenance'&&!!r.next&&r.next.arrival<=offset(today,Number(r.next.lodging_policy?.notice_days||data?.policy?.notice_days||7))],
  ]:checkin?[
   ['all','Check-ins pendentes',()=>true],
   ['entry-today','Entradas hoje',r=>r.stays.some(b=>dueArrival(b)&&b.arrival===today)],

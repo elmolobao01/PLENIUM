@@ -1,3 +1,4 @@
+import {policyText} from './hotel-stay-policy.mjs';
 import {useRef,useEffect,useState} from 'react';
 import {money,day,clock,publicText} from './hotel-sales.mjs';
 
@@ -15,7 +16,7 @@ export default function Payment({payment:p,row,execute,close,error,busy}){
  useEffect(()=>{const el=dialog.current;el.showModal();return()=>el.close()},[]);
  const d=row.snapshot,o=d.options[row.approved],remaining=Math.max(0,Math.round((p.due-p.paid)*100)/100);
  return <dialog ref={dialog} aria-label="Efetivar reserva" onCancel={e=>{e.preventDefault();if(!busy)close()}} style={{width:'min(700px,94vw)',maxHeight:'90dvh',border:0,borderRadius:16,color:'inherit',padding:24,boxShadow:'0 0 0 100vmax #0f172a66'}}>
- <h2>{row.code} · {d.name}</h2><p>{o.room.name} · {day(d.arrival)} a {day(d.departure)}</p>
+ <h2>{row.code} · {d.name}</h2><p>{o.room.name} · {day(d.arrival)} a {day(d.departure)}</p><p>{policyText(o.quote?.lodging_policy)}</p>
  <div className="sales-grid">{Object.entries({'Total aprovado':o.amount,['Sinal '+(p.kind==='percent'?p.basis+'%':'fixo')]:p.due,'Recebido':p.paid,'Falta para confirmar':remaining,'Saldo da hospedagem':o.amount-p.paid}).map(([k,v])=><div key={k}>{k}<br/><strong>{money(v)}</strong></div>)}</div>
  <p>Prazo de pagamento até {clock(p.deadline,d.zone)} · {p.hold?'Bloqueio temporário ao aguardar ou receber':'Sem bloqueio de disponibilidade'}</p>
  <Ledger items={p.history} zone={d.zone}/>

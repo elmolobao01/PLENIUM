@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useMemo,useState} from 'react';
+import {conflict} from './hotel-stay-policy.mjs';
 import {addDay,localDay,calendarCell} from './hotel-calendar-model.mjs';
 const labels={pending:'Pré-reserva',available:'Disponível',reserved:'Reservado',occupied:'Ocupado',maintenance:'Manutenção',cleaning:'Limpeza / inspeção',unverified:'Não apurada',past:'Data passada'};
 export default function HotelCalendar({data,onCell,busy}){
@@ -47,7 +48,10 @@ function Category({cat,rooms,days,today,zone,byRoom,guests,onCell,busy,data}){
  const cells=days.map(d=>calendarCell(room,byRoom.get(room.id)||[],d,today,zone));
  return <tr key={room.id}><th scope="row">{room.name}<small>{room.floor}</small></th>{cells.map((cell,i)=>{
  const b=cell.booking,previous=cells[i-1],next=cells[i+1],same=c=>b&&c?.booking?.id===b.id;
+ const times=b&&[b.planned_checkin_at,b.planned_checkout_at].map(t=>t?new Date(t).toLocaleTimeString('pt-BR',{timeZone:zone,hour:'2-digit',minute:'2-digit'}):'—').join(' → ');
+ const insufficient=b&&byRoom.get(room.id)?.some(x=>x.id!==b.id&&((x.departure===b.arrival&&conflict(x,b))||(b.departure===x.arrival&&conflict(b,x))));
+ const detail=b&&[insufficient&&'Preparo insuficiente',b.guest_name||guests.get(b.guest_id)||'Hóspede',times,b.lodging_policy?.cleaning_minutes!=null&&'Preparo '+b.lodging_policy.cleaning_minutes+' min'].filter(Boolean).join(' · ');
  const name=b&&(b.guest_name||guests.get(b.guest_id)||'Hóspede');
- return <td key={days[i]} data-today={days[i]===today}><button type="button" data-state={cell.state} data-conflict={cell.blocked||undefined} data-join-left={!!same(previous)} data-join-right={!!same(next)} style={cell.state==='pending'?{background:'#6941a5',color:'white',opacity:1}:undefined} disabled={busy||cell.state==='pending'||cell.state==='past'||cell.state==='available'&&!data?.writable} title={`${room.name} · ${days[i]} · ${labels[cell.state]}${name?' · '+name:''}${cell.blocked?' · conflito de manutenção':''}`} aria-label={`${room.name}, ${days[i]}, ${labels[cell.state]}${name?', '+name:''}${cell.blocked?', conflito de manutenção':''}`} onClick={()=>onCell(room,days[i],cell)}>{b?!same(previous)?(cell.blocked?'! '+name:name):cell.blocked?'!':'':cell.state==='pending'?'Pré':cell.state==='available'?'+':cell.state==='maintenance'?'M':cell.state==='past'?'—':'•'}</button></td>;
+ return <td key={days[i]} data-today={days[i]===today}><button type="button" data-state={cell.state} data-conflict={cell.blocked||insufficient||undefined} data-join-left={!!same(previous)} data-join-right={!!same(next)} style={cell.state==='pending'?{background:'#6941a5',color:'white',opacity:1}:undefined} disabled={busy||cell.state==='pending'||cell.state==='past'||cell.state==='available'&&!data?.writable} title={`${room.name} · ${days[i]} · ${labels[cell.state]}${detail?' · '+detail:''}${cell.blocked?' · conflito de manutenção':''}`} aria-label={`${room.name}, ${days[i]}, ${labels[cell.state]}${detail?', '+detail:''}${cell.blocked?', conflito de manutenção':''}`} onClick={()=>onCell(room,days[i],cell)}>{b?!same(previous)?(cell.blocked?'! '+name:name):cell.blocked?'!':'':cell.state==='pending'?'Pré':cell.state==='available'?'+':cell.state==='maintenance'?'M':cell.state==='past'?'—':'•'}</button></td>;
  })}</tr>})}</>;
 }

@@ -3,6 +3,7 @@ import {Duplicate,Origin,useDuplicate,confirmLabel} from './hotel-duplicate';
 import HotelActionDialog from './hotel-action-dialog';
 import HotelCopy from './hotel-copy.jsx';
 import {useEffect,useState,useRef} from 'react';
+import {binding,policyText} from './hotel-stay-policy.mjs';
 import {Priority,WindowFields,possibleConflict,priorityLabel,serviceTemplates} from './hotel-tariff-fields';
 import HotelCatalog from './hotel-catalog';
 import HotelPriceMatrix from './hotel-price-matrix';
@@ -17,6 +18,19 @@ export default function HotelRates({mode,onSaved,readCache}){
  }
  const [units,U]=useState([]),[unit,S]=useState(''),[items,I]=useState([]),[write,W]=useState(false),[category,C]=useState(''),[nightly,N]=useState(''),[busy,B]=useState(false),[message,M]=useState(''),[revision,V]=useState(0),[arrival,A]=useState(''),[departure,D]=useState('');
  const [classes,Q]=useState([]),[manage,G]=useState(false);
+ const [refPolicy,selectPolicy]=useState('');
+ function policySelect(value,change,inherit){
+  if(!bundle?.copyTier||source)return null;
+  const options=bundle.profiles||[];
+  const parent=plans.find(x=>x.id===pid);
+  const target=value||(inherit==='period'?refPolicy:inherit==='package'?binding(parent):'');
+  const chosen=options.find(p=>target&&target!=='default'?p.id===target:p.standard);
+  return <label>Política de Hospedagem<select value={value||''} onChange={e=>change(e.target.value)}>
+   <option value="">{inherit?'Herdar da tarifa':'Padrão da unidade'}</option>
+   {inherit&&<option value="default">Padrão da unidade</option>}
+   {options.map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</select>
+   <small>{inherit==='package'&&!value?'Considera período, tarifa e padrão conforme cada diária.':chosen?policyText(chosen.config):'Confira Configurações → Política de Hospedagem'}</small></label>
+ }
  const [plans,P]=useState([]),[canDelete,CD]=useState(false),[edit,E]=useState(''),[name,F]=useState(''),[description,H]=useState('');
  const [tab,T]=useState(mode==='Serviços'?'Serviços':'Diárias'),[modal,O]=useState(false),[search,X]=useState(""),[status,Y]=useState("all");
  const [services,SV]=useState([]),[periods,SPER]=useState([]);
@@ -46,8 +60,8 @@ export default function HotelRates({mode,onSaved,readCache}){
   plans.find(p=>p.id===pid)?.name,cfg.category,cfg.occupancy].filter(Boolean).join(' · ').slice(0,100);
  useEffect(()=>{if(modal&&sk==='price'&&!edit&&!customName)F(suggestedName);},[modal,sk,edit,customName,suggestedName]);
  const field=(key,value)=>SC(old=>({...old,[key]:value}));
- function openRecord(i={}){Z(null);setCustomName(false);E(i.id||'');F(i.name||'');H(i.description||'');SP(i.plan_id||'');SC(Object.fromEntries(Object.entries(i.config||{}).filter(([k])=>k!=='template_pending')));const linked=periodsFor(i.id);
- if(!sk)SPER(linked.length?linked.map(row=>({...row.config,id:row.id,active:row.active})): [{...defaultPeriod}]);
+ function openRecord(i={}){selectPolicy(binding(i));Z(null);setCustomName(false);E(i.id||'');F(i.name||'');H(i.description||'');SP(i.plan_id||'');SC(Object.fromEntries(Object.entries(i.config||{}).filter(([k])=>k!=='template_pending')));const linked=periodsFor(i.id);
+ if(!sk)SPER(linked.length?linked.map(row=>({...row.config,id:row.id,active:row.active,...(bundle?.copyTier?{policyRef:binding(row)}:{})})): [{...defaultPeriod}]);
  M('');O(true);}
  const dialog=useRef(null);
  useEffect(()=>{const d=dialog.current;if(modal&&d&&!d.open)d.showModal();return()=>{if(d?.open)d.close()}},[modal]);
@@ -65,8 +79,8 @@ export default function HotelRates({mode,onSaved,readCache}){
  async function save(e){e.preventDefault();if(busy||!unit||!write)return;B(true);M('');try{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({category,nightly})});const d=await r.json();if(!r.ok)throw Error(d.message);onSaved?.('rates');C('');N('');M('Tarifa salva. Reservas anteriores permanecem inalteradas.');V(v=>v+1);}catch(e){M(e.message);B(false);}}
  async function lifecycle(i){if(!window.confirm(i.active?'Desativar tarifa?':'Reativar tarifa?'))return;B(true);try{const r=await fetch(url,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:i.id,action:i.active?'disable':'enable'})});const d=await r.json();if(!r.ok)throw Error(d.message);onSaved?.('rates');V(v=>v+1);}catch(e){M(e.message);B(false);}}
  async function savePlan(action,id){if(busy||!unit||!manage)return;
- if(source)return confirmCopy(sk==='service'?source.config?.item_kind||'service':sk||'plan',{name,description,plan_id:pid,config:cfg,periods});
- if(['delete','disable','enable'].includes(action)&&!window.confirm('Confirmar alteração da tarifa?'))return;B(true);M('');try{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tariffAction:action,id,name,description,settingKind:sk,plan_id:pid,config:cfg,
+ if(source)return confirmCopy(sk==='service'?source.config?.item_kind||'service':sk||'plan',{name,description,plan_id:pid,config:cfg,periods:periods.map(({policyRef,...p})=>p)});
+ if(['delete','disable','enable'].includes(action)&&!window.confirm('Confirmar alteração da tarifa?'))return;B(true);M('');try{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tariffAction:action,id,name,description,policyRef:bundle?.copyTier&&(!sk||sk==='package')?refPolicy:undefined,settingKind:sk,plan_id:pid,config:cfg,
  periods:!sk&&['create','edit'].includes(action)?periods.map(({dated,...period})=>period):undefined})});const d=await r.json();if(!r.ok)throw Error(d.message);E('');F('');H('');O(false);onSaved?.('rates');M('Política tarifária atualizada.');V(v=>v+1);}catch(e){M(e.message);B(false);}}
  const nights=Math.max(0,(Date.parse(departure)-Date.parse(arrival))/86400000||0);
  const visible=i=>(status==='all'||(status==='active')===!!i.active)&&String(i.name||i.category||'').toLowerCase().includes(search.toLowerCase());
@@ -102,7 +116,7 @@ export default function HotelRates({mode,onSaved,readCache}){
  {message&&<p role="alert">{message}</p>}
  <div className="hotel-action-footer"><button type="button" disabled={busy} onClick={cancelCopy}>Cancelar</button><button className="primary-button" disabled={busy}>{confirmLabel(busy)}</button></div>
  </form></HotelActionDialog>}
- {modal&&<dialog ref={dialog} className="hotel-guest-modal" onCancel={e=>{e.preventDefault();if(!busy)source?cancelCopy():O(false)}}><div className="hotel-modal-heading"><h2>{source?'Duplicar '+(source.config?.item_kind==='product'?'produto':singular):edit?`Editar ${singular}`:`${['tarifa','regra tarifária','diária','modalidade','forma de pagamento'].includes(singular)?'Nova':'Novo'} ${singular}`}</h2><button className="ghost-button" disabled={busy} onClick={()=>source?cancelCopy():O(false)}>×</button></div>{source&&<Origin row={source}/>}{message&&<p role="alert">{message}</p>}{!source&&<p>{guidance}</p>}<form onSubmit={e=>{e.preventDefault();if(!sk&&periods.some(row=>row.recurrence==='weekly'&&!row.weekdays?.length)){M('Selecione pelo menos um dia da semana.');return;}savePlan(edit?'edit':'create',edit||undefined)}}><div className="hotel-guest-fields"><label>{source?'Nome '+(source.config?.item_kind==='product'?'do produto':sk==='package'?'do pacote':sk==='service'?'do serviço':'da '+singular):'Nome'}<input required maxLength={100} value={name} onChange={e=>{setCustomName(true);F(e.target.value)}}/></label>{!edit&&!source&&(sk==='service'||templates[sk||tab])&&<label>Modelo predefinido<select value="" onChange={e=>F(e.target.value)}><option value="">Selecione um modelo</option>{(sk==='service'?serviceTemplates:templates[sk||tab]).map(t=><option key={t}>{t}</option>)}</select></label>}<label>Descrição<input maxLength={500} value={description} onChange={e=>H(e.target.value)}/></label> {sk==='price'&&<>
+ {modal&&<dialog ref={dialog} className="hotel-guest-modal" onCancel={e=>{e.preventDefault();if(!busy)source?cancelCopy():O(false)}}><div className="hotel-modal-heading"><h2>{source?'Duplicar '+(source.config?.item_kind==='product'?'produto':singular):edit?`Editar ${singular}`:`${['tarifa','regra tarifária','diária','modalidade','forma de pagamento'].includes(singular)?'Nova':'Novo'} ${singular}`}</h2><button className="ghost-button" disabled={busy} onClick={()=>source?cancelCopy():O(false)}>×</button></div>{source&&<Origin row={source}/>}{message&&<p role="alert">{message}</p>}{!source&&<p>{guidance}</p>}<form onSubmit={e=>{e.preventDefault();if(!sk&&periods.some(row=>row.recurrence==='weekly'&&!row.weekdays?.length)){M('Selecione pelo menos um dia da semana.');return;}savePlan(edit?'edit':'create',edit||undefined)}}><div className="hotel-guest-fields"><label>{source?'Nome '+(source.config?.item_kind==='product'?'do produto':sk==='package'?'do pacote':sk==='service'?'do serviço':'da '+singular):'Nome'}<input required maxLength={100} value={name} onChange={e=>{setCustomName(true);F(e.target.value)}}/></label>{!edit&&!source&&(sk==='service'||templates[sk||tab])&&<label>Modelo predefinido<select value="" onChange={e=>F(e.target.value)}><option value="">Selecione um modelo</option>{(sk==='service'?serviceTemplates:templates[sk||tab]).map(t=><option key={t}>{t}</option>)}</select></label>}{(!sk||sk==='package')&&policySelect(refPolicy,selectPolicy,sk)}<label>Descrição<input maxLength={500} value={description} onChange={e=>H(e.target.value)}/></label> {sk==='price'&&<>
   <label>Modalidade de diária<select required={!edit} value={cfg.modality_id||(cfg.new_modality!==undefined?'new':'')} onChange={e=>SC(old=>({...old,
     modality_id:e.target.value&&e.target.value!=='new'?e.target.value:undefined,
     new_modality:e.target.value==='new'?'':undefined}))}>
@@ -119,7 +133,7 @@ export default function HotelRates({mode,onSaved,readCache}){
   {periods.map((period,index)=>{
    const change=next=>SPER(rows=>rows.map((row,i)=>i===index?next:row));
    return <fieldset key={period.id||index} className="hotel-guest-fields"><legend>Período {index+1}</legend>
-    <label>Nome do período<input maxLength={100} value={period.label||''}
+    {policySelect(period.policyRef,v=>change({...period,policyRef:v}),'period')}<label>Nome do período<input maxLength={100} value={period.label||''}
      onChange={e=>change({...period,label:e.target.value})}/></label>
     <WindowFields value={period} onChange={change}/>
     <Priority value={period.priority} onChange={next=>change({...period,priority:next})}/>
