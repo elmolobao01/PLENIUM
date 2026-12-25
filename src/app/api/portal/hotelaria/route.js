@@ -3,7 +3,7 @@ import {withFloors} from '../../../portal/hotel-floor.mjs';
 import {naturalRooms} from './individual.mjs';
 import {copyOperation} from './copy.mjs';
 import {coverageStart} from "../../../portal/hotel-coverage.mjs";
-import {profileNames,operatorLabel} from "../../../portal/hotel-identity.mjs";
+import {profileNames,operatorLabel,resolveScheduleOperators} from "../../../portal/hotel-identity.mjs";
 import { workAudit,elapsed,localBoundary } from "../../../portal/hotel-audit.mjs";
 import { accountReport } from "../../../portal/hotel-report-model.mjs";
 import { indicators, previousPeriod, validDate } from "../../../portal/hotel-indicators-model.mjs";
@@ -687,12 +687,9 @@ async function execute(request, mark) {
           for(const room of d.room?[d.room]:d.rooms)room.holds=holds.filter(h=>h.room===room.id);
         }else if(!b.action||b.action==='room_detail')return reply({message:'Falha ao consultar pré-reservas. Confira a migração 11.2.3.'},409);
       }
-      if(b.action==='room_detail'&&Array.isArray(d.reservations)){
-        const history=d.reservations.flatMap(x=>x.schedule_authorizations||[]);
-        if(history.some(h=>!h.operator&&h.actor)){
-          const names=await directory(history.map(h=>h.actor));
-          for(const h of history)if(!h.operator)h.operator=names.get(h.actor)||null;
-        }
+      if(Array.isArray(d.reservations)){
+        // Falha de consulta de nomes não deve converter uma gravação confirmada em erro.
+        await resolveScheduleOperators(d.reservations,ids=>directory(ids).catch(()=>new Map()));
       }
       return reply({...d,units,writable,unit,rateOverride:manageCatalog,canReverseService:['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role)});
     }
