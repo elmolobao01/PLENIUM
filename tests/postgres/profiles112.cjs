@@ -45,8 +45,8 @@ module.exports=async({db,org,u,a,r1,g,ctx,read,id})=>{
  await bind(pkg,'package',event.id);
  assert.equal((await resolve({plan,period,package:pkg})).checkout,'18:00');
  await assert.rejects(action(event,'delete'));
- await db.query("insert into nexus_hotel_reservations(organization_id,unit_id,room_id,arrival,departure,lodging_policy,status) values($1,$2,$3,'2098-06-01','2098-06-02',$4,'reserved')",[org,u,r1,mix]);
- const guard=t=>one("nexus_hotel_schedule_guard($1,$2,$3,null,$4,'2098-06-03 15:00Z',$5)",org,u,r1,'2098-06-02 '+t+'-03',mix);
+ await db.query("insert into nexus_hotel_reservations(organization_id,unit_id,room_id,arrival,departure,lodging_policy,status) values($1,$2,$3,'2096-06-01','2096-06-02',$4,'reserved')",[org,u,r1,mix]);
+ const guard=t=>one("nexus_hotel_schedule_guard($1,$2,$3,null,$4,'2096-06-03 15:00Z',$5)",org,u,r1,'2096-06-02 '+t+'-03',mix);
  await guard('14:00');await assert.rejects(guard('12:00'),/preparação/);
  // Banco isolado. Preços e classificação sintéticos. Reserva, política e proposta usam as funções migradas.
  await db.query(`
@@ -113,16 +113,50 @@ module.exports=async({db,org,u,a,r1,g,ctx,read,id})=>{
  const created=await one("nexus_hotel_tariff_plan($1,$2,$3,'create',$4)",org,u,a,{name:'Baixa',periods:[{label:'Feriado',active:false,policyRef:event.id}]});
  const pid=await one('(select id from nexus_hotel_tariff_settings where plan_id=$1)',created.id);
  assert.equal((await resolve({period:pid})).entry_policy.source,'period');
- const custom=await manage({op:'save',name:'Flexível',new:true,config:{...initial.config,early:true,late:true,exceptions:true,early_minutes:60,late_minutes:60,checkin:'14:00',checkout:'11:00',cleaning_minutes:180}});
+ await db.query('alter table nexus_hotel_service_entries add column created_at timestamptz default now()');
+ for(const f of ['service_history','stay_statement'])await db.query(fragment('servicos-tarifarios','create or replace function public.nexus_hotel_'+f+'(','$$;'));
+ const feeSql=read("supabase/migrations/PLENIUM-11.2.1.sql");await db.query(feeSql);await db.query(feeSql);
+ const custom=await manage({op:'save',name:'Flexível',new:true,config:{early_mode:'hour',early_value:'60',...initial.config,early:true,late:true,exceptions:true,early_minutes:60,late_minutes:60,checkin:'14:00',checkout:'11:00',cleaning_minutes:180}});
  await bind(otherPlan,'plan',custom.profiles.find(p=>p.name==='Flexível').id);
  const flex={...args,daily_variant:'row:'+otherPrice,arrival:'2096-04-04',departure:'2096-04-05'};
+ await db.query(fragment('servicos-tarifarios','create or replace function public.nexus_hotel_service_total(','$$;'));
+ const special={...flex,early_at:'13:30',schedule_reason:'Pedido do cliente'};
+ const quoted=await operate('quote',special);assert.equal(quoted.grand_total,Number(quoted.total)+30);
+ const proposal=await sale('save',{form:{name:'Teste horário',arrival:'2096-05-07',departure:'2096-05-08',adults:2,children:0,options:[special],version:(await sale('settings')).version}});
+ const history=await sale('history',{number:proposal.number});
+ assert.equal(history[0].snapshot.options[0].quote.schedule_lines[0].total,30);
+ const sent=await sale('transition',{...proposal,state:'waiting'});
+ const ok=await sale('transition',{...sent,state:'approved',index:0});
+ const deposit=await sale('receive',{...ok,guest:g,method:'pix',amount:51});
+ const converted=await sale('convert',{...deposit,guest:g});
+ assert.equal(await one("coalesce((select sum((snapshot->>'total')::numeric) from nexus_hotel_service_entries where reservation_id=$1 and cancellation is null),0)::int",converted.reservation),30);
+ assert.equal(await one("(select to_char(planned_checkin_at at time zone 'America/Bahia','HH24:MI') from nexus_hotel_reservations where id=$1)",converted.reservation),'13:30');
+ console.log('OK · adicional comercial, sinal de 51 e conversão às 13:30');
  const saved=await operate('reserve',{...flex,quote:(await operate('quote',flex)).quote});
  const reservation=saved.reservations.find(x=>x.arrival===flex.arrival).id;
  const adj=(kind,time,reason)=>operate('adjust_schedule',{room:r1,reservation,kind,time,reason});
  await assert.rejects(adj('early','13:00',''));
  await assert.rejects(adj('early','12:59','Teste'));
- await adj('early','13:00','Teste');await adj('late','12:00','Teste');
- assert.equal(await one('(select jsonb_array_length(schedule_authorizations) from nexus_hotel_reservations where id=$1)',reservation),2);
+ const preview=(time,confirmation)=>operate('adjust_schedule',{room:r1,reservation,kind:'early',time,reason:'Teste',preview:!confirmation,confirmation});
+ const fee=await preview('13:00');assert.equal(fee.fee.total,60);
+ await assert.rejects(adj('early','13:00','Teste'),/Confira/);
+ await preview('13:00',fee.confirmation);
+ await assert.rejects(preview('13:00',fee.confirmation));
+ const active=()=>one("coalesce((select sum((snapshot->>'total')::numeric) from nexus_hotel_service_entries where reservation_id=$1 and cancellation is null),0)::int",reservation);
+ const statement=()=>one("nexus_hotel_stay_statement($1,$2,$3,140)",org,u,reservation);
+ assert.equal((await statement()).summary.total,200);
+ assert.equal(await active(),60);
+ const reset=await preview('14:00');assert.equal(reset.previous,60);await preview('14:00',reset.confirmation);
+ assert.equal(await active(),0);assert.equal((await statement()).summary.total,140);
+ const again=await preview('13:00');await preview('13:00',again.confirmation);
+ await adj('late','12:00','Teste');
+ for(const [kind,mode,value,mins,expected] of [['early','hour',60,90,90],['late','fixed',24.75,20,24.75],['early','free',0,10,0],['early','percent',15,20,15],['late','percent',15,20,45]]){
+ const pol={exceptions:true,[kind]:true,[kind+'_mode']:mode,[kind+'_value']:value,[kind+'_minutes']:120};
+ const line=await one('nexus_hotel_time_fee($1,$2,$3,$4)',pol,kind,mins,JSON.stringify([{amount:100},{amount:300}]));
+ assert.equal(line.total,expected);
+ }
+ console.log('OK · adicionais, cálculo, reenvio e estorno');
+ assert.equal(await one('(select jsonb_array_length(schedule_authorizations) from nexus_hotel_reservations where id=$1)',reservation),4);
  await db.query("update nexus_hotel_reservations set status='occupied' where id=$1",[reservation]);
  await db.query("update nexus_hotel_room_states set state='occupied' where room_id=$1",[r1]);
  const more={room:r1,reservation,departure:'2096-04-06'};
