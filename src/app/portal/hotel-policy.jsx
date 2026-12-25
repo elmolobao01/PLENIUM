@@ -11,6 +11,19 @@ import './hotel-profile.css';
 const normalized=x=>({...x,checkin:x.checkin?.slice(0,5),checkout:x.checkout?.slice(0,5)});
 import {preparation} from './hotel-profile.mjs';
 
+const icons={
+ Visualizar:'M2 12Q12 -3 22 12Q12 27 2 12ZM15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12',
+ Editar:'M4 16L16 4L20 8L8 20L3 21ZM13 7L17 11',
+ Duplicar:'M9 9H21V21H9ZM5 15H3V3H15V5',
+ 'Definir como padrão':'M12 2L15 9L22 10L17 15L18 22L12 18L6 22L7 15L2 10L9 9Z',
+ Ativar:'M4 12L10 18L21 5',Desativar:'M5 12H19M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12',
+ Excluir:'M3 6H21M9 3H15M6 6L7 21H17L18 6M10 10V17M14 10V17'
+};
+function Action({label,...props}){
+ return <button type="button" className="ghost-button" title={label} aria-label={label} {...props}>
+ <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round"><path d={icons[label]}/></svg>
+ {label==='Duplicar'&&label}</button>
+}
 export default function HotelPolicy({unit,onUnitChange,onSaved}){
  const [mode,open]=useState("");
  const [saved,P]=useState(false);
@@ -53,14 +66,14 @@ export default function HotelPolicy({unit,onUnitChange,onSaved}){
   {config&&catalog&&<>
  <p>Fuso da unidade · {catalog.config.timezone}</p>
  {(!catalog.profiles.length||catalog.multi)&&<button className="primary-button" disabled={busy} onClick={()=>choose(null,!!catalog.profiles.length)}>Nova política</button>}
- <div style={{overflowX:'auto'}}><table style={{width:'100%',textAlign:'left',borderSpacing:10}}><thead><tr>{['Política','Check-in','Check-out','Preparação','Situação','Ações'].map(t=><th key={t}>{t}</th>)}</tr></thead><tbody>
- {catalog.profiles.map(x=><tr key={x.id}><td><strong>{x.name}</strong>{x.standard&&' · Padrão'}{(x.config.early_service||x.config.late_service)&&<p>Revisar vínculo antigo</p>}</td><td>{x.config.checkin}</td><td>{x.config.checkout}</td><td>{x.config.cleaning_minutes} min</td><td>{x.active?'Ativa':'Inativa'}</td><td><div className="hotel-actions" style={{flexWrap:'wrap'}}>
- <button className="ghost-button" disabled={busy} onClick={()=>choose(x,false,true)}>Visualizar</button>
- <button className="ghost-button" disabled={busy} onClick={()=>choose(x)}>Editar</button>
- {catalog.multi&&<><button className="ghost-button" disabled={busy} onClick={()=>choose(x,true)}>Duplicar e editar</button>
- {!x.standard&&<>{x.active&&<button className="ghost-button" disabled={busy} onClick={e=>save(e,'default',x)}>Definir como padrão</button>}
- <button className="ghost-button" disabled={busy} onClick={e=>save(e,x.active?'disable':'enable',x)}>{x.active?'Desativar':'Ativar'}</button>
- <button className="ghost-button" disabled={busy} onClick={e=>save(e,'delete',x)}>Excluir</button></>}</>}
+ <div style={{overflowX:'auto'}}><table className="policy-list"><thead><tr>{['Política','Check-in','Check-out','Preparação','Situação','Ações'].map(t=><th key={t}>{t}</th>)}</tr></thead><tbody>
+ {catalog.profiles.map(x=><tr key={x.id}><td><strong>{x.name}</strong>{x.standard&&' · Padrão'}{(x.config.early_service||x.config.late_service)&&<p>Revisar vínculo antigo</p>}</td><td data-label="Check-in">{x.config.checkin}</td><td data-label="Check-out">{x.config.checkout}</td><td data-label="Preparação">{x.config.cleaning_minutes} min</td><td data-label="Situação">{x.active?'Ativa':'Inativa'}</td><td><div className="hotel-actions" style={{flexWrap:'wrap'}}>
+ <Action label="Visualizar" disabled={busy} onClick={()=>choose(x,false,true)}/>
+ <Action label="Editar" disabled={busy} onClick={()=>choose(x)}/>
+ {catalog.multi&&<><Action label="Duplicar" disabled={busy} onClick={()=>choose(x,true)}/>
+ {!x.standard&&<>{x.active&&<Action label="Definir como padrão" disabled={busy} onClick={e=>save(e,'default',x)}/>}
+ <Action label={x.active?'Desativar':'Ativar'} disabled={busy} onClick={e=>save(e,x.active?'disable':'enable',x)}/>
+ <Action label="Excluir" disabled={busy} onClick={e=>save(e,'delete',x)}/></>}</>}
  </div></td></tr>)}</tbody></table></div>
  {mode&&<Dialog guard wide title={mode+' política'} onClose={()=>{open('');F('')}} busy={busy} error={feedback} footer={mode!=='Visualizar'&&<button form="policy-editor" className="primary-button" disabled={busy}>Salvar política</button>}>
  <form id="policy-editor" onSubmit={save}><fieldset style={{border:0,minWidth:0}} disabled={busy||mode==='Visualizar'}><fieldset><legend>Identificação</legend>
@@ -69,7 +82,7 @@ export default function HotelPolicy({unit,onUnitChange,onSaved}){
    <p role="status">{item.new?'Revise os dados antes de salvar a nova política.':saved?'Política registrada para a unidade.':'Valores padrão ainda não gravados. Confira os horários e salve a política antes de emitir propostas.'}</p>
    <fieldset><legend>Horários de entrada e saída</legend><div className="profile-grid">
    {clock.map(([k,l])=><label key={k}>{l}<input type="time" required value={config[k]||''} onChange={e=>set(k,e.target.value)}/></label>)}
-   <label>Fuso horário IANA<input disabled={!!item.new||!!item.id&&!item.standard} required value={config.timezone} onChange={e=>set('timezone',e.target.value)}/></label></div></fieldset>
+   {item.new||item.id&&!item.standard?<p>Fuso herdado da unidade · {catalog.config.timezone}</p>:<label>Fuso horário da unidade<input required value={config.timezone} onChange={e=>set('timezone',e.target.value)}/></label>}</div></fieldset>
    {['Preparação da acomodação','Alertas operacionais','Check-in antecipado','Check-out tardio','Autorizações e exceções'].map((title,i)=><fieldset key={title}><legend>{title}</legend><div className="profile-grid">
     {flags.map(([k,l],j)=>[2,3,4,4][j]===i&&<label key={k}><span><input type="checkbox" checked={!!config[k]} onChange={e=>set(k,e.target.checked)}/> {l}</span></label>)}
     {numeric.map(([k,l,min,max],j)=>[0,1,2,3][j]===i&&(i<2||config[i===2?"early":"late"])&&<label key={k}>{l}<input type="number" required min={min} max={max} value={config[k]} onChange={e=>set(k,e.target.value)}/></label>)}
@@ -79,7 +92,7 @@ export default function HotelPolicy({unit,onUnitChange,onSaved}){
     <option value="">Selecione</option><option value="free">Sem cobrança</option><option value="fixed">Valor fixo</option><option value="percent">Percentual da {j?'última':'primeira'} diária</option><option value="hour">Valor por hora</option></select></label>
     {config[k+'_mode']&&config[k+'_mode']!=='free'&&<label>{config[k+'_mode']==='percent'?'Percentual (%)':'Valor (R$)'}<input type="number" required min=".01" step=".01" max={config[k+'_mode']==='percent'?100:99999999.99} value={config[k+'_value']??''} onChange={e=>set(k+'_value',e.target.value)}/></label>}
     <label>Condições comerciais<input maxLength={300} value={config[k+'_terms']||''} onChange={e=>set(k+'_terms',e.target.value)}/></label></div>)}
-    {i===4&&<small>Justificativa obrigatória para cada ajuste. Habilite horários excepcionais para permitir as operações.</small>}
+    {i===4&&<small>Justificativa obrigatória para cada ajuste. Dentro dos limites, basta habilitar a entrada ou saída. Fora deles, a gestão precisa autorizar a exceção.</small>}
    </div></fieldset>)}
    {['early','late'].map(k=>!config[k]&&config[k+'_service']&&<button key={k} type="button" className="ghost-button" onClick={()=>set(k+'_service','')}>Retirar vínculo antigo de {k==='early'?'entrada':'saída'} desabilitada</button>)}
    {Number.isFinite(preparation(config))&&<p>Intervalo padrão disponível · {preparation(config)} minutos</p>}

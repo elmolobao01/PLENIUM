@@ -7,3 +7,17 @@
 .hotel-profile button{justify-self:start}
 .hotel-profile [role=status]{padding:12px;background:var(--soft);border-left:3px solid var(--accent)}
 .hotel-profile input[type=checkbox]{accent-color:var(--accent)}
+.hotel-profile .policy-list{border-collapse:collapse;width:100%;text-align:left;overflow-wrap:normal}
+.policy-list :is(th,td){padding:12px 8px;border-bottom:1px solid var(--hotel-line,#d8dfe6);vertical-align:middle;white-space:nowrap;text-align:left}
+.policy-list td:first-child{white-space:normal;min-width:9rem;overflow-wrap:anywhere}
+.policy-list .hotel-actions{display:flex;gap:5px;align-items:center;margin:0}
+.policy-list button.ghost-button{display:inline-flex;align-items:center;justify-content:center;min-width:36px;min-height:36px;padding:7px;gap:5px}
+.policy-list button svg{width:18px;height:18px}
+@media(max-width:850px){
+ .policy-list thead{position:absolute;clip-path:inset(100%)}
+ .policy-list,.policy-list tbody{display:block}
+ .policy-list tr{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--hotel-line,#d8dfe6);border-radius:12px;margin-bottom:12px;padding:10px}
+ .policy-list td:first-child,.policy-list td:last-child{grid-column:1/-1}
+ .policy-list td{padding:7px 4px;border:none;white-space:normal}
+ .policy-list td[data-label]::before{content:attr(data-label);display:block;font-size:.8rem;font-weight:600}
+}

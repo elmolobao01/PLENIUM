@@ -1,4 +1,5 @@
 "use client";
+import HotelActionDialog from './hotel-action-dialog';
 import {useState,useEffect,useRef} from 'react';
 import {groups,sequence,types} from './hotel-copy.mjs';
 import {WindowFields,Priority,priorityLabel} from './hotel-tariff-fields';
@@ -59,15 +60,17 @@ export default function HotelCopy({area,unit,data,done,servicesOnly=false}){
    }
    const result=await send(body);
    if(action==='preview'){P(result);return}
-   if(action==='copy'){done('Cópia concluída em '+title(dest)+' · '+result.count+' registro(s) principal(is) e vinculados.');return}
+   if(action==='copy'){close();done('Cópia concluída em '+title(dest)+' · '+result.count+' registro(s) principal(is) e vinculados.');return}
    reset();T(null);S('');M('');R(v=>v+1);N('Modelos atualizados.');
   }catch(e){N(e.message)}finally{B(false)}
  }
  const action=(text,fn,disabled=false)=><button type="button" className="ghost-button" disabled={disabled} onClick={fn}>{text}</button>;
  const ready=source||useModel;
- return <details className="client-panel" style={{marginBlock:14}} onToggle={e=>setOpen(e.currentTarget.open)}>
-  <summary style={{cursor:'pointer',fontWeight:700}}>Duplicar cadastro{advanced?' · Lote e modelos':''}</summary>
-  {open&&<form onSubmit={e=>{e.preventDefault();run(preview?'copy':'preview')}}>
+ function close(){reset();T(null);M('');S('');D(unit);setOpen(false)}
+ const heading=advanced?'Duplicar cadastro · Lote e modelos':'Duplicar cadastro';
+ return <div style={{marginBlock:14}}>
+  <button type="button" className="ghost-button" onClick={()=>setOpen(true)}>{heading}</button>
+  {open&&<HotelActionDialog guard busy={busy} wide title={heading} onClose={close}><form onSubmit={e=>{e.preventDefault();run(preview?'copy':'preview')}}>
    <fieldset disabled={busy} className="hotel-guest-fields" style={{border:0,padding:0}}>
     {kinds.length>1&&<Select title="Tipo" value={kind} values={kinds.map(id=>({id,name:types[id]}))}
      set={v=>{reset();K(v);T(null);M('');S('')}}/>}
@@ -111,10 +114,10 @@ export default function HotelCopy({area,unit,data,done,servicesOnly=false}){
       {preview.rows.map((r,i)=><p key={i}><strong>{types[r.type]} · {r.name}</strong> {[r.description,r.detail,r.config?.category,r.config?.occupancy,r.config?.label,
        r.config?.start,r.config?.end,r.config?.priority!=null&&priorityLabel(r.config.priority),r.config?.value!=null&&'Valor '+r.config.value].filter(Boolean).join(' · ')}</p>)}</div>}
      <button className="primary-button">{preview?'Confirmar cópia':'Revisar cópia'}</button>
-     {action('Cancelar',()=>{reset();T(null);M('');S('')})}</>}
+</>}
     </>}
    </fieldset>
    {note&&<p role="alert">{note}</p>}
-  </form>}
- </details>;
+  </form></HotelActionDialog>}
+ </div>;
 }

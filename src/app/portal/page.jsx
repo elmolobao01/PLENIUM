@@ -115,10 +115,12 @@ export default function PortalPage() {
     if(!hotel||!brandUnit)return;
     const c=new AbortController();
     fetch('/api/portal/hotelaria?kind=business&header=1&unit='+encodeURIComponent(brandUnit),{cache:'no-store',signal:c.signal})
-     .then(r=>r.ok?r.json():null).then(v=>{if(!c.signal.aborted)setBrand(v)}).catch(()=>{});
+     .then(r=>r.ok?r.json():null).then(v=>{if(!c.signal.aborted)setBrand(v?{...v,scope:brandUnit}:null)}).catch(()=>{});
     return()=>c.abort();
   },[hotel,brandUnit,organization]);
-  const display=hotel?brand:null;
+  const display=hotel&&brand?.scope===brandUnit?brand:null;
+  const unitLabel=units.find(u=>u.id===brandUnit)?.nome;
+  const titleName=display?.name?.trim()||(hotel&&unitLabel)||organization?.nomeFantasia;
   const commercial=hotel&&['ECO','INTEGRA'].includes(current.plan)&&['CLIENT_ADMIN','MANAGER','SUPERVISOR','OPERATOR'].includes(profile);
   const canUseChatbot = ["CLIENT_ADMIN","MANAGER","SUPERVISOR","OPERATOR"].includes(profile);
   const modules=["Dashboard",...(current?["Operação",...(!hotel||canEdit?["Indicadores","Relatórios"]:[])]:[]),...(management&&current?.family!=="GESTAO"?["Gestão"]:[]),...(canUseChatbot&&["CHATBOT_BASIC","CHATBOT_AI"].includes(chatPlan)?["Meu Chatbot"]:[]),...(hotel&&canEdit?["Cadastros"]:[]),"Configurações",...(canManageSubscription?["Central do Cliente"]:[])];
@@ -207,7 +209,7 @@ export default function PortalPage() {
   const pageAccent=themes[current?.family]||'#475569';
   const dock=licensedChat&&profile!=='VIEWER'&&<ChatDock key={`chat-dock:${identity}`} accent={pageAccent} preferences={preferences} update={update} open={chatOpen} setOpen={setChatOpen} onAlert={()=>setAlert('Nova mensagem recebida no WhatsApp.')}/> ;
   return <main className="client-shell plenium-operational" data-hotel={hotel||undefined} style={{'--accent':pageAccent,'--accent-strong':pageAccent,'--soft':'#f1f5f9','--surface':'#ffffff'}}>
-  <div className="plenium-fixed-navigation"><header className="plenium-header"><div className="client-brand"><img src={display?.logo||organization.logoUrl||"/branding/plenium-symbol.png"} alt="PLENIUM"/><div><strong>{display?.name||organization.nomeFantasia}</strong><span>{(hotel&&units.find(u=>u.id===hotelUnit)?.nome)||units.find(u=>u.principal)?.nome||(units.length===1?(units[0].nome||units[0].name):null)||"Unidade não definida"} · {initialSession?.user?.displayName||profile}</span></div></div><div className="plenium-actions">{hotel&&dock}<button className="ghost-button" onClick={toggleFull}>{full?'Sair da tela cheia':'Tela cheia'}</button><button className="ghost-button" onClick={logout}>Sair</button></div></header>
+  <div className="plenium-fixed-navigation"><header className="plenium-header"><div className="client-brand"><img src={display?.logo||organization.logoUrl||"/branding/plenium-symbol.png"} alt="PLENIUM"/><div><strong>{titleName}</strong><span>{unitLabel&&unitLabel!==titleName?unitLabel+' · ':''}{initialSession?.user?.displayName||profile}</span></div></div><div className="plenium-actions">{hotel&&dock}<button className="ghost-button" onClick={toggleFull}>{full?'Sair da tela cheia':'Tela cheia'}</button><button className="ghost-button" onClick={logout}>Sair</button></div></header>
   <nav className="plenium-tabs" aria-label="Ambientes contratados">{environments.map(p=><button key={p.family} aria-pressed={current?.family===p.family} onClick={()=>{setFamily(p.family);chooseGuide('Dashboard');}}>PLENIUM {p.name} · {p.plan}</button>)}{!environments.length&&<span>{licenseError?'Licenciamento indisponível':licenses?'Nenhum ambiente operacional contratado':'Verificando licenças…'}</span>}</nav>
   <nav className="plenium-tabs plenium-subtabs" aria-label="Áreas disponíveis">{modules.map(item=><button key={item} aria-pressed={selected===item} onClick={()=>{chooseGuide(item);if(item==="Meu Chatbot"&&queue?.waiting>0)setActiveOption("Fila de atendimento");}}>{guideLabel(item)}
    {item==="Meu Chatbot"&&queue?.waiting>0&&<span className="plenium-queue-count" aria-label={`${queue.waiting} aguardando atendente`}>{queue.waiting}</span>}</button>)}</nav>
@@ -231,7 +233,7 @@ export default function PortalPage() {
      (selected==='Configurações'&&canEdit&&['Tipos de limpeza','Tipos de manutenção'].includes(option)))?
    <HotelWork key={option} area={['Manutenção','Tipos de manutenção'].includes(option)?'maintenance':'cleaning'}
      settings={selected==='Configurações'}
-     roomPanel={selected==='Operação'?<HotelMap mode={option} cache={hotelCache.current} unit={hotelUnit} onUnitChange={setHotelUnit}/>:null} unit={hotelUnit} onUnitChange={setHotelUnit} onSaved={()=>hotelCache.current.clear()}/>:
+     roomPanel={selected==='Operação'?<HotelMap key={JSON.stringify([identity,option,hotelUnit])} mode={option} cache={hotelCache.current} unit={hotelUnit} onUnitChange={setHotelUnit}/>:null} unit={hotelUnit} onUnitChange={setHotelUnit} onSaved={()=>hotelCache.current.clear()}/>:
    hotel&&selected==='Operação'&&option==='Ocorrências'?
    <HotelIncidents key={hotelUnit} unit={hotelUnit} onUnitChange={setHotelUnit} onSaved={()=>hotelCache.current.clear()}/>:
    commercial&&(selected==='Operação'||(canEdit&&selected==='Configurações'))&&option==='Comercial'?<Sales resume={selected==='Operação'&&pendingOffer?.org===organization.id&&pendingOffer.unit===hotelUnit?pendingOffer.number:null} resumed={()=>rememberOffer(null)} onConfigure={canEdit?(target,number)=>{if(number)rememberOffer({number,org:organization.id,unit:hotelUnit});setActiveModule('Configurações');setActiveOption(target==='Unidades'&&current.plan!=='INTEGRA'?'Dados do negócio':target)}:null} key={selected} settings={selected==='Configurações'} organization={organization} unit={hotelUnit} onUnitChange={setHotelUnit} invalidate={invalidateHotel}/>:

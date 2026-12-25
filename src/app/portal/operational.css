@@ -641,3 +641,6 @@ html:has(.plenium-operational[data-hotel]){scroll-behavior:auto}
  .plenium-operational[data-hotel] .hotel-report{row-gap:0.75rem}
  .plenium-operational[data-hotel] .hotel-report .hotel-dash-toolbar label{flex-basis:9rem}
 }
+.stay-conditions{grid-column:1/-1;display:block;width:100%;box-sizing:border-box;padding:14px 16px;margin-block:12px;border-inline-start:3px solid var(--accent,#195991);background:var(--soft,#eef4fb);border-radius:8px;line-height:1.55;overflow-wrap:break-word}
+.stay-conditions p{margin:.4rem 0}
+.hotel-stay-dates{grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr))}

@@ -4,7 +4,7 @@ export function policyText(p,showTime=true){
  if(!p)return '';
  const entry=p.entry_policy||p,exit=p.exit_policy||p;
  const title=e=>[e.label,sources[e.source]].filter(Boolean).join(' · ');
- const rule=(e,key)=>e.exceptions&&e[key]?`até ${e[key+'_minutes']} min${e.admin_required?' com autorização da gestão':''}${e[key+'_service']?' · serviço vinculado':''}`:'não permitida';
+ const rule=(e,key)=>e[key]?`até ${e[key+'_minutes']} min${e.admin_required?' com autorização da gestão':''}${e[key+'_service']?' · serviço vinculado':''}`:'não permitida';
  return [showTime&&'Entrada '+p.checkin,title(entry),showTime&&'Saída '+p.checkout,title(entry)!==title(exit)&&title(exit),
  p.cleaning_minutes!=null&&'Preparo '+p.cleaning_minutes+' min','Antecipação '+rule(entry,'early'),'Prorrogação '+rule(exit,'late'),
  entry.instructions,entry.instructions!==exit.instructions&&exit.instructions].filter(Boolean).join(' · ');
@@ -24,7 +24,7 @@ export function guestPolicy(p,showTime=true){
  const a=p.entry_policy||p,b=p.exit_policy||p;
  function terms(x,k){
   const title=k==='early'?'Entrada antecipada':'Saída tardia';
-  if(!x.exceptions||!x[k])return title+' não permitida';
+  if(!x[k])return title+' não permitida';
   const money=Number(x[k+'_value']).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
   const fee=x[k+'_service']?'consulte o estabelecimento':({fixed:money,hour:money+'/hora proporcional aos minutos',percent:x[k+'_value']+'% da '+(k==='early'?'primeira':'última')+' diária',free:'sem cobrança'})[x[k+'_mode']||'free'];
   return [title+' até '+x[k+'_minutes']+' min, sujeita a autorização',fee,x[k+'_terms']].filter(Boolean).join(' · ');
