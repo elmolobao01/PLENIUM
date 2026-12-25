@@ -656,3 +656,24 @@ html:has(.plenium-operational[data-hotel]){scroll-behavior:auto}
  .hotel-action-dialog #shift-request {display:grid;grid-template-columns:minmax(0,1fr)}
  .hotel-action-dialog:has(.stay-conditions) footer button {flex:1 1 auto;white-space:normal}
 }
+
+/* Autorizações da hospedagem */
+.hotel-action-dialog:has(.shift-summary) {
+ display: flex; flex-direction: column; max-width: 96vw; overflow-wrap: anywhere;
+}
+.hotel-action-dialog:has(.shift-summary):not([open]) {display:none}
+.hotel-action-dialog:has(.shift-summary) :is(footer,.hotel-modal-heading){flex-shrink:0}
+.hotel-action-dialog:has(.shift-summary) .hotel-action-body{display:grid;gap:14px}
+.hotel-action-dialog .shift-summary {border-inline-start:4px solid var(--hotel-accent);padding:12px}
+.hotel-action-dialog .shift-summary p {margin:6px 0}
+.hotel-action-dialog .shift-history summary {cursor:pointer;font-weight:700}
+.hotel-action-dialog .shift-history article {display:grid;gap:5px;padding:12px 0;border-bottom:1px solid #8899aa55}
+.hotel-action-dialog #shift-request {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.hotel-action-dialog #shift-request label:not(:has(input[type=checkbox])) {display:grid;gap:6px}
+.hotel-action-dialog #shift-request :is(input[type=time],textarea) {width:100%;box-sizing:border-box;min-height:42px;padding:10px 12px;font:inherit;border:1px solid #8899aa99;border-radius:9px}
+.hotel-action-dialog #shift-request textarea {resize:vertical}
+.hotel-action-dialog #shift-request .shift-amounts {background:color-mix(in srgb,var(--hotel-accent) 8%,white);color:inherit;border-inline-start:4px solid var(--hotel-accent)}
+.hotel-action-dialog:has(.shift-summary) footer [role=alert] {flex-basis:100%;background:#fff1f0;color:#86211b;padding:10px}
+.hotel-action-dialog:has(.shift-summary) footer button {min-height:42px;white-space:normal}
+.hotel-action-dialog:has(.shift-summary) footer button.shift-revoke {color:#922323;background:#fff;border:1px solid currentColor}
+.hotel-room-content .stay-conditions button.ghost-button {display:block;margin-top:8px}

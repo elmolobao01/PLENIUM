@@ -1,4 +1,4 @@
-import {addDay} from './hotel-calendar-model.mjs';
+import {addDay,calendarCell} from './hotel-calendar-model.mjs';
 export function bookingForm(today,day,booking){
  const arrival=booking?.arrival||day||today;
  return {arrival,departure:booking?.departure||addDay(arrival,1),guest:booking?.guest_id||'',nightly:'',
@@ -33,4 +33,16 @@ export function shiftState(booking,kind){
  if(!active&&((early&&!editable)||(!early&&booking.status==='reserved'))&&!history.length)return null;
  const label=early?'Check-in antecipado':'Check-out tardio';
  return {kind,slot,policy,active,editable,time,history,last,label,title:active?'Gerenciar '+label.toLowerCase():label};
+}
+
+// A diária do calendário identifica a reserva. A cotação confere as horas e a preparação.
+export function roomPeriod(room,rows,day,today,zone,calendar){
+ if(!room||!day)return {};
+ const stays=rows.filter(r=>r.room_id===room.id);
+ const cell=calendarCell(room,stays,day,today,zone);
+ const occupied=day===today&&stays.find(r=>r.status==='occupied');
+ const booking=occupied||cell.booking;
+ const state=booking?.status||cell.state;
+ const free=!booking&&(state==='available'||(!calendar&&['checkout','cleaning'].includes(state)));
+ return {booking,state,free};
 }

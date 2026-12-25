@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useId,useRef} from 'react';
 
-export default function HotelActionDialog({title,onClose,busy,children,wide=false,guard=false,footer,error}){
+export default function HotelActionDialog({title,onClose,busy,children,wide=false,guard=false,footer,error,closeLabel="Cancelar"}){
  const dirty=useRef(false);
  function close(){if(!busy&&(!guard||!dirty.current||window.confirm('Descartar alterações não salvas?')))onClose()}
  const dialog=useRef(null);
@@ -22,6 +22,6 @@ export default function HotelActionDialog({title,onClose,busy,children,wide=fals
    <button type="button" disabled={busy} onClick={close} aria-label="Fechar janela">×</button>
   </header>
   <div className="hotel-action-body" style={guard?{overflowY:'auto',maxHeight:'60dvh',minHeight:0,padding:12}:undefined}>{children}</div>
-  {guard&&<footer style={{maxHeight:'25dvh',overflowY:'auto',padding:12,borderTop:'1px solid #8899aa55',display:'flex',gap:10,alignItems:'center',flexWrap:'wrap',justifyContent:'flex-end'}}>{error&&<span role="alert">{error}</span>}{busy&&<span role="status">Processando…</span>}<button type="button" disabled={busy} className="ghost-button" onClick={close}>Cancelar</button>{footer}</footer>}
+  {guard&&<footer style={{maxHeight:'25dvh',overflowY:'auto',padding:12,borderTop:'1px solid #8899aa55',display:'flex',gap:10,alignItems:'center',flexWrap:'wrap',justifyContent:'flex-end'}}>{error&&<span role="alert">{error}</span>}{busy&&<span role="status">Processando…</span>}<button type="button" disabled={busy} className="ghost-button" onClick={close}>{closeLabel}</button>{footer}</footer>}
  </dialog>;
 }
