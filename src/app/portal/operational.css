@@ -644,3 +644,15 @@ html:has(.plenium-operational[data-hotel]){scroll-behavior:auto}
 .stay-conditions{grid-column:1/-1;display:block;width:100%;box-sizing:border-box;padding:14px 16px;margin-block:12px;border-inline-start:3px solid var(--accent,#195991);background:var(--soft,#eef4fb);border-radius:8px;line-height:1.55;overflow-wrap:break-word}
 .stay-conditions p{margin:.4rem 0}
 .hotel-stay-dates{grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr))}
+
+/* 11.2.3 — mensagens independentes das ações e revisão em telas estreitas */
+.hotel-action-dialog:has(#shift-request) footer [role=alert] {
+ flex:1 0 100%; padding:10px 12px; border-left:4px solid #b42318;
+ background:#fff1f0;color:#86211b;overflow-wrap:anywhere;
+}
+.hotel-room-content .stay-conditions p,.hotel-action-dialog .stay-conditions p {overflow-wrap:anywhere;line-height:1.5}
+.hotel-action-dialog #shift-request [role=status] {grid-column:1/-1;padding:12px;background:#eff7ff;color:#183d63}
+@media(max-width:560px) {
+ .hotel-action-dialog #shift-request {display:grid;grid-template-columns:minmax(0,1fr)}
+ .hotel-action-dialog:has(.stay-conditions) footer button {flex:1 1 auto;white-space:normal}
+}

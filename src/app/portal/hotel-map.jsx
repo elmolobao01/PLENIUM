@@ -1,5 +1,5 @@
 "use client";
-import {bookingForm,nextStay,shiftPolicy} from './hotel-booking-context.mjs';
+import {bookingForm,nextStay,shiftState,windowsForRoom} from './hotel-booking-context.mjs';
 import Hotelaria from './hotelaria';
 import HotelActionDialog from './hotel-action-dialog';
 import {RoomFeatureIcons} from './hotel-room-features';
@@ -132,10 +132,10 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  const [immediate,setImmediate]=useState(false),[editing,setEditing]=useState(null);
  const [events,setEvents]=useState([]);
  const [adjust,J]=useState(null);
+ const shiftPending=useRef(false);
  const [incident,NI]=useState(null);
  const roomDialog=useRef(null);
  const [calendarTarget,setCalendarTarget]=useState(null);
- const [calendarDirect,setCalendarDirect]=useState(false);
  const zone=data?.policy?.timezone||'America/Bahia';
  const [calendarDay,setCalendarDay]=useState(null);
  const today=data?.today||new Intl.DateTimeFormat('sv-SE',{timeZone:zone}).format(new Date());
@@ -147,9 +147,9 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
 
  useEffect(()=>{
   const dialog=roomDialog.current;
-  if(selected&&dialog&&!dialog.open&&!calendarDirect)dialog.showModal();
-  if((!selected||calendarDirect)&&dialog?.open)dialog.close();
- },[selected,!!room,calendarDirect]);
+  if(selected&&dialog&&!dialog.open)dialog.showModal();
+  if(!selected&&dialog?.open)dialog.close();
+ },[selected,!!room]);
  useEffect(()=>{
   if(!selected||!unit)return;
   const controller=new AbortController();
@@ -179,7 +179,6 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  function closeBooking(force=false){
   if(!force&&(busy||quickGuest||dirtyBooking.current&&!window.confirm('Descartar alterações da reserva?')))return;
   clearDraft();F(bookingForm(today));setReservationOpen(false);
-  if(calendarDirect&&!force){R('');setCalendarDirect(false);setCalendarTarget(null)}
  }
  function openReservation(booking=null,day=null,end=null){
   clearDraft();
@@ -193,7 +192,17 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  }
  const upcoming=nextStay(reservations,selected,today,editing);
  const shiftRow=adjust&&reservations.find(x=>x.id===adjust.reservation&&x.room_id===selected);
- const shift=shiftRow&&shiftPolicy(shiftRow);
+ const shift=shiftRow&&shiftState(shiftRow,adjust.kind);
+ const windows=windowsForRoom(room,reservations,today);
+ const [,tickHolds]=useState(0);
+ useEffect(()=>{
+  const expiry=Math.min(...(room?.holds||[]).map(h=>Date.parse(h.until_at)).filter(t=>t>Date.now()));
+  if(!Number.isFinite(expiry))return;
+  const timer=setTimeout(()=>tickHolds(v=>v+1),Math.min(2147483647,expiry-Date.now()+50));
+  return ()=>clearTimeout(timer);
+ },[room,windows.length]);
+ const when=t=>Number.isFinite(Date.parse(t))?new Date(t).toLocaleString('pt-BR',{timeZone:zone}):'Não registrado';
+ const feeMode=m=>({fixed:'Valor fixo',hour:'Valor por hora',free:'Sem cobrança',percent:'Percentual da diária'})[m]||'Não registrado';
  const guests=data?.guests||[];
  const nights=Math.max(0,(Date.parse(form.departure)-Date.parse(form.arrival))/86400000||0);
  const capacityOk=Number(form.adults)>=1&&Number(form.children)>=0&&Number(form.adults)+Number(form.children)<=Number(room?.capacity);
@@ -277,13 +286,13 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   consumeRoom.current=null;
  },[selected,unit]);
  function openAction(action){E('');setRoomAction(action);}
- async function act(action,extra={}){if(busy||serviceBusy)return;if(['reserve','quote'].includes(action)&&(!extra.arrival||!extra.departure||extra.departure<=extra.arrival||(extra.rate_override&&(extra.nightly===''||!Number.isFinite(Number(extra.nightly))||Number(extra.nightly)<0)))){E('Informe um período válido e uma diária válida.');return;}B(true);E('');const previousAt=cache?.get(unit)?.at||0;if(!action.startsWith('quote'))cache?.clear();try{if(action==='adjust_schedule'&&!extra.confirmation){
+ async function act(action,extra={}){if(busy||serviceBusy||shiftPending.current)return;if(['reserve','quote'].includes(action)&&(!extra.arrival||!extra.departure||extra.departure<=extra.arrival||(extra.rate_override&&(extra.nightly===''||!Number.isFinite(Number(extra.nightly))||Number(extra.nightly)<0)))){E('Informe um período válido e uma diária válida.');return;}B(true);E('');const previousAt=cache?.get(unit)?.at||0;if(!action.startsWith('quote'))cache?.clear();try{if(action==='adjust_schedule')shiftPending.current=true;if(action==='adjust_schedule'&&!extra.confirmation){
  const res=await fetch('/api/portal/hotelaria?kind=operations&unit='+encodeURIComponent(unit),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...extra,action,room:selected,preview:true})});
  const d=await res.json();if(!res.ok||!d.fee)throw Error(d.message||'Prévia indisponível.');
  J({...extra,review:d});return;
  }
  detailRequest.current?.abort();
- const r=await fetch('/api/portal/hotelaria?kind=operations&unit='+encodeURIComponent(unit),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...extra,action,room:selected})});const d=await r.json();if(!r.ok)throw Error(d.message);if(action.startsWith('quote')){QQ({...d,key:signature(action,extra)});return;}QQ(null);if(action==='transfer_room'&&d.destination){R(d.destination);V(v=>v+1);return;}if(action==='adjust_schedule')refreshAccount(v=>v+1);if(action==='cancel')setCancellation(null);if(d.events)setEvents(d.events);J(null);NI(null);if(action==='extend'){setRoomAction(null);setExtensionServices(items=>({...items,[extra.reservation]:[]}));}if(action==='reserve'){if(periodMode){setCalendarDirect(false);setCalendarDay(extra.arrival);setCalendarTarget(extra.edit_reservation||d.reservations?.find(b=>b.room_id===selected&&b.status==='reserved'&&b.arrival===extra.arrival&&b.departure===extra.departure&&b.guest_id===extra.guest)?.id||null);}closeBooking(true);}if(d.room?.id===selected&&Array.isArray(d.reservations)&&data?.unit===unit){const next={...data,rooms:data.rooms.map(x=>x.id===selected?d.room:x),reservations:[...data.reservations.filter(x=>x.room_id!==selected),...d.reservations]};D(next);cache?.set(unit,{data:next,at:0});}else V(v=>v+1);}catch(e){QQ(null);if(action==='reserve')setReserveResult(null);E(e.message)}finally{B(false)}}
+ const r=await fetch('/api/portal/hotelaria?kind=operations&unit='+encodeURIComponent(unit),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...extra,action,room:selected})});const d=await r.json();if(!r.ok)throw Error(d.message);if(action.startsWith('quote')){QQ({...d,key:signature(action,extra)});return;}QQ(null);if(action==='transfer_room'&&d.destination){R(d.destination);V(v=>v+1);return;}if(action==='adjust_schedule')refreshAccount(v=>v+1);if(action==='cancel')setCancellation(null);if(d.events)setEvents(d.events);J(null);NI(null);if(action==='extend'){setRoomAction(null);setExtensionServices(items=>({...items,[extra.reservation]:[]}));}if(action==='reserve'){if(periodMode){setCalendarDay(extra.arrival);setCalendarTarget(extra.edit_reservation||d.reservations?.find(b=>b.room_id===selected&&b.status==='reserved'&&b.arrival===extra.arrival&&b.departure===extra.departure&&b.guest_id===extra.guest)?.id||null);}closeBooking(true);}if(d.room?.id===selected&&Array.isArray(d.reservations)&&data?.unit===unit){const next={...data,rooms:data.rooms.map(x=>x.id===selected?d.room:x),reservations:[...data.reservations.filter(x=>x.room_id!==selected),...d.reservations]};D(next);cache?.set(unit,{data:next,at:0});}else V(v=>v+1);}catch(e){QQ(null);if(action==='adjust_schedule')J(v=>v&&({...v,review:null}));if(action==='reserve')setReserveResult(null);E(e.message)}finally{shiftPending.current=false;B(false)}}
  const button=(label,action,extra)=> <button type="button" disabled={busy} onClick={()=>act(action,extra)}>{label}</button>;
  const [accountFooter,setAccountFooter]=useState(null);
  const activeStay=room?reservations.find(booking=>booking.room_id===room.id&&booking.status==='occupied'):null;
@@ -352,15 +361,10 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  {reception&&data&&!data.writable&&<p>Seu perfil tem acesso de consulta.</p>}
  {periodMode&&data&&<HotelCalendar data={data} busy={busy} onCell={(candidate,day,cell)=>{
   E('');QQ(null);R(candidate.id);setCalendarDay(day);setCalendarTarget(cell.booking?.id||null);
-  const direct=data.writable&&!cell.blocked&&!cell.booking&&cell.state==='available';
-  setCalendarDirect(direct);
-  if(direct)openReservation(null,day);
  }}/>}
  {!reception&&!periodMode&&<HotelMapBoard data={data} states={states} selected={selected}
   onRoom={id=>{
    E('');QQ(null);R(id);
-   const candidate=rooms.find(r=>r.id===id);
-   if(referenceMap&&data.writable&&candidate?.display_state==='available'&&candidate.state==='available'&&!candidate.work?.blocked&&!blockedOn(candidate,today)&&!candidate.holds?.some(h=>h.arrival<=today&&today<h.departure)&&!reservations.some(b=>b.room_id===id&&(b.status==='occupied'||b.status==='reserved'&&b.arrival<=today&&today<b.departure)))openReservation();
   }} reference={referenceMap}
   filter={filter} onFilter={setFilter} mode={mode}/>}
  {room&&<dialog className={`hotel-guest-modal hotel-room-dialog${selectedBlocked?' hotel-blocked-dialog':''}`} ref={roomDialog} onCancel={e=>{e.preventDefault();if(!busy){R('');}}} aria-labelledby="hotel-room-dialog-title">
@@ -369,6 +373,12 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  {selectedBlocked?<BlockedRoomPanel key={`${room.id}-${calendarDay||today}`} room={room} unit={unit} day={periodMode&&calendarDay?calendarDay:today} zone={zone} events={events}/>:<>
  <section className="hotel-room-content"><p className="hotel-room-meta">{[room.category,room.occupancy_type,room.accommodation_type,room.floor].filter(Boolean).join(' · ')} · capacidade {room.capacity}</p>
  <RoomFeatureIcons items={room.room_features} details/>
+ {periodMode&&calendarDay&&<p>Dia selecionado · {localDate(calendarDay)}</p>}
+ {!!windows.length&&<aside className="stay-conditions"><strong>Próxima indisponibilidade e agenda</strong>
+ {windows.map((h,i)=><p key={h.id||i}>
+ <b>{h.until_at?'Pré-reserva vigente':'Reserva confirmada'}</b> · {localDate(h.arrival)} às {localTime(h.planned_checkin_at,zone,h.lodging_policy?.checkin||'—')} até {localDate(h.departure)} às {localTime(h.planned_checkout_at,zone,h.lodging_policy?.checkout||'—')}
+ <br/>Preparação · {h.lodging_policy?.cleaning_minutes??h.cleaning_minutes??'Não informada'} min
+ {h.until_at&&' · Retenção até '+when(h.until_at)}</p>)}</aside>}
  {error&&<p role="alert">{error}</p>}
  {room.work?.cleaning&&<p>Atividade aberta em Limpeza e Governança.</p>}
  {room.work?.inspection&&<p>Inspeção pendente.</p>}
@@ -421,7 +431,8 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  consumeRequest={b.id===activeStay?.id?consumeRequest:0} roomBusy={busy}
  onMutation={()=>{refreshAccount(value=>value+1);cache?.clear();}} onBusyChange={setServiceBusy}/>
  {b.status!=='occupied'&&b.status!=='reserved'&&stayAccount(b)}
- {data.writable&&shiftPolicy(b)&&<button type="button" className="ghost-button" disabled={busy||serviceBusy} onClick={()=>{E('');J({reservation:b.id,kind:shiftPolicy(b).kind,time:'',reason:''})}}>{shiftPolicy(b).title}</button>}
+ {data.writable&&['early','late'].map(kind=>shiftState(b,kind)).filter(Boolean).map(a=>
+ <button key={a.kind} type="button" className="ghost-button" disabled={busy||serviceBusy} onClick={()=>{E('');J({reservation:b.id,kind:a.kind,time:'',reason:'',mode:a.active||!a.editable?'inspect':'change'})}}>{a.title}</button>)}
  {b.status==='reserved'&&<div className="hotel-reservation-actions">{stayAccount(b)}{data.writable&&<><button type="button" disabled={busy||serviceBusy} onClick={()=>openReservation(b)}>Editar reserva</button>{cancellation?.reservation===b.id?<form className="hotel-cancellation-panel" onSubmit={e=>{
   e.preventDefault();
   if(cancellation.reason.trim())act('cancel',{reservation:b.id,confirmed:true,reason:cancellation.reason.trim()});
@@ -453,8 +464,8 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   </HotelActionDialog>}
   {stayAccount(activeStay,true)}
  </div>}
- {data.writable&&!selectedBlocked&&!periodMode&&roomDisplay!=='reserved'&&!reservations.some(b=>b.room_id===room.id&&b.status==='reserved'&&b.arrival<=today&&today<b.departure)&&room.state!=='occupied'&&!activeStay&&['available','checkout','cleaning'].includes(room.state)&&
- <button type="button" disabled={busy} className="primary-button" onClick={()=>openReservation()}>Reserva</button>}
+ {data.writable&&!selectedBlocked&&(periodMode?calendarDay&&!calendarTarget&&calendarCell(room,reservations.filter(b=>b.room_id===room.id),calendarDay,today,zone).state==='available':!windows.some(h=>h.until_at&&h.arrival<=today&&today<h.departure)&&roomDisplay!=='reserved'&&!reservations.some(b=>b.room_id===room.id&&b.status==='reserved'&&b.arrival<=today&&today<b.departure)&&room.state!=='occupied'&&!activeStay&&['available','checkout','cleaning'].includes(room.state))&&
+ <button type="button" disabled={busy} className="primary-button" onClick={()=>openReservation(null,periodMode?calendarDay:null)}>Reserva</button>}
 
  </>}
  </section>
@@ -464,19 +475,30 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   <button type="button" className="ghost-button" disabled={busy||serviceBusy} onClick={()=>setConsumeRequest(value=>value+1)}>Registrar consumo</button>
  </footer>}</>}
  </dialog>}
- {shift&&<HotelActionDialog guard title={shift.title+' · '+room.name} busy={busy} error={error} onClose={()=>{J(null);E('')}} footer={<button form="shift-request" className="primary-button" disabled={busy||serviceBusy}>{adjust.review?'Confirmar autorização':'Verificar disponibilidade e valor'}</button>}>
- <form id="shift-request" className="hotel-guest-fields" onSubmit={e=>{
+ {shift&&<HotelActionDialog guard title={shift.title+' · '+room.name} busy={busy} error={error} onClose={()=>{J(null);E('')}} footer={adjust.mode==='inspect'?shift.editable&&<>
+ <button type="button" disabled={busy} onClick={()=>J({...adjust,mode:'change',time:shift.time})}>Alterar autorização</button>
+ <button type="button" disabled={busy} onClick={()=>J({...adjust,mode:'cancel',time:shift.slot})}>Cancelar autorização</button></>:<button form="shift-request" className="primary-button" disabled={busy||serviceBusy}>{adjust.review?(adjust.mode==='cancel'?'Confirmar cancelamento':'Confirmar autorização'):'Verificar disponibilidade e valor'}</button>}>
+ <section className="stay-conditions">
+ <strong>Contratado · {shift.slot} · Limite de {shift.policy[shift.kind+'_minutes']} min</strong>
+ <p>{feeMode(shift.policy[shift.kind+'_mode']||'free')} · {shift.policy.admin_required?'Exige Administrador ou Gestor':'Autorização operacional'}</p>
+ {shift.active&&<><b>Autorizado · {shift.time}</b>
+ {shift.last&&<p>{(shift.last.fee||shift.last).minutes??'—'} min · Adicional vigente {((shift.last.fee||shift.last).total!=null)?money((shift.last.fee||shift.last).total):'não registrado'}<br/>{shift.last.reason} · {shift.last.operator||'Nome indisponível'} · {when(shift.last.at)}</p>}</>}
+ {!shift.editable&&<p>Entrada realizada. Autorização disponível apenas para consulta.</p>}
+ </section>
+ {!!shift.history.length&&<details><summary>Histórico das alterações ({shift.history.length})</summary>
+ {shift.history.map((h,i)=><p key={i}>{when(h.at)} · {h.operator||'Nome indisponível'} · {h.reason}<br/>{h.operation==='cancel'?'Cancelamento':'Horário'} · {localTime(h.time,zone,'—')} {h.delta!=null&&' · Ajuste '+money(h.delta)}</p>)}</details>}
+ {adjust.mode!=='inspect'&&<form id="shift-request" className="hotel-guest-fields" onSubmit={e=>{
   e.preventDefault();const {review,...request}=adjust;
   act('adjust_schedule',{...request,confirmation:review?.confirmation});
  }}>
- <p>Horário contratado · {shift.slot} · Limite de {shift.policy[shift.kind+'_minutes']} min</p>
- <p>{({fixed:'Valor fixo',hour:'Valor por hora',free:'Sem cobrança',percent:'Percentual da diária'})[shift.policy[shift.kind+'_mode']||'free']} · {shift.policy.admin_required?'Exige Administrador ou Gestor':'Autorização operacional'}</p>
- <label>Novo horário<input type="time" required disabled={busy} value={adjust.time} onChange={e=>{E('');J({...adjust,time:e.target.value,review:null})}}/></label>
+ <label>{adjust.mode==='cancel'?'Restabelecer horário contratado':'Novo horário'}<input type="time" required disabled={busy||adjust.mode==='cancel'} value={adjust.time} onChange={e=>{E('');J({...adjust,time:e.target.value,review:null})}}/></label>
  <label>Justificativa<input required maxLength={500} disabled={busy} value={adjust.reason} onChange={e=>{E('');J({...adjust,reason:e.target.value,review:null})}}/></label>
- {shift.policy.exceptions&&<label><input type="checkbox" checked={!!adjust.exceptional} disabled={busy} onChange={e=>J({...adjust,exceptional:e.target.checked,review:null})}/> Solicitar exceção à gestão</label>}
+ {shift.policy.exceptions&&adjust.mode!=='cancel'&&<label><input type="checkbox" checked={!!adjust.exceptional} disabled={busy} onChange={e=>J({...adjust,exceptional:e.target.checked,review:null})}/> Solicitar exceção à gestão</label>}
  {adjust.review&&<div role="status"><strong>Disponibilidade verificada · {adjust.review.fee.minutes} min · {money(adjust.review.fee.total)}</strong>
- <p>{adjust.review.fee.terms} {adjust.review.fee.base!=null&&'Base '+money(adjust.review.fee.base)} {adjust.review.previous>0&&'Estorno '+money(adjust.review.previous)}</p></div>}
- </form></HotelActionDialog>}
+ <p>Anterior {money(adjust.review.previous)} · Ajuste na conta {money(adjust.review.delta)}</p>
+ <p>{adjust.review.fee.terms} {adjust.review.fee.base!=null&&'Base '+money(adjust.review.fee.base)}</p>
+ {adjust.review.delta<0&&<p>Os pagamentos serão preservados. Não haverá devolução automática.</p>}</div>}
+ </form>}</HotelActionDialog>}
  {room&&reservationOpen&&<dialog key={revision.current} className="hotel-guest-modal hotel-reservation-modal" ref={reservationDialog} onCancel={e=>{
   e.preventDefault();if(!busy&&!quickGuest){closeBooking();}
  }}>
@@ -498,7 +520,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   <p>Selecione para consultar o período informado. A troca inicia outra reserva.</p>
   {rooms.filter(r=>r.id!==selected&&Number(r.capacity)>=Number(form.adults)+Number(form.children)&&!r.work?.blocked).map(r=><button type="button" className="ghost-button" key={r.id} disabled={busy} onClick={()=>{
    if(dirtyBooking.current&&!confirm('Trocar acomodação e manter apenas as datas?'))return;
-   R(r.id);openReservation(null,form.arrival,form.departure);
+   if(periodMode){setCalendarDay(form.arrival);setCalendarTarget(null)}R(r.id);openReservation(null,form.arrival,form.departure);
   }}>{r.name} · {r.category}</button>)}</details>}
   <section><h4>Dados da hospedagem</h4>
    <small>{selectedOffer?.lodging_policy&&!override?policyText(selectedOffer.lodging_policy):'Confira os horários na cotação.'}</small>

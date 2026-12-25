@@ -19,6 +19,12 @@ export function ServiceItems({services,items,onChange}) {
 }
 
 export function ServiceLines({lines}) {
+ if(lines?.some(l=>l.classification==='schedule'))return <>
+  <ServiceLines lines={lines.filter(l=>l.classification!=='schedule')}/>
+  <section><h4>Ajustes de horário</h4>
+  {lines.filter(l=>l.classification==='schedule').map((line,i)=><p key={line.id||i}>{line.name} · {money(line.total)} {line.cancellation?'· Estornado':''}</p>)}
+  </section>
+ </>;
  if(!lines?.length)return null;
  return <div><h4>Serviços e consumos</h4><div className="hotel-table-scroll"><table>
   <thead><tr><th>Serviço</th><th>Data</th><th>Quantidade cobrada</th><th>Original</th><th>Descontos</th><th>Acréscimos</th><th>Total</th></tr></thead>
@@ -49,7 +55,7 @@ export function StayServices({url,room,reservation,services,writable,canReverse,
   const readVersion=version.current;
   post('service_history',{}).then(data=>{if(live&&readVersion===version.current)setStatement(data)}).catch(e=>{if(live&&readVersion===version.current)setError(e.message)});
   return()=>{live=false};
- },[open,url,room,reservation.id,reservation.departure]);
+ },[open,url,room,reservation.id,reservation.departure,reservation.planned_checkin_at,reservation.planned_checkout_at]);
  async function commit(action,payload){
   if(busy||roomBusy)return;
   version.current++;
@@ -64,6 +70,7 @@ export function StayServices({url,room,reservation,services,writable,canReverse,
  const entries=statement?.entries||[];
  const lines=entries.map(r=>({...r.snapshot,id:r.id,cancellation:r.cancellation}));
  const totals=statement?.summary;
+ const shifts=entries.reduce((sum,e)=>sum+(!e.cancellation&&e.snapshot?.classification==='schedule'?Math.round(Number(e.snapshot.total)*100):0),0)/100;
  function change(key,value){requestId.current=null;setItem(i=>({...i,[key]:value}));}
  const consumptionForm=<form className="hotel-guest-fields" onSubmit={e=>{
    e.preventDefault();requestId.current??=crypto.randomUUID();commit('consume',{request_id:requestId.current,service:item});
@@ -84,7 +91,7 @@ export function StayServices({url,room,reservation,services,writable,canReverse,
   {error&&<p role="alert">{error}</p>}
   {open&&!statement&&!error&&<p role="status">Carregando consumos…</p>}
   {totals&&<dl className="hotel-stay-statement">
-   {[['Hospedagem',totals.lodging],['Serviços e adicionais',totals.services],['Descontos',totals.service_discount],
+   {[['Hospedagem',totals.lodging],['Produtos e serviços',Number(totals.services)-shifts],['Adicionais de horário',shifts],['Descontos',totals.service_discount],
     ['Acréscimos',totals.service_surcharge],['Total',totals.total]].map(([label,value])=><div key={label}>
     <dt>{label}</dt><dd>{money(value)}</dd>
    </div>)}
