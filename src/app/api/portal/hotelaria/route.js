@@ -620,6 +620,8 @@ async function execute(request, mark) {
       if(request.method!=='GET'){
         const actions=['room_detail','quote_options','quote','reserve','cancel','checkin','checkout','quote_extension','extend','transfer_room','adjust_schedule','initialize','cleaning','release','service_history','consume','reverse_service','room_incident','maintenance_progress','resolve_incident'];
         if(!actions.includes(b.action))return reply({message:'Ação indisponível no portal.'},403);
+        if(['quote_options','quote','reserve'].includes(b.action)&&['offer','offer_number','offer_id','offerId','budget_id','proposal_id','approved_policy','commercial_id'].some(k=>b[k]!=null))
+          return reply({message:'Utilize a conversão de orçamento no Comercial.'},400);
         if(b.action==='cancel'&&(b.confirmed!==true||typeof b.reason!=='string'||!b.reason.trim()||b.reason.length>500))
           return reply({message:'Confirme e justifique o cancelamento.'},400);
         if(['room','reservation','edit_reservation','destination','entry','guest'].some(k=>b[k]!=null&&b[k]!==''&&!uuid(b[k])))
