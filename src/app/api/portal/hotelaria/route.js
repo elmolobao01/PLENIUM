@@ -655,6 +655,14 @@ async function execute(request, mark) {
         const {balance}=await account.json();
         if(!/^[0]+([.]0+)?$/.test(String(balance)))return reply({message:'Confira o saldo devedor antes do check-out.'},409);
       }
+      delete b._operator;
+      if(b.action==='reserve'&&b.immediate===true)b._operator=(await directory([user.id])).get(user.id)||null;
+      if(b.action==='adjust_schedule'){
+        if(!['early','late'].includes(b.kind)||typeof b.reason!=='string'||!b.reason.trim()||b.reason.length>500||
+          !/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time)||b.preview!==true&&!/^[a-f0-9]{32}$/.test(b.confirmation))
+          return reply({message:'Informe horário e justificativa e confira o valor antes de confirmar.'},400);
+        b._operator=(await directory([user.id])).get(user.id)||null;
+      }
       const transfer=b.action==='transfer_room';
       const rpc=transfer?'nexus_hotel_transfer_room':'nexus_hotel_operate';
       const args={p_org:profiles[0].organization_id,p_unit:unit,p_actor:user.id,p_data:b};
@@ -670,12 +678,20 @@ async function execute(request, mark) {
         const adjusted=withFloors(list,stored,floors);
         if(b.action)d.room=adjusted[0];else{
           d.rooms=adjusted;
-          if(['ECO','INTEGRA'].includes(license.plan)&&units.some(u=>u.id===unit)){
-            const res=await fetch(base+'/rest/v1/rpc/nexus_hotel_holds',{method:'POST',cache:'no-store',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_org:context.organization_id,p_unit:unit})});
-            if(!res.ok)return reply({message:'Falha ao consultar pré-reservas. Confira a migração 11.1.3.'},409);
-            const holds=await res.json();
-            for(const room of d.rooms)room.holds=holds.filter(h=>h.room===room.id).map(({arrival,departure,until_at})=>({arrival,departure,until_at}));
-          }
+        }
+      }
+      if((d.room||d.rooms)&&['ECO','INTEGRA'].includes(license.plan)&&units.some(u=>u.id===unit)){
+        const res=await fetch(base+'/rest/v1/rpc/nexus_hotel_hold_windows',{method:'POST',cache:'no-store',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({o:context.organization_id,u:unit})});
+        if(res.ok){
+          const holds=await res.json();
+          for(const room of d.room?[d.room]:d.rooms)room.holds=holds.filter(h=>h.room===room.id);
+        }else if(!b.action||b.action==='room_detail')return reply({message:'Falha ao consultar pré-reservas. Confira a migração 11.2.3.'},409);
+      }
+      if(b.action==='room_detail'&&Array.isArray(d.reservations)){
+        const history=d.reservations.flatMap(x=>x.schedule_authorizations||[]);
+        if(history.some(h=>!h.operator&&h.actor)){
+          const names=await directory(history.map(h=>h.actor));
+          for(const h of history)if(!h.operator)h.operator=names.get(h.actor)||null;
         }
       }
       return reply({...d,units,writable,unit,rateOverride:manageCatalog,canReverseService:['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role)});
