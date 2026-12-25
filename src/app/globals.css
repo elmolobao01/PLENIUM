@@ -2961,3 +2961,17 @@ body { margin: 0; }
 .root2-content:has(.root-chatbots [aria-label="Central de atendimento"]) {
   padding-block: 10px 8px;
 }
+
+/* Controles de seleção não herdam as dimensões de campos de texto. */
+html body input:is([type="checkbox"],[type="radio"]) {
+  width:18px!important; height:18px!important; min-width:18px!important; min-height:18px!important;
+  max-width:18px!important; max-height:18px!important; flex:0 0 18px!important;
+  margin:0!important; padding:0!important; vertical-align:middle; justify-self:start;
+  accent-color:var(--accent,var(--primary,#1658ad)); cursor:pointer;
+}
+html body :is(label, label>span):has(>input:is([type="checkbox"],[type="radio"])) {
+ display:flex!important; align-items:center!important; justify-content:flex-start!important;
+ flex-direction:row!important; gap:9px!important; text-align:left!important; min-height:36px; cursor:pointer;
+}
+html body input:is([type="checkbox"],[type="radio"]):focus-visible{outline:2px solid var(--accent,#1658ad);outline-offset:3px}
+html body input:is([type="checkbox"],[type="radio"]):disabled{cursor:not-allowed;opacity:.65}
