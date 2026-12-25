@@ -43,7 +43,8 @@ export function RoomFeatureFields({catalog,items=[],onChange}){
  </details>;
 }
 
-export default function RoomFeatureCatalog({readCache,onSaved}){
+import Dialog from './hotel-action-dialog';
+export default function RoomFeatureCatalog({readCache,onSaved}){ const [editing,O]=useState(false);
  const [unit,setUnit]=useState(''),[data,setData]=useState({units:[],items:[]});
  const [form,setForm]=useState(blank),[revision,refresh]=useState(0);
  const [busy,setBusy]=useState(true),[message,setMessage]=useState('');
@@ -76,7 +77,7 @@ export default function RoomFeatureCatalog({readCache,onSaved}){
    const result=await response.json();
    if(!response.ok)throw Error(result.message);
    setForm(blank);
-   setMessage('Item salvo.');
+   O(false);setMessage('Item salvo.');
    onSaved?.('catalog');
    refresh(value=>value+1);
   }catch(error){setMessage(error.message);setBusy(false);}
@@ -93,7 +94,8 @@ export default function RoomFeatureCatalog({readCache,onSaved}){
   </select></label>
   {busy&&<p role="status">Carregando…</p>}
   {message&&<p role="status">{message}</p>}
-  {scope&&data.writable&&<form onSubmit={save} className="hotel-guest-toolbar">
+  {scope&&data.writable&&<button className="primary-button" onClick={()=>{setForm(blank);setMessage('');O(true)}}>Novo item</button>}
+ {editing&&<Dialog guard busy={busy} error={message} title={form.id?'Editar item':'Novo item'} onClose={()=>O(false)} footer={<button className="primary-button" form="feature-editor" disabled={busy}>Salvar item</button>}><form id="feature-editor" onSubmit={save} className="hotel-guest-toolbar">
    {!form.id&&<label>Sugestão<select value="" onChange={e=>{
     const name=e.target.value;if(name)setForm({name,icon:Object.keys(icons).find(k=>icons[k][1]===name)||'bed'});
    }}><option value="">Selecione</option>{examples.map(name=><option key={name}>{name}</option>)}</select></label>}
@@ -101,13 +103,12 @@ export default function RoomFeatureCatalog({readCache,onSaved}){
    <label>Ícone<select value={form.icon} onChange={e=>setForm({...form,icon:e.target.value})}>
     {Object.entries(icons).map(([key,[glyph,label]])=><option key={key} value={key}>{glyph} {label}</option>)}
    </select></label>
-   <button className="primary-button" disabled={busy}>{form.id?'Salvar edição':'Cadastrar item'}</button>
-   {form.id&&<button type="button" className="ghost-button" disabled={busy} onClick={()=>setForm(blank)}>Cancelar</button>}
-  </form>}
+   
+  </form></Dialog>}
   {scope&&<div className="activity-list hotel-records">
    {data.items?.map(item=><div key={item.id}>
     <RoomFeatureIcons items={[item]} details/>
-    {data.writable&&<button className="ghost-button" disabled={busy} onClick={()=>setForm(item)}>Editar</button>}
+    {data.writable&&<button className="ghost-button" disabled={busy} onClick={()=>{setForm(item);setMessage('');O(true)}}>Editar</button>}
    </div>)}
   </div>}
  </section>;

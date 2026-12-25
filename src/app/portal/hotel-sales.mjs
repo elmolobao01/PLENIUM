@@ -1,4 +1,4 @@
-import {policyText} from './hotel-stay-policy.mjs';
+import {guestPolicy} from './hotel-stay-policy.mjs';
 export const statuses={draft:'Rascunho',waiting:'Aguardando resposta',negotiating:'Em negociação',approved:'Aprovado',declined:'Recusado',expired:'Expirado',converted:'Convertido em reserva',cancelled:'Cancelado'};
 export const actions={draft:['waiting','cancelled'],waiting:['negotiating','approved','declined','cancelled'],negotiating:['waiting','approved','declined','cancelled'],approved:['negotiating','cancelled']};
 export const money=v=>v==null?'—':Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -18,7 +18,7 @@ export function summary(rows,now){
 export function revise(s){
  const {name,guest,phone,email,arrival,departure,adults,children,payment,cancel,notes,contacts,valid}=s;
  return {name,guest:guest||'',phone,email,arrival,departure,adults,children,payment,cancel,notes,contacts,valid,
-  options:s.options.map(o=>({room:o.input.room,daily_variant:o.variantId,service_items:o.input.service_items,terms:o.terms,manual:o.input.rate_override,nightly:o.input.nightly,reason:o.input.override_reason}))};
+  options:s.options.map(o=>({room:o.input.room,early_at:o.input.early_at,late_at:o.input.late_at,schedule_reason:o.input.schedule_reason,daily_variant:o.variantId,service_items:o.input.service_items,terms:o.terms,manual:o.input.rate_override,nightly:o.input.nightly,reason:o.input.override_reason}))};
 }
 export const publicText=v=>String(v??'').replace(/(?:id:|row:)?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi,'').replace(/Responsável sem nome cadastrado/g,'Autoria histórica indisponível').trim();
 export function depositInfo(doc,amount){
@@ -54,14 +54,20 @@ export function lines(doc){
   const r=o.room,q=o.quote||o;
   add(voucher?'Acomodação':'Alternativa '+(i+1)+(doc.approved===i?' · aprovada':''),join(r.name,r.type,r.category,r.occupancy,o.variant||q.nights?.[0]?.daily_name,q.package_name));
   const policy=voucher?d.policy:q.lodging_policy;
-  if(policy?.entry_policy)add('Condições da hospedagem',policyText(policy,!voucher));
+  if(policy?.checkin)add('Condições da hospedagem',guestPolicy({...policy,checkin:o.input?.early_at||policy.checkin,checkout:o.input?.late_at||policy.checkout},!voucher));
   if(q.nights?.length)rows.push(['Data','Tarifa e período','Base','Ajustes','Diária']);
   for(const n of q.nights||[]){
    const adjustments=join(...(n.rules||[]).map(x=>join(x.name||x.config?.type,money(x.amount))),n.package_adjustment&&'Pacote '+money(n.package_adjustment));
    rows.push([day(n.date),publicText(join(n.tariff_name||n.daily_name,n.period_name))||'—',money(n.base??n.amount),publicText(adjustments)||'—',money(n.amount)]);
   }
-  const included=[...new Set((q.nights||[]).flatMap(n=>[...(n.services||[]),...(n.package_services||[])]).map(s=>s.name))];
-  if(included.length)add('Incluídos',included.join(', '));
+  const nights=q.nights||[],included=new Map();
+  for(const n of nights){
+   for(const x of [...(n.services||[]),...(n.package_services||[])]){
+    if(!x?.name)continue;
+    const days=included.get(x.name)||new Set();days.add(n);included.set(x.name,days);
+   }
+  }
+  for(const [name,days] of included)add('Incluídos',name+(days.size===nights.length?'':' · '+[...days].map(n=>day(n.date)).join(', ')));
   for(const l of q.service_lines||[])add(l.name,join('Quantidade '+(l.charged_quantity??l.quantity),money(l.total)));
   if(o.terms)add('Condições',o.terms);
   if(o.input?.rate_override){add('Hospedagem de referência',money(o.base));add('Diária autorizada',money(o.input.nightly));const diff=Number(q.total)-Number(o.base);if(diff)add(diff<0?'Desconto autorizado':'Acréscimo autorizado',money(Math.abs(diff)));}

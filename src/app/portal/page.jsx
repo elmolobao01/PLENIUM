@@ -187,7 +187,7 @@ export default function PortalPage() {
             .then((r) => r.ok ? r.json() : null)
             .then((ctx) => {
               if (!active || !ctx?.organization) return;
-              setOrganization({ id: ctx.organization.id, nomeFantasia: ctx.organization.settings?.hotel_name||ctx.organization.name, razaoSocial: ctx.organization.legal_name || ctx.organization.name, segmento: ctx.organization.segment, logoUrl: ctx.organization.logo_url || null, contatos: { email: ctx.organization.email, telefone: ctx.organization.phone }, configuracoes: ctx.organization.settings || {} });
+              setOrganization({ id: ctx.organization.id, nomeFantasia: ctx.organization.settings?.hotel_name||ctx.organization.trade_name||ctx.organization.name, razaoSocial: ctx.organization.legal_name || ctx.organization.name, segmento: ctx.organization.segment, logoUrl: ctx.organization.logo_url || null, contatos: { email: ctx.organization.email, telefone: ctx.organization.phone }, configuracoes: ctx.organization.settings || {} });
               if (ctx.units) setUnits(ctx.units.map((u) => ({ id: u.id, nome: u.name, principal: u.is_main })));
             })
             .catch(() => {});

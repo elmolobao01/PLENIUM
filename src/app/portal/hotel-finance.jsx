@@ -21,8 +21,9 @@ async function printDocument(title,rows,reservation){
   await hotelPDF({company,title,meta:'Período contratado • '+[reservation.arrival,reservation.departure].map(d=>d?String(d).slice(0,10).split('-').reverse().join('/'):'—').join(' a '),columns:[['item','Identificação e lançamentos']],rows:rows.map(v=>[v]),name:title});
  }catch{window.alert('Não foi possível gerar o documento PDF.')}
 }
+const timeExtras=a=>(a.entries||[]).filter(e=>!e.cancellation&&e.snapshot?.classification==='schedule').reduce((c,e)=>c+Math.round(100*Number(e.snapshot.total)),0)/100;
 const financeRows=a=>[
- ['Valor contratado',a.contracted??a.summary.lodging],['Consumos adicionais',a.consumed??null],['Hospedagem',a.summary.lodging],['Produtos e serviços líquidos',a.summary.services],
+ ['Valor contratado',a.contracted??a.summary.lodging],['Consumos adicionais',a.consumed??null],['Hospedagem',a.summary.lodging],['Produtos e serviços líquidos',Number(a.summary.services)-timeExtras(a)],['Adicionais de horário',timeExtras(a)],
  ['Descontos sobre serviços',a.summary.service_discount],['Acréscimos sobre serviços',a.summary.service_surcharge],
  ['Total',a.total],['Pago',a.paid],['Saldo devedor',a.balance],['Saldo credor',a.credit]
 ];
@@ -221,9 +222,9 @@ function CashView({unit,onUnitChange,management=false}){
   </select></label>
   {error&&<p role="alert">{error}</p>}
   {management?<><label>Saídas desde<input type="date" value={since} onChange={e=>F(e.target.value)}/></label>
-   <div className="hotel-table-scroll"><table><thead><tr><th>Saída</th><th>Hospedagem</th><th>Produtos e serviços</th><th>Recebido</th><th>A receber</th><th>Crédito</th></tr></thead>
+   <div className="hotel-table-scroll"><table><thead><tr><th>Saída</th><th>Hospedagem</th><th>Produtos e serviços</th><th>Adicionais de horário</th><th>Recebido</th><th>A receber</th><th>Crédito</th></tr></thead>
     <tbody>{data?.accounts?.map(r=><tr key={r.id}><td>{r.departure?.split('-').reverse().join('/')||'—'}</td><td>{money(r.account.summary.lodging)}</td>
-     <td>{money(r.account.summary.services)}</td><td>{money(r.account.paid)}</td><td>{money(r.account.balance)}</td><td>{money(r.account.credit)}</td></tr>)}</tbody>
+     <td>{money(Number(r.account.summary.services)-timeExtras(r.account))}</td><td>{money(timeExtras(r.account))}</td><td>{money(r.account.paid)}</td><td>{money(r.account.balance)}</td><td>{money(r.account.credit)}</td></tr>)}</tbody>
    </table></div><h3>Conferência de recebimentos por forma</h3>
    <ul>{data?.reconciliation?.map(row=><li key={row.method}>
     {({cash:'Dinheiro',pix:'PIX',debit:'Débito',credit:'Crédito',transfer:'Transferência'})[row.method]||row.method}

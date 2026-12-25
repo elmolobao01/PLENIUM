@@ -148,7 +148,7 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
   if(['approve','reject'].includes(action))payload.inspection_results=inspectionResults;
   onSave(action,payload);
  }
- return <HotelActionDialog title={copy?'Duplicar '+(schedule?'programação preventiva':maintenance?'tipo de manutenção':'tipo de limpeza'):unified?order.title:action==='save_type'?(maintenance?'Tipo de manutenção':'Tipo de limpeza'):
+ return <HotelActionDialog guard={action==='save_type'||!!copy} title={copy?'Duplicar '+(schedule?'programação preventiva':maintenance?'tipo de manutenção':'tipo de limpeza'):unified?order.title:action==='save_type'?(maintenance?'Tipo de manutenção':'Tipo de limpeza'):
   action==='delete_type'?'Excluir tipo':schedule?'Programação preventiva':creating?'Nova ordem de manutenção':actions[action]} busy={busy} onClose={onClose} wide={creating||action==='save_type'}>
   <div className={"hotel-work-dialog"+(action==='save_type'?" hotel-type-editor":"")}>
   {copy&&<Origin row={copy} inactive/>}
@@ -276,7 +276,7 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
     </select></label>)}
    {preview&&<p role={preview.conflict?'alert':'status'}>{preview.message||`Duração de ${durationLabel(preview.minutes)}. Período sem conflitos identificados. A disponibilidade será validada novamente ao abrir a ordem.`}</p>}
    {error&&<p role="alert">{error}</p>}
-   <div className="hotel-action-footer"><button type="button" disabled={busy} onClick={()=>unified?setOperation(''):onClose()}>{copy?'Cancelar':'Voltar'}</button>
+   <div className="hotel-action-footer">{!copy&&action!=='save_type'&&<button type="button" disabled={busy} onClick={()=>unified?setOperation(''):onClose()}>Voltar</button>}
     <button className="primary-button" disabled={busy||checking||preview?.conflict||(action==='finish'&&incomplete)}>{copy?confirmLabel(busy):busy?'Salvando…':checking?'Consultando…':creating?(roomId&&!preview?'Verificar conflitos':'Abrir ordem de serviço'):'Confirmar'}</button></div>
   </form>}
   </div>

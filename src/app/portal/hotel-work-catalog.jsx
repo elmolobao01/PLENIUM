@@ -57,8 +57,8 @@ export function CatalogList({unit,kind,items,rooms,onChange,area,copyTier}){
     <button onClick={()=>edit({...row,remove:true})}>Excluir</button></div>
   </div>)}</div>
   {editing&&<HotelActionDialog title={editing.copy?'Duplicar '+singular[kind]:editing.remove?'Excluir cadastro':editing.id?'Editar cadastro':'Novo cadastro'}
-   busy={busy} wide onClose={()=>setEditing(null)}>
-   {editing.copy&&<Origin row={editing.copy}/>}<form className="hotel-work-dialog" onSubmit={e=>{
+   busy={busy} guard wide onClose={()=>setEditing(null)} footer={<button form="work-catalog-form" className="primary-button" disabled={busy}>{editing.copy?confirmLabel(busy):editing.remove?'Confirmar exclusão':'Salvar'}</button>}>
+   {editing.copy&&<Origin row={editing.copy}/>}<form id="work-catalog-form" className="hotel-work-dialog" onSubmit={e=>{
     e.preventDefault();
     const form=Object.fromEntries(new FormData(e.currentTarget));
     const config={...editing.config,description:form.description,group:form.group,position:Number(form.position)||0,
@@ -82,8 +82,7 @@ export function CatalogList({unit,kind,items,rooms,onChange,area,copyTier}){
      </>}
     </div>}
     {error&&<p role="alert">{error}</p>}
-    <div className="hotel-action-footer"><button type="button" disabled={busy} onClick={()=>setEditing(null)}>{editing.copy?"Cancelar":"Voltar"}</button>
-     <button className="primary-button" disabled={busy}>{editing.copy?confirmLabel(busy):editing.remove?'Confirmar exclusão':'Salvar'}</button></div>
+    
    </form>
   </HotelActionDialog>}
  </>;

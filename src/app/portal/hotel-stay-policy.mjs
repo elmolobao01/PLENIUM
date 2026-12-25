@@ -19,3 +19,15 @@ export function estimatedExpiry(now,config,entries){
  const duration=Number(config.duration)*(config.scale==='days'?24:1)*3600000;
  return duration>0?Math.min(now+duration,...entries):null;
 }
+
+export function guestPolicy(p,showTime=true){
+ const a=p.entry_policy||p,b=p.exit_policy||p;
+ function terms(x,k){
+  const title=k==='early'?'Entrada antecipada':'Saída tardia';
+  if(!x.exceptions||!x[k])return title+' não permitida';
+  const money=Number(x[k+'_value']).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+  const fee=x[k+'_service']?'consulte o estabelecimento':({fixed:money,hour:money+'/hora proporcional aos minutos',percent:x[k+'_value']+'% da '+(k==='early'?'primeira':'última')+' diária',free:'sem cobrança'})[x[k+'_mode']||'free'];
+  return [title+' até '+x[k+'_minutes']+' min, sujeita a autorização',fee,x[k+'_terms']].filter(Boolean).join(' · ');
+ }
+ return [showTime&&'Entrada '+p.checkin,showTime&&'Saída '+p.checkout,terms(a,'early'),terms(b,'late'),a.instructions,a.instructions!==b.instructions&&b.instructions].filter(Boolean).join(' · ');
+}

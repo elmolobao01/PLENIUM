@@ -1,4 +1,5 @@
 "use client";
+import Dialog from './hotel-action-dialog';
 import {useEffect,useRef,useState} from 'react';
 import {GuestPicker,QuickGuest} from './hotel-guest-quick';
 import {ServiceItems} from './hotel-services';
@@ -29,15 +30,15 @@ function Alternative({unit,data,form,o,change,remove,index,manager,onEntry}){
  },[key]);
  const offers=result?.key===key?result:null;
  const option=offers?.options?.find(x=>String(x.id)===o.daily_variant);
- const [terms,setTerms]=useState(null);
+ const [fees,setFees]=useState([]);const [terms,setTerms]=useState(null);
  const [total,setTotal]=useState(null);
  useEffect(()=>{
-  onEntry(null);setTerms(null);setTotal(null);let live=true;
+  onEntry(null);setFees([]);setTerms(null);setTotal(null);let live=true;
   if(!option||o.service_items.some(x=>!x.service_id||!Number(x.quantity))||o.manual&&(!o.nightly||!o.reason?.trim()))return;
-  const timer=setTimeout(()=>api(unit,{action:'quote',room:o.room,arrival,departure,adults,children,companions:[],service_items:o.service_items,daily_variant:o.manual?'':o.daily_variant,rate_override:!!o.manual,nightly:o.nightly,override_reason:o.reason},'operations')
-    .then(q=>{if(live){setTotal(money(q.grand_total??q.total));setTerms(q.lodging_policy);onEntry(Date.parse(q.planned_checkin_at))}}).catch(e=>live&&setTotal(e.message)),350);
+  const timer=setTimeout(()=>api(unit,{action:'quote',room:o.room,arrival,departure,adults,children,companions:[],early_at:o.early_at,late_at:o.late_at,schedule_reason:o.schedule_reason,service_items:o.service_items,daily_variant:o.manual?'':o.daily_variant,rate_override:!!o.manual,nightly:o.nightly,override_reason:o.reason},'operations')
+    .then(q=>{if(live){setFees(q.schedule_lines||[]);setTotal(money(q.grand_total??q.total));setTerms(q.lodging_policy);onEntry(Date.parse(q.planned_checkin_at))}}).catch(e=>live&&setTotal(e.message)),350);
   return()=>{live=false;clearTimeout(timer)};
- },[key,option,o.manual,o.nightly,o.reason,o.service_items]);
+ },[key,option,o.manual,o.nightly,o.reason,o.service_items,o.early_at,o.late_at,o.schedule_reason]);
  return <fieldset><legend>Alternativa {index+1}</legend>
  <div className="sales-grid"><label>Acomodação · tipo, categoria e ocupação<select required value={o.room} onChange={e=>change({room:e.target.value,daily_variant:''})}>
  <option value="">Selecione</option>{data.rooms.map(r=><option key={r.id} value={r.id} disabled={Number(adults)+Number(children)>r.capacity||r.state==='maintenance'||r.state===null||data.reservations?.some(x=>x.room_id===r.id&&['reserved','occupied'].includes(x.status)&&arrival&&departure&&x.arrival<departure&&x.departure>arrival)}>{[r.name,r.accommodation_type,r.category,r.occupancy_type].join(' · ')}</option>)}</select></label>
@@ -46,12 +47,16 @@ function Alternative({unit,data,form,o,change,remove,index,manager,onEntry}){
  {offers?.error&&<p role="alert">{offers.error}</p>}
  {offers&&!offers.error&&!offers.options?.length&&<p>{offers.issues?.join(' · ')||'Sem diária disponível.'}</p>}
  {option&&<div>{option.nights.map(n=><p key={n.date}>{day(n.date)} · {n.tariff_name||n.daily_name} · {money(n.amount)}</p>)}{option.package_name}</div>}
+ {option&&<details open={!!(o.early_at||o.late_at)}><summary>Contratar horários especiais</summary>
+ <p>Preencha apenas os horários solicitados. Confira o valor antes de emitir.</p>
+ <div className="sales-grid">{[['early_at','Entrada antecipada'],['late_at','Saída tardia']].map(([k,label])=><label key={k}>{label}<input type="time" value={o[k]||''} onChange={e=>change({[k]:e.target.value})}/></label>)}</div>
+ {(o.early_at||o.late_at)&&<label>Justificativa da autorização<input required maxLength={500} value={o.schedule_reason||''} onChange={e=>change({schedule_reason:e.target.value})}/></label>}</details>}
  <ServiceItems services={data.services||[]} items={o.service_items} onChange={service_items=>change({service_items})}/>
  {manager&&<label><span><input type="checkbox" checked={!!o.manual} onChange={e=>change({manual:e.target.checked})}/> Aplicar diária manual autorizada para desconto ou acréscimo</span></label>}
  {o.manual&&<div className="sales-grid"><label>Diária ajustada (R$)<input type="number" min="0" step=".01" required value={o.nightly??''} onChange={e=>change({nightly:e.target.value})}/></label>
  <label>Justificativa<input required maxLength={500} value={o.reason||''} onChange={e=>change({reason:e.target.value})}/></label></div>}
  <label>Condições desta alternativa<input maxLength={1000} value={o.terms||''} onChange={e=>change({terms:e.target.value})}/></label>
- {terms&&<p>{policyText(terms)}</p>}{option&&<strong className="amount">Total da alternativa · {total||'A calcular'}</strong>}
+ {fees.map(f=><p key={f.kind}>{f.name} · {f.minutes} min · {money(f.total)}</p>)}{terms&&<p>{policyText(terms)}</p>}{option&&<strong className="amount">Total da alternativa · {total||'A calcular'}</strong>}
  {remove&&<button type="button" onClick={remove}>Remover alternativa</button>}
  </fieldset>;
 }
@@ -164,7 +169,7 @@ function Workspace({resume,resumed,onConfigure,settings,unit,scope,organization,
  <div className="bar"><label>Unidade<select disabled={busy} value={unit||''} onChange={e=>select(e.target.value)}><option value="">Selecione</option>{scope.units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
  {!settings&&['Painel','Orçamentos','Vouchers'].map(t=><button key={t} disabled={busy||!unit} aria-pressed={t===tab} onClick={()=>{navigate(t);run(()=>refresh(t))}}>{t}</button>)}
  {!settings&&list&&data&&<button className="main" disabled={busy} onClick={()=>{navigate('Editar');edit({adults:1,children:0,cancel:list.config?.cancel||'',version:list.version,options:[blank()]})}}>Novo orçamento</button>}</div>
- {busy&&<p role="status">Processando…</p>}{error&&<div ref={alert} role="alert">{error}
+ {busy&&<p role="status">Processando…</p>}{tab!=='Editar'&&error&&<div ref={alert} role="alert">{error}
  {onConfigure&&['Dados do negócio','Unidades','Usuários e permissões','Política de Hospedagem','Comercial'].filter(k=>error.includes(k)).map(k=><button key={k} type="button" onClick={()=>onConfigure(k,current?.state==='draft'?current.number:null)}>Abrir {k}</button>)}</div>}{notice&&<p role="status">{notice}</p>}
  {unit&&<fieldset disabled={busy}>
  {settings&&list&&<p>{list.policy.persisted?'Horários registrados na Política de Hospedagem.':'Horários padrão. Salve a Política de Hospedagem antes de emitir.'}</p>}
@@ -180,7 +185,7 @@ function Workspace({resume,resumed,onConfigure,settings,unit,scope,organization,
  <p>Potencial pelo menor valor por orçamento aberto ou pela alternativa aprovada. Reservas pelo valor da conversão. Esses totais não representam recebimentos.</p></>}
  </>}
  {!settings&&list&&tab==='Orçamentos'&&<Center list={list} now={now} pin={pin} open={number=>run(()=>open(number))}/>}
- {tab==='Editar'&&form&&<form onInvalid={e=>E('Confira o campo '+(e.target.closest('label')?.firstChild?.textContent||'obrigatório')+'.')} onSubmit={e=>{e.preventDefault();run(()=>write('save',{form}))}}>
+ {tab==='Editar'&&form&&<Dialog guard wide title={current?'Revisar orçamento':'Novo orçamento'} busy={busy} error={error&&<>{error}{onConfigure&&['Dados do negócio','Unidades','Usuários e permissões','Política de Hospedagem','Comercial'].filter(k=>error.includes(k)).map(k=><button key={k} type="button" onClick={()=>{if(window.confirm('Abrir configuração? As alterações ainda não salvas serão descartadas.'))onConfigure(k,current?.state==='draft'?current.number:null)}}>Abrir {k}</button>)}</>} onClose={()=>current?T('Proposta'):navigate('Orçamentos')} footer={<button className="main" form="offer-editor" disabled={busy}>Calcular e salvar rascunho</button>}><form id="offer-editor" onInvalid={e=>E('Confira o campo '+(e.target.closest('label')?.firstChild?.textContent||'obrigatório')+'.')} onSubmit={e=>{e.preventDefault();run(()=>write('save',{form}))}}>
  <fieldset><legend>Identificação do cliente · {list.author||'Confira Usuários e permissões'}</legend>
  <GuestPicker unit={unit} guests={form.guest?[{id:form.guest,name:form.name}]:[]} value={form.guest||''} label="Buscar hóspede cadastrado (opcional)" onChange={id=>{if(!id)F(f=>({...f,guest:''}))}} onSelect={g=>run(async()=>{
  const {guest:x}=await api(unit,null,'guests','&guestId='+g.id);F(f=>({...f,guest:x.id,name:x.name,phone:x.phone||'',email:x.email||''}));
@@ -199,7 +204,7 @@ function Workspace({resume,resumed,onConfigure,settings,unit,scope,organization,
  <label>Política de cancelamento<textarea readOnly={!scope.manageCatalog} maxLength={1000} value={form.cancel||''} onChange={e=>F({...form,cancel:e.target.value})}/></label>
  <label>Observações<textarea maxLength={1500} value={form.notes||''} onChange={e=>F({...form,notes:e.target.value})}/></label>
  <p>{[list.brand?.name,list.contacts||'Solicite à administração a atualização dos contatos em Dados do negócio.'].filter(Boolean).join(' · ')}</p>
- <div className="bar"><button className="main">Calcular e salvar rascunho</button><button type="button" onClick={()=>current?T('Proposta'):navigate('Painel')}>Cancelar</button></div></fieldset></form>}
+ </fieldset></form></Dialog>}
  {tab==='Proposta'&&selected&&<>
  <h2>{current.code} · {current.snapshot.name} · {current.pendingUntil&&state==='approved'?'Pré-reserva · aguardando pagamento ou efetivação':statuses[state]}</h2>
  <label>Histórico de versões e situações<select value={view} onChange={e=>V(+e.target.value)}>{history.map((h,i)=><option key={h.rev} value={i}>v{h.rev} · {statuses[h.state]} · {clock(h.recorded,list.zone)} · {publicText(h.author)||'Autoria histórica indisponível'} {h.reason}{h.expired_at?' · Expirado pelo sistema em '+clock(h.expired_at,list.zone):''}</option>)}</select></label>

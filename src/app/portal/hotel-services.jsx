@@ -84,7 +84,7 @@ export function StayServices({url,room,reservation,services,writable,canReverse,
   {error&&<p role="alert">{error}</p>}
   {open&&!statement&&!error&&<p role="status">Carregando consumos…</p>}
   {totals&&<dl className="hotel-stay-statement">
-   {[['Hospedagem',totals.lodging],['Serviços',totals.services],['Descontos',totals.service_discount],
+   {[['Hospedagem',totals.lodging],['Serviços e adicionais',totals.services],['Descontos',totals.service_discount],
     ['Acréscimos',totals.service_surcharge],['Total',totals.total]].map(([label,value])=><div key={label}>
     <dt>{label}</dt><dd>{money(value)}</dd>
    </div>)}
@@ -92,8 +92,8 @@ export function StayServices({url,room,reservation,services,writable,canReverse,
   <ServiceLines lines={lines}/>
   {statement&&entries.length===0&&<p>Nenhum consumo registrado.</p>}
   {entries.length>0&&<ul>{entries.map(entry=><li key={entry.id}>
-   {entry.snapshot.name} · {entry.origin==='reservation'?'Contratado':'Consumido'} · {new Date(entry.created_at).toLocaleString('pt-BR')}
-   {entry.cancellation?` · Estorno: ${entry.cancellation.reason}`:canReverse&&['reserved','occupied'].includes(reservation.status)&&
+   {entry.snapshot.name} · {entry.snapshot.classification==='schedule'?'Cobrança adicional':entry.origin==='reservation'?'Contratado':'Consumido'} · {new Date(entry.created_at).toLocaleString('pt-BR')}
+   {entry.cancellation?` · Estorno: ${entry.cancellation.reason}`:entry.snapshot.classification==='schedule'?' · Ajuste pelo horário da reserva':canReverse&&['reserved','occupied'].includes(reservation.status)&&
     <button type="button" disabled={busy} onClick={()=>setReversal(entry.id)}>Estornar {entry.snapshot.name}</button>}
   </li>)}</ul>}
   {reversal&&<form onSubmit={e=>{e.preventDefault();commit('reverse_service',{entry:reversal,reason})}}>
