@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { GET } from "../src/app/api/cron/chatbot-teams/route.js";
-import { authenticatedDisplayName } from "../src/lib/auth/display-name.mjs";
-import { teamAction } from "../src/lib/chatbot/team-api.mjs";
-import { drainHandoffAcks } from "../src/lib/chatbot/handoff-ack.mjs";
+import { GET } from "../../app/api/cron/chatbot-teams/route.js";
+import { authenticatedDisplayName } from "../../lib/auth/display-name.mjs";
+import { teamAction } from "../../lib/chatbot/team-api.mjs";
+import { drainHandoffAcks } from "../../lib/chatbot/handoff-ack.mjs";
 
 test("nome do perfil e metadados sem nome fictício", () => {
   assert.equal(
