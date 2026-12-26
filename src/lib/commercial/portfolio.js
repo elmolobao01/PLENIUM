@@ -1,6 +1,7 @@
 // Commercial matrix: proposed scope, not a claim of deployed functionality.
 const make=(id,name,color,prices,core,eco,integra,limits={})=>({id,name,color,prices,levels:['CORE','ECO','INTEGRA'],features:[core.split('|'),eco.split('|'),integra.split('|')].map(list=>id==='HOTELARIA'?list.filter(Boolean):list),limits});
 export const portfolio=[
+make('RESERVAS','Reservas','#18554c',[89.9,179.9,329.9],'Agenda online|Disponibilidade|Pré-reservas|Pix direto','Link de cartão|Histórico por canal','Múltiplas unidades',{unidades:[1,1,10],quartos:[15,40,100],usuarios:[3,10,null]}),
 make('GESTAO','Gestão','#17334b',[119.9,199.9,349.9],'Contas a pagar e receber|Fluxo de caixa|Receitas e despesas|Cadastro de colaboradores|Documentação funcional|Fornecedores|Contratos|Gestão documental|Inventário patrimonial|Licenças e alvarás|Agenda de obrigações|Relatórios administrativos','Centros de custos|Conciliação financeira|Orçamento|DRE gerencial|Jornada e benefícios|Compras e cotações|Ordens de serviço|Manutenção preventiva|Alertas regulatórios|Metas e indicadores','Projeções financeiras|Rentabilidade por unidade|Governança e auditoria|Gestão de riscos|Planejamento estratégico|Consolidação multiunidade|Painéis executivos'),
 // A lista operacional é cumulativa. A capacidade contratual continua por nível.
 {
@@ -95,7 +96,7 @@ export const money=n=>Number(n).toLocaleString('pt-BR',{style:'currency',currenc
 export const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 export function recommend(p,quantities,needs){return p.levels.findIndex((_,i)=>Object.entries(p.limits).every(([k,limits])=>{const v=Number(quantities[k]);return Number.isInteger(v)&&v>=1&&limits[i]!=null&&v<=limits[i]})&&needs.every(n=>p.features.slice(0,i+1).flat().includes(n)));}
 export function liveOffers(rows){return offers.flatMap(o=>{const matches=rows.filter(r=>r.code===o.code&&r.active===true&&r.standalone===o.standalone&&Number(r.monthly_price)>0);return matches.length===1?[{...o,price:Number(matches[0].monthly_price)}]:[]});}
-export function eligible(o,selected){return !o.requires||selected.some(x=>x.family===o.requires&&x.standalone);}
+export function eligible(o,selected){if(o.code==='WEBSITE_INTEGRADO')return false;return !o.requires||selected.some(x=>x.family===o.requires&&x.standalone);}
 export function proposalText(segment,selected,profile=''){return `Olá! Vim pelo site PLENIUM. PROPOSTA PLENIUM\nSegmento: ${segment}\n${profile?profile+'\n':''}Produtos: ${selected.map(o=>o.code).join(', ')}\n${selected.map(o=>`${o.name}: ${money(o.price)}/mês`).join('\n')}\nTotal estimado: ${money(selected.reduce((s,o)=>s+o.price,0))}/mês\nGostaria de consultar ofertas e condições comerciais especiais.`;}
 
 // Uma demanda futura não pode resultar em indicação de plano como se já a atendesse.
