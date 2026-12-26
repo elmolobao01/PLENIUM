@@ -54,7 +54,7 @@ export default function Booking({slug}){
  const [dates,ready]=useState(false),[fraction,portion]=useState(50),[mode,payBy]=useState('pix');
  const payment=current?.pay;
  const locked=useRef(false),token=useRef(''),retry=useRef(null);
- const patch=d=>{setSearch({...s,...d});list(null);say('')};
+ const patch=d=>{refreshNow(0);explain("");setSearch({...s,...d});list(null);say('')};
  async function api(op,args={},signal){
  const r=await fetch('/api/reservas/'+slug,{signal,referrerPolicy:'same-origin',method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...args})});
  const x=await r.json();if(!r.ok)throw Error(x.message);return x;
@@ -67,7 +67,7 @@ export default function Booking({slug}){
  const resume=async(op='status',args={})=>{const x=await api(op,{token:token.current,...args});show(x);time(Date.now());if(x.state!=='holding')fill({});if(op!=='status')window.scrollTo(0,0)};
  const start=async()=>{
  const p=await api('open');setPage(p);ready(false);
- setSearch({arrival:p.today,departure:add(p.today,p.minStay),category:p.categories[0]?.name,adults:1,children:0,extras:[]});
+ setSearch({arrival:p.today,departure:add(p.today,p.minStay),category:'',adults:'',children:0,extras:[]});
  };
  useEffect(()=>{run(async()=>{token.current=location.hash.slice(1);if(token.current){await resume();try{setPage(await api('open'))}catch{} }else await start()})},[]);
  useEffect(()=>{if(!['holding','pending'].includes(current?.state))return;
@@ -82,7 +82,7 @@ export default function Booking({slug}){
  const [refresh,refreshNow]=useState(0),[problem,explain]=useState('');
  const nights=s?(Date.parse(s.departure)-Date.parse(s.arrival))/86400000:0;
  useEffect(()=>{
-  if(!dates||current||!s)return;
+  if(!dates||current||!s||!refresh)return;
   list(null);explain('');
   if(!cat||!Number.isInteger(s.adults)||!Number.isInteger(s.children)||s.adults<1||s.children<0||s.adults+s.children>cat.capacity){
    explain('Confira a quantidade de hóspedes e a capacidade da categoria.');return
@@ -127,27 +127,27 @@ export default function Booking({slug}){
  {!payment?.reported&&<button onClick={()=>{if(confirm('Cancelar esta solicitação e liberar a vaga?'))run(()=>resume('cancel'))}}>Cancelar solicitação</button>}</>}
  <button onClick={()=>run(()=>resume())}>Atualizar situação</button>
  {current.state!=='holding'&&<><button onClick={()=>run(async()=>{await navigator.clipboard.writeText(location.href);say('Link privado copiado.')})}>Copiar link privado</button><small>Guarde o link para acompanhar. Quem tiver acesso poderá consultar a solicitação.</small><a href={location.pathname}>Nova consulta</a></>}
- </div>:s&&!dates?<div className="start115"><WelcomeGallery categories={page.categories}/><Month page={page} api={api} choose={(arrival,departure)=>{patch({arrival,departure});ready(true);requestAnimationFrame(()=>{const panel=document.getElementById('stay116');panel?.focus({preventScroll:true});panel?.scrollIntoView({block:'start'})})}}/></div>:s?<><section className="box113 stay117" id="stay116" tabIndex={-1}>
- <div className="heading117"><h2>Sua estadia</h2><button onClick={()=>{ready(false);list(null);explain('')}}>Alterar período</button></div>
+ </div>:s&&!dates?<div className="start115"><WelcomeGallery categories={page.categories}/><Month page={page} api={api} choose={(arrival,departure)=>{patch({arrival,departure,category:'',adults:'',children:0,extras:[]});ready(true);requestAnimationFrame(()=>{const panel=document.getElementById('stay116');panel?.focus({preventScroll:true});panel?.scrollIntoView({block:'start'})})}}/></div>:s?<><section className="box113 stay117" id="stay116" tabIndex={-1}>
+ <div className="heading117"><h2>Sua estadia</h2><button onClick={()=>{refreshNow(0);ready(false);list(null);explain('')}}>Alterar período</button></div>
  <div className="period117">
  <div><small>Entrada</small><strong>{date(s.arrival)}</strong></div>
  <div><small>Saída</small><strong>{date(s.departure)}</strong></div>
  <div><small>Duração</small><strong>{nights} {nights===1?'noite':'noites'}</strong></div></div>
- <div className="guests117"><label>Categoria<select value={s.category||''} onChange={e=>patch({category:e.target.value})}>{page.categories.map(x=><option key={x.name}>{x.name}</option>)}</select></label>
- {['adults','children'].map((k,i)=><label key={k}>{i?'Crianças':'Adultos'}<input type="number" min={i?0:1} max={cat?.capacity} value={s[k]} onChange={e=>patch({[k]:e.target.value===''?'':Number(e.target.value)})}/></label>)}</div>
+ <div className="guests117"><label>Categoria<select value={s.category||''} onChange={e=>patch({category:e.target.value})}><option value="">Selecione a categoria</option>{page.categories.map(x=><option key={x.name}>{x.name}</option>)}</select></label>
+ {['adults','children'].map((k,i)=><label key={k}>{i?'Crianças':'Adultos'}<input type="number" min={i?0:1} placeholder={i?"0":"Informe"} max={cat?.capacity} value={s[k]} onChange={e=>patch({[k]:e.target.value===''?'':Number(e.target.value)})}/></label>)}</div>
  {cat&&<small>Capacidade de até {cat.capacity} pessoas{cat.description&&' · '+cat.description}</small>}
  {page.services.length>0&&<details><summary>Serviços adicionais ({s.extras.length})</summary>
  {page.services.map(x=><label key={x.id}><input type="checkbox" checked={s.extras.some(j=>j.id===x.id)} onChange={e=>patch({extras:e.target.checked?[...s.extras,{id:x.id,qty:1}]:s.extras.filter(j=>j.id!==x.id)})}/>{x.name}</label>)}</details>}
- <div className={'availability117 '+(problem?'error':result?.offers.length?'ok':result?'empty':'loading')} role="status">
+ {!refresh?<p className="availability117" role="status">{!cat?'Escolha a categoria e informe os hóspedes.':!Number.isInteger(s.adults)||s.adults<1?'Informe pelo menos um adulto.':!Number.isInteger(s.children)||s.children<0?'Confira a quantidade de crianças.':s.adults+s.children>cat.capacity?'A quantidade de hóspedes ultrapassa a capacidade desta categoria.':'Confira os dados e consulte as tarifas para o período.'}</p>:<div className={'availability117 '+(problem?'error':result?.offers.length?'ok':result?'empty':'loading')} role="status">
  {problem||(!result?'Consultando disponibilidade e tarifas…':result.offers.length?
  (result.count>0?result.count===1?'1 acomodação disponível':result.count+' acomodações disponíveis':'Há disponibilidade para o período'):
  result.state==='full'?'Sem vagas nesta categoria para o período. Tente outras datas ou outra categoria.':
  result.state==='closed'?'Período fora das condições de venda. Escolha outras datas.':
  'Nenhuma tarifa compatível. Confira a ocupação, os adicionais ou o período.')}
- </div>
- <button className="refresh117" onClick={()=>{list(null);explain('');refreshNow(n=>n+1)}}>Atualizar tarifas</button>
+ </div>}
+ <button type="button" className="go113" disabled={!cat||!Number.isInteger(s.adults)||s.adults<1||!Number.isInteger(s.children)||s.children<0||s.adults+s.children>cat.capacity||!!(refresh&&!result&&!problem)} onClick={()=>{list(null);explain('');refreshNow(n=>n+1)}}>{refresh&&!result&&!problem?'Consultando…':result?'Atualizar tarifas':'Consultar tarifas'}</button>
  </section>
- {result&&<>
+ {refresh>0&&result&&<>
  {result.offers.map(x=><article key={x.ticket.id} className="box113"><Quote q={x}/>
  <button className="go113" onClick={()=>run(async()=>{
  if(retry.current!==x){retry.current=x;token.current=crypto.randomUUID()}
