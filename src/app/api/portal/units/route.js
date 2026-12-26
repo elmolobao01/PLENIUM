@@ -43,7 +43,7 @@ export async function POST(request) {
       const actor=claims(accessToken).sub;
       const r=await fetch(URL+'/rest/v1/rpc/nexus_hotel_access_context',{method:'POST',headers,body:JSON.stringify({p_user:actor})});
       if(!r.ok)return json('Não foi possível validar os limites.',409);
-      const ctx=await r.json(),hotel=commercialScope(ctx.products||[]).find(x=>x.family==='HOTELARIA');
+      const ctx=await r.json(),hotel=commercialScope(ctx.products||[]).find(x=>['HOTELARIA','RESERVAS'].includes(x.family));
       if(hotel){
         const result=await fetch(URL+'/rest/v1/rpc/nexus_hotel_identity',{method:'POST',headers,body:JSON.stringify({p_org:organizationId,p_unit:null,p_actor:actor,p_data:{op:'create',name,code:body.code,isMain:!!body.isMain,limit:hotel.limits.unidades}})});
         const value=await result.json();
@@ -70,7 +70,7 @@ export async function PATCH(request) {
       const context=await fetch(URL+'/rest/v1/rpc/nexus_hotel_access_context',{method:'POST',headers,body:JSON.stringify({p_user:claims(accessToken).sub})});
       if(!context.ok)return json('Não foi possível conferir a unidade.',409);
       const scope=await context.json();
-      if(commercialScope(scope.products||[]).some(x=>x.family==='HOTELARIA')&&
+      if(commercialScope(scope.products||[]).some(x=>['HOTELARIA','RESERVAS'].includes(x.family))&&
         (scope.organization_id!==p.organization_id||!scope.units?.some(u=>u.id===body.unitId)))
         return json('Unidade fora do acesso ativo. Solicite a regularização à administração.',403);
     }
