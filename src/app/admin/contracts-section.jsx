@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import "./contracts.css";
+import {billingContext} from "../../lib/commercial/billing-day.mjs";
 import {priced,currentPlans,moduleCode} from "../../lib/commercial/consortium.mjs";
 
 const STATUS = [
@@ -151,11 +152,15 @@ export default function ContractsSection() {
     load();
   }, []);
 
-  const displayed=useMemo(()=>{
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Bahia'}).format(new Date());
+ const reference=form.startDate||today;
+ const {active:existing,days,first:anchor}=billingContext(contracts,form.clientId,reference);
+ const due=days.length===1?String(days[0]):form.paymentDueDay;
+ const displayed=useMemo(()=>{
  const planned=products.filter(x=>form.productIds.includes(x.id));
- const active=currentPlans(contracts,form.clientId,form.startDate);
+ const active=currentPlans(contracts,form.clientId,reference);
  return products.map(x=>priced([x],[...planned,...active])[0])
- },[products,form.productIds,contracts,form.clientId,form.startDate]);
+ },[products,form.productIds,contracts,form.clientId,reference]);
  const selectedProducts = useMemo(
     () => displayed.filter((product) => form.productIds.includes(product.id)),
     [displayed, form.productIds]
@@ -254,7 +259,7 @@ export default function ContractsSection() {
       const response = await fetch("/api/admin/contratos", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({...form,paymentDueDay:due}),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.message);
@@ -277,7 +282,7 @@ export default function ContractsSection() {
           <h2>Contratos</h2>
           <p>Produtos, vigência, recorrência e benefícios comerciais calculados em uma única operação.</p>
         </div>
-        <button className="root2-button primary" onClick={() => {setMessage("");setOpen(true);}}>
+        <button className="root2-button primary" onClick={() => {setMessage("");setForm(INITIAL);setOpen(true);}}>
           + Novo contrato
         </button>
       </section>
@@ -377,17 +382,39 @@ export default function ContractsSection() {
               {message && <p role="alert" style={{color:"#a32222"}}>{message}</p>}
               <div className="nexus-contract-form">
                 <label className="span-2"><span>Cliente *</span>
-                  <select required value={form.clientId} onChange={(event) => setForm({ ...form, clientId: event.target.value })}>
+                  <select required value={form.clientId} onChange={(event) => setForm({ ...INITIAL, clientId: event.target.value })}>
                     <option value="">Selecione</option>
                     {clients.filter(client => client.id !== "3361a9a4-dce1-48af-b5ec-2a2db2aaa6ea").map((client) => <option key={client.id} value={client.id}>{client.trade_name || client.legal_name || client.name}</option>)}
                   </select>
                 </label>
 
+                {!form.clientId?<p className="span-2 nexus-contract-hint">Escolha o cliente para consultar os contratos e adicionar produtos.</p>:<>
+                <label><span>Periodicidade *</span><select value={form.billingCycle} onChange={(event) => setCycle(event.target.value)}><option value="monthly">Mensal — cobrança individual</option><option value="annual">Anual — cobrança mensal recorrente</option></select></label>
+                {form.billingCycle === "monthly" ? (
+                  <label><span>Quantidade de meses *</span><input required type="number" min="1" max="120" value={form.durationMonths} onChange={(event) => setForm({ ...form, durationMonths: Number(event.target.value) })} /></label>
+                ) : (
+                  <label><span>Prazo anual *</span><select value={form.durationMonths} onChange={(event) => setForm({ ...form, durationMonths: Number(event.target.value) })}><option value={12}>12 meses</option><option value={24}>24 meses</option><option value={36}>36 meses</option><option value={48}>48 meses</option><option value={60}>60 meses</option></select></label>
+                )}
+
+                <label><span>Data inicial *</span><input required type="date" value={form.startDate} onChange={(event) => setForm({ ...form, startDate: event.target.value, paymentDueDay: "" })} /></label>
+                <label><span>Data final automática</span><input type="date" value={calculated.endDate} readOnly /></label>
+                <label className="span-2"><span>Dia do vencimento financeiro</span>
+                  <select required={!!anchor} disabled={days.length===1} value={due} onChange={event=>setForm({...form,paymentDueDay:event.target.value})}>
+                    <option value="">{days.length?'Selecione o dia de referência':'Não definido'}</option>
+                    {(days.length?days:Array.from({length:28},(_,i)=>i+1)).map(day=><option key={day} value={day}>Dia {day}</option>)}
+                  </select>
+                </label>
+                <div className="span-2 nexus-contract-hint" aria-live="polite">
+                  <strong>Contratos vigentes em {formatDate(reference)}</strong>
+                  {existing.map(c=><p key={c.id}>{c.number} · {c.product_names?.join(', ')||'Sem produtos identificados'} · {c.payment_due_day?'Dia '+c.payment_due_day:'Sem vencimento definido'}</p>)}
+                  {!existing.length&&<p>Nenhum contrato vigente nessa data.</p>}
+                  {days.length===1?'Vencimento herdado do primeiro contrato faturável · '+anchor.number:anchor?'Primeiro contrato sem vencimento definido. Informe o dia antes de salvar.':'Escolha o vencimento para o novo contrato.'}
+                </div>
                 <label><span>Número do contrato</span><input value="Gerado automaticamente ao salvar" readOnly aria-label="Número gerado automaticamente" /></label>
                 <label><span>Status</span><select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}>{STATUS.filter(([value]) => ["implementation","active"].includes(value)).map((status) => <option key={status[0]} value={status[0]}>{status[1]}</option>)}</select></label>
 
                 <div className="span-2 nexus-product-picker">
-                  <div className="nexus-field-title">Produtos / módulos *</div>
+                  <div className="nexus-field-title">Adicionar produtos e módulos *</div>
                   {!products.length ? <p className="nexus-contract-hint">Nenhum produto ativo. Cadastre primeiro em “Planos e módulos”.</p> : displayed.map((product) => (
                     <label key={product.id} className={`nexus-product-option ${form.productIds.includes(product.id) ? "is-selected" : ""}`}>
                       <input type="checkbox" checked={form.productIds.includes(product.id)} onChange={() => toggleProduct(product.id)} />
@@ -405,17 +432,7 @@ export default function ContractsSection() {
                   </label>
                 )}
 
-                <label><span>Periodicidade *</span><select value={form.billingCycle} onChange={(event) => setCycle(event.target.value)}><option value="monthly">Mensal — cobrança individual</option><option value="annual">Anual — cobrança mensal recorrente</option></select></label>
-                {form.billingCycle === "monthly" ? (
-                  <label><span>Quantidade de meses *</span><input required type="number" min="1" max="120" value={form.durationMonths} onChange={(event) => setForm({ ...form, durationMonths: Number(event.target.value) })} /></label>
-                ) : (
-                  <label><span>Prazo anual *</span><select value={form.durationMonths} onChange={(event) => setForm({ ...form, durationMonths: Number(event.target.value) })}><option value={12}>12 meses</option><option value={24}>24 meses</option><option value={36}>36 meses</option><option value={48}>48 meses</option><option value={60}>60 meses</option></select></label>
-                )}
 
-                <label><span>Data inicial *</span><input required type="date" value={form.startDate} onChange={(event) => setForm({ ...form, startDate: event.target.value })} /></label>
-                <label><span>Data final automática</span><input type="date" value={calculated.endDate} readOnly /></label>
-                <label><span>Dia do vencimento financeiro</span><select value={form.paymentDueDay} onChange={(event) => setForm({ ...form, paymentDueDay: event.target.value })}><option value="">Não definido</option>{Array.from({length: 28}, (_, i) => i + 1).map(day => <option key={day} value={day}>Dia {day}</option>)}</select></label>
-                <p className="nexus-contract-hint span-2">O vencimento financeiro não altera o início do contrato nem a data de renovação da franquia de mensagens.</p>
 
                 <label><span>Indicação / indicador</span><input value={form.referralName} onChange={(event) => setForm({ ...form, referralName: event.target.value })} placeholder="Nome ou referência da indicação" /></label>
                 <label><span>Desconto por indicação (%)</span><input type="number" min="0" max="10" step="0.01" value={form.referralDiscountPct} onChange={(event) => setForm({ ...form, referralDiscountPct: Number(event.target.value) })} /></label>
@@ -434,9 +451,9 @@ export default function ContractsSection() {
                 </div>
                 {calculated.requestedDiscount > DISCOUNT_CAP && <p className="span-2 nexus-contract-warning">Os benefícios somam {calculated.requestedDiscount.toFixed(2)}%, mas o teto comercial automático é de {DISCOUNT_CAP}%.</p>}
 
-                <label className="span-2"><span>Observações</span><textarea rows="3" value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} /></label>
+                <label className="span-2"><span>Observações</span><textarea rows="3" value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} /></label></>}
               </div>
-              <footer><button type="button" className="root2-button neutral" onClick={() => setOpen(false)}>Cancelar</button><button className="root2-button primary" disabled={saving}>{saving ? "Salvando…" : "Cadastrar contrato"}</button></footer>
+              <footer><button type="button" className="root2-button neutral" onClick={() => setOpen(false)}>Cancelar</button><button className="root2-button primary" disabled={saving||!form.clientId||!form.productIds.length}>{saving ? "Salvando…" : "Cadastrar contrato"}</button></footer>
             </form>
           </section>
         </div>
