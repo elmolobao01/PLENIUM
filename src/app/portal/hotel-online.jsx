@@ -1,6 +1,6 @@
 'use client';
 import {useState,useEffect} from 'react';
-import '../reservas/online.css';
+
 import {Code} from '../reservas/flow';
 import {pix} from '../../lib/direct-payment.mjs';
 const defaults={slug:'',enabled:false,published:false,auto:false,manualHold:true,showCount:false,minutes:20,discount:0,minLead:0,maxLead:365,minStay:1,maxStay:30,paymentMode:'none',plans:[],categories:[],variants:[],services:[],blocked:[],color:'#18554c'};
@@ -49,9 +49,9 @@ export default function Online({queue,unit,onUnitChange,onSaved}){
  useEffect(()=>{run()},[unit]);
  const field=(k,l,type='text')=><label key={k}>{l}{['name','slug','contacts','keyValue','city','beneficiary'].includes(k)?' *':''}<input id={'online-'+k} aria-invalid={invalid===k} type={type} value={c[k]??''} onChange={e=>patch({[k]:type==='number'?e.target.valueAsNumber:e.target.value})}/></label>;
  const check=(k,l)=><label key={k}><input type="checkbox" disabled={c.direct&&['auto','manualHold'].includes(k)} checked={!!c[k]} onChange={()=>patch({[k]:!c[k]})}/>{l}</label>;
- return <section className="on113"><div className="box113"><h2>{queue?'Pré-reservas online':'Reservas Online'}</h2><p>{data.config?.published&&data.config.enabled?'Página publicada':'Vendas públicas desativadas'}</p>
+ return <section className="on113 admin117"><div className="box113"><h2>{queue?'Pré-reservas online':'Reservas Online'}</h2><p>{data.config?.published&&data.config.enabled?'Página publicada':'Vendas públicas desativadas'}</p>
  <div className="grid113"><label>Unidade<select value={unit||''} onChange={e=>onUnitChange(e.target.value)} disabled={busy}><option value="">Selecione</option>{data.units?.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
- <button disabled={busy} onClick={()=>run()}>Atualizar solicitações</button></div>
+ <button disabled={busy} onClick={()=>run()}>{queue?'Atualizar solicitações':'Recarregar configuração'}</button></div>
  {msg&&<p role="alert">{msg}</p>}
  {data.config?.published&&data.config.enabled&&<><a target="_blank" rel="noreferrer" href={'/reservas/'+data.config.slug}>{location.origin}/reservas/{data.config.slug}</a><button onClick={()=>navigator.clipboard.writeText(location.origin+'/reservas/'+data.config.slug).then(()=>say('Link copiado.')).catch(()=>say('Copie o endereço acima.'))}>Copiar link</button><a target="_blank" rel="noreferrer" href={'https://wa.me/?text='+encodeURIComponent(location.origin+'/reservas/'+data.config.slug)}>Compartilhar no WhatsApp</a><details><summary>QR Code da página</summary><Code value={location.origin+'/reservas/'+data.config.slug}/></details></>}</div>
  {unit&&data.catalog&&<fieldset disabled={busy}>
@@ -71,10 +71,10 @@ export default function Online({queue,unit,onUnitChange,onSaved}){
  {data.stats&&<><h3>Reservas por canal · histórico</h3>{data.stats.map(x=><div key={x.unit_id+x.channel}>{data.units.find(y=>y.id===x.unit_id)?.name} · {x.channel} · {x.qty}</div>)}</>}</div>}
  {!queue&&<><div className="box113"><h3>Publicação e atendimento</h3><div className="grid113">
  {check('enabled','Ativar vendas online')}{check('published','Publicar página')}{check('auto','Confirmação automática')}{check('manualHold','Reter vaga durante a análise')}{check('showCount','Mostrar vagas restantes')}
- {field('name','Nome público')}{field('slug','Endereço após /reservas/ (letras minúsculas, números e hífen)')}{field('color','Cor principal','color')}{field('contacts','Contatos públicos')}</div>
+ </div><div className="grid113">{field('name','Nome público')}{field('slug','Endereço após /reservas/ (letras minúsculas, números e hífen)')}{field('color','Cor principal','color')}{field('contacts','Contatos públicos')}</div>
  <p>A página usa a logomarca da unidade. A análise manual precisa terminar dentro do prazo de confirmação.</p>
  <div className="grid113">{[['minutes','Prazo de confirmação (min)'],['discount','Desconto direto nas diárias (%)'],['minLead','Antecedência mínima (dias)'],['maxLead','Antecedência máxima (dias)'],['minStay','Mínimo de noites'],['maxStay','Máximo de noites']].map(([k,l])=>field(k,l,'number'))}
- <label>Pagamento<select value={c.direct?'direct':'none'} onChange={e=>patch({direct:e.target.value==='direct',auto:false,manualHold:true})}><option value="none">Sem antecipação</option><option value="direct">Pix direto · 50% ou integral</option></select></label>
+ </div></div><div className="box113"><h3>Pagamento e cancelamento</h3><div className="grid113"><label>Pagamento<select value={c.direct?'direct':'none'} onChange={e=>patch({direct:e.target.value==='direct',auto:false,manualHold:true})}><option value="none">Sem antecipação</option><option value="direct">Pix direto · 50% ou integral</option></select></label>
  {c.direct&&<><label>Tipo de chave<select value={c.keyType||''} onChange={e=>patch({keyType:e.target.value,keyValue:''})}><option value="">Selecione</option>{['email','celular','cpf','cnpj','aleatoria'].map(k=><option key={k}>{k}</option>)}</select></label>{field('keyValue','Chave Pix')}{field('beneficiary','Beneficiário')}{field('city','Cidade')}{check('card','Permitir cartão por link (ECO ou INTEGRA)')}</>}
  {['payment','cancel'].map((k,i)=><label key={k}>{i?'Política de cancelamento':'Condições de pagamento'} *<textarea id={'online-'+k} aria-invalid={invalid===k} value={c[k]||''} onChange={e=>patch({[k]:e.target.value})}/></label>)}</div>
  <p>No Pix direto, a chave fica visível ao pagador. Prefira chave aleatória. Confira cada crédito no extrato antes de aprovar. A retenção será obrigatória e a confirmação manual.</p></div>

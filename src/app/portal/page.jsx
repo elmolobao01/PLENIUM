@@ -1,4 +1,5 @@
 "use client";
+import "../reservas/online.css";
 
 const Sales=dynamic(()=>import("./hotel-sales.jsx"),{loading:HotelLoading});
 function HotelLoading(){return <section role="status" className="client-panel">Carregando Hotelaria…</section>}
