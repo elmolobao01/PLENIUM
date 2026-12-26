@@ -1,3 +1,4 @@
+import {pix,validLink} from '../../../../lib/direct-payment.mjs';
 import {businessInput} from './business.mjs';
 import {withFloors} from '../../../portal/hotel-floor.mjs';
 import {naturalRooms} from './individual.mjs';
@@ -34,17 +35,20 @@ async function execute(request, mark) {
     const profiles=[{organization_id:context.organization_id}];
     const org=encodeURIComponent(context.organization_id),role=context.role;
     const products=commercialScope(context.products);
-    const license=products.find(p=>p.family==='HOTELARIA');
+    const hotel=products.find(p=>p.family==='HOTELARIA'),online=products.find(p=>p.family==='RESERVAS');
+    const license=hotel||online;
     if(!license) return reply({message:'Hotelaria não contratada.'},403);
     const units=context.units;
     const q=new URL(request.url).searchParams;
     const kind=q.get('kind'); let unit=q.get('unit');
     if(request.method==='GET' && !unit && units.length===1) unit=units[0].id;
+    if(kind==='online'&&!online)return reply({message:'Reservas não contratado.'},403);
+    if(!hotel&&(!['online','business','guests','rooms','catalog','policy','rates','operations'].includes(kind)||q.has('copy')||q.has('duplicate')||q.has('incidents')||q.has('roomHistory')))return reply({message:'Disponível na Hotelaria.'},403);
     const table={guests:'nexus_hotel_guests',rooms:'nexus_hotel_rooms'}[kind];
     if(!['online','guests','rooms','operations','business','sales','rates','catalog','finance','policy','work','indicators','reports'].includes(kind)) return reply({message:'Cadastro inválido.'},400);
     const writable=['CLIENT_ADMIN','MANAGER','SUPERVISOR','OPERATOR'].includes(role);
     const manageCatalog=['CLIENT_ADMIN','MANAGER'].includes(role);
-    const copyTier=manageCatalog&&['ECO','INTEGRA'].includes(license.plan)?license.plan:null;
+    const copyTier=hotel&&manageCatalog&&['ECO','INTEGRA'].includes(license.plan)?license.plan:null;
     const copyScope=copyTier==='INTEGRA'?org+'.'+user.id:null;
     if(kind==='sales'&&(!writable||!['ECO','INTEGRA'].includes(license.plan)))return reply({message:'Comercial indisponível.'},403);
     if(q.has('copy'))return reply({message:'Atualize a página para duplicar pela transação atual.'},403);
@@ -77,7 +81,13 @@ async function execute(request, mark) {
     if(kind==='online'){
       if(!manageCatalog||!['GET','POST'].includes(request.method))return reply({message:'Gestão restrita.'},403);
       const data=request.method==='GET'?{op:'admin',offset:Math.max(0,Number(q.get('offset'))||0)}:await request.json();
-      if(JSON.stringify(data).length>250000||data.op==='save'&&(!Array.isArray(data.config?.categories)||data.config.categories.some(x=>x.photo&&!/^https:\/\/[^\s]+$/i.test(x.photo))))return reply({message:'Confira tamanho e fotos HTTPS.'},400);
+      if(data.op==='link'&&!validLink(data.link))return reply({message:'Use um link HTTPS individual de operadora permitida.'},400);
+      if(data.op==='save'&&data.config?.direct){
+       try{pix(data.config,1,'TESTE')}catch(e){return reply({message:e.message},400)}
+       if(data.config.card&&online.plan==='CORE')return reply({message:'Cartão disponível a partir do Reservas ECO.'},403);
+       Object.assign(data.config,{auto:false,manualHold:true});
+      }
+      if(JSON.stringify(data).length>2000000||data.op==='save'&&(!Array.isArray(data.config?.categories)||data.config.categories.some(x=>x.gallery&&(!Array.isArray(x.gallery)||x.gallery.length>3||x.gallery.some(v=>typeof v!=='string'||!/^data:image\/webp;base64,UklGR[a-zA-Z0-9+/]+=*$/.test(v)))||x.photo&&!/^https:\/\/[^\s]+$/i.test(x.photo))))return reply({message:'Confira tamanho e fotos HTTPS.'},400);
       const res=await fetch(base+'/rest/v1/rpc/nexus_hotel_online',{method:'POST',cache:'no-store',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_actor:user.id,p_unit:unit,p_slug:null,p_data:data,p_client:null})});
       const x=await res.json();
       return res.ok&&!x.error?reply({...x,units,unit}):reply({message:x.code==='23505'?'Endereço em uso.':x.code==='P0001'?x.message:'Confira disponibilidade, configuração e prazo da solicitação.'},409);
@@ -631,6 +641,7 @@ async function execute(request, mark) {
     if(kind==='operations') {
       if(request.method!=='GET' && (request.headers.get('origin')!==new URL(request.url).origin)) return reply({message:'Operação não autorizada.'},403);
       const b=request.method==='GET'?{include_checkout:q.get('history')==='1',compact_guests:q.get('compactGuests')==='1'}:await request.json();
+      if(!hotel&&request.method!=='GET'&&(!['quote','quote_options','reserve','cancel','room_detail'].includes(b.action)||b.immediate))return reply({message:'Ação exclusiva de Hotelaria.'},403);
       if(request.method!=='GET'&&!writable&&!['service_history','room_detail'].includes(b.action))
         return reply({message:'Operação não autorizada.'},403);
       if(request.method!=='GET'){
