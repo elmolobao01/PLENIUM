@@ -41,7 +41,7 @@ async function execute(request, mark) {
     const kind=q.get('kind'); let unit=q.get('unit');
     if(request.method==='GET' && !unit && units.length===1) unit=units[0].id;
     const table={guests:'nexus_hotel_guests',rooms:'nexus_hotel_rooms'}[kind];
-    if(!['guests','rooms','operations','business','sales','rates','catalog','finance','policy','work','indicators','reports'].includes(kind)) return reply({message:'Cadastro inválido.'},400);
+    if(!['online','guests','rooms','operations','business','sales','rates','catalog','finance','policy','work','indicators','reports'].includes(kind)) return reply({message:'Cadastro inválido.'},400);
     const writable=['CLIENT_ADMIN','MANAGER','SUPERVISOR','OPERATOR'].includes(role);
     const manageCatalog=['CLIENT_ADMIN','MANAGER'].includes(role);
     const copyTier=manageCatalog&&['ECO','INTEGRA'].includes(license.plan)?license.plan:null;
@@ -66,7 +66,7 @@ async function execute(request, mark) {
       const d=await r.json();
       return r.ok?reply({...d,units,limit:license.limits.unidades}):reply({message:d.code==='P0001'?d.message:'Não foi possível consultar ou salvar os dados do negócio.'},409);
     }
-    if(['rooms','rates','catalog','policy','indicators','reports'].includes(kind)&&!manageCatalog)
+    if(['online','rooms','rates','catalog','policy','indicators','reports'].includes(kind)&&!manageCatalog)
       return reply({message:'Cadastros disponíveis somente para Administrador ou Gestor.'},403);
     if(kind==='finance'&&request.method==='GET'&&q.get('unitsOnly')==='1') return reply({units});
     if(request.method==='GET'&&!unit) return reply({units,writable,limit:license.limits.quartos});
@@ -74,6 +74,14 @@ async function execute(request, mark) {
     if(request.method!=='GET'&&request.headers.get('origin')!==new URL(request.url).origin)
       return reply({message:'Origem inválida.'},403);
     if(request.method==='GET'&&!q.get('unit')&&q.get('resolveOnly')==='1'&&['reports','indicators'].includes(kind))return reply({units,unit});
+    if(kind==='online'){
+      if(!manageCatalog||!['GET','POST'].includes(request.method))return reply({message:'Gestão restrita.'},403);
+      const data=request.method==='GET'?{op:'admin',offset:Math.max(0,Number(q.get('offset'))||0)}:await request.json();
+      if(JSON.stringify(data).length>250000||data.op==='save'&&(!Array.isArray(data.config?.categories)||data.config.categories.some(x=>x.photo&&!/^https:\/\/[^\s]+$/i.test(x.photo))))return reply({message:'Confira tamanho e fotos HTTPS.'},400);
+      const res=await fetch(base+'/rest/v1/rpc/nexus_hotel_online',{method:'POST',cache:'no-store',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_actor:user.id,p_unit:unit,p_slug:null,p_data:data,p_client:null})});
+      const x=await res.json();
+      return res.ok&&!x.error?reply({...x,units,unit}):reply({message:x.code==='23505'?'Endereço em uso.':x.code==='P0001'?x.message:'Confira disponibilidade, configuração e prazo da solicitação.'},409);
+    }
     if(q.get('duplicate')==='1'){
       if(request.method!=='POST'||!copyTier||!['rooms','rates','work'].includes(kind))return reply({message:'Cópia não autorizada.'},403);
       const b=await request.json();
