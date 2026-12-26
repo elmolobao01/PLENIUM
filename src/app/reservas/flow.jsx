@@ -1,5 +1,5 @@
 'use client';
-import {useState,useEffect} from 'react';
+import {useState,useEffect,useRef} from 'react';
 import qr from 'qrcode-generator';
 const iso=d=>d.toISOString().slice(0,10);
 const shift=(day,n)=>iso(new Date(Date.parse(day)+n*86400000));
@@ -59,10 +59,25 @@ export function Month({page,api,choose}){
  {error&&!arrival&&<button type="button" onClick={()=>reload(n=>n+1)}>Atualizar disponibilidade</button>}</section>
 }
 export function Receipt({send}){
- const [proof,set]=useState(''),[error,msg]=useState('');
- return <><label>Comprovante opcional (JPG ou PNG, até 450 KB)<input type="file" accept="image/png,image/jpeg" onChange={e=>{
+ const attachment=useRef(null);
+ const [proof,set]=useState(''),[error,msg]=useState(''),[reading,busy]=useState(false);
+ return <><label>Comprovante opcional (PDF, JPG ou PNG, até 450 KB)
+ <input type="file" ref={attachment} disabled={reading} accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/png,image/jpeg" onChange={e=>{
  const f=e.target.files[0];set('');msg('');if(!f)return;
- if(f.size>450000)return msg('Escolha uma imagem menor.');
- const r=new FileReader();r.onload=()=>set(r.result);r.readAsDataURL(f)
- }}/></label>{error}<button className="go113" onClick={()=>send(proof)}>Já realizei o pagamento</button></>
+ if(!f.size||f.size>450000)return msg('Escolha um arquivo de até 450 KB.');
+ const r=new FileReader();
+ busy(true);
+ r.onload=()=>{
+ const bytes=atob(r.result.split(',')[1]);
+ const mime=bytes.startsWith('%PDF-')&&bytes.trimEnd().endsWith('%%EOF')?'application/pdf':
+ bytes.startsWith('\xff\xd8\xff')?'image/jpeg':bytes.startsWith('\x89PNG\r\n\x1a\n')?'image/png':'';
+ if(!mime)return msg('Escolha um arquivo PDF, JPG ou PNG válido.');
+ set('data:'+mime+';base64,'+r.result.split(',')[1]);
+ };
+ r.onerror=r.onabort=()=>msg('Não foi possível ler o comprovante.');
+ r.onloadend=()=>busy(false);
+ r.readAsDataURL(f)
+ }}/></label>
+ {error&&<div role="alert">{error} <button type="button" onClick={()=>{attachment.current.value='';msg('');}}>Remover anexo</button></div>}
+ <button className="go113" disabled={reading||!!error} onClick={()=>send(proof)}>{reading?'Lendo comprovante…':'Já realizei o pagamento'}</button></>
 }
