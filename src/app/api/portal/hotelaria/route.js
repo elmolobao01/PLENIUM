@@ -690,11 +690,13 @@ async function execute(request, mark) {
           d.rooms=adjusted;
         }
       }
-      if((d.room||d.rooms)&&['ECO','INTEGRA'].includes(license.plan)&&units.some(u=>u.id===unit)){
+      // A cotação devolve room como UUID. Somente os objetos do mapa recebem retenções.
+      const roomRecords=[d.room,...(Array.isArray(d.rooms)?d.rooms:[])].filter(room=>room&&typeof room==='object'&&uuid(room.id));
+      if(roomRecords.length&&['ECO','INTEGRA'].includes(license.plan)&&units.some(u=>u.id===unit)){
         const res=await fetch(base+'/rest/v1/rpc/nexus_hotel_hold_windows',{method:'POST',cache:'no-store',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({o:context.organization_id,u:unit})});
         if(res.ok){
           const holds=await res.json();
-          for(const room of d.room?[d.room]:d.rooms)room.holds=holds.filter(h=>h.room===room.id);
+          for(const room of roomRecords)room.holds=holds.filter(h=>h.room===room.id);
         }else if(!b.action||b.action==='room_detail')return reply({message:'Falha ao consultar pré-reservas. Confira a migração 11.2.3.'},409);
       }
       if(Array.isArray(d.reservations)){
