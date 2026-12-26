@@ -20,20 +20,20 @@ export async function POST(request,{params}){
  const {slug}=await params,base=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY;
  const fail=(message='Confira os dados e consulte novamente.',code=400)=>response({message},code);
  if(!base||!key)return fail('Serviço indisponível.',503);
- if(!/^[a-z0-9][a-z0-9-]{2,62}$/.test(slug)||request.headers.get('origin')!==new URL(request.url).protocol+'//'+request.headers.get('host')||!request.headers.get('content-type')?.startsWith('application/json')||Number(request.headers.get('content-length'))>630000)return fail();
+ if(!/^[a-z0-9][a-z0-9-]{2,62}$/.test(slug)||request.headers.get('origin')!==new URL(request.url).protocol+'//'+request.headers.get('host')||!request.headers.get('content-type')?.startsWith('application/json')||Number(request.headers.get('content-length'))>16384)return fail();
  const sign=x=>createHmac('sha256',process.env.ONLINE_SIGNING_KEY||key).update('online113/'+JSON.stringify(x)).digest('hex');
  const ip=request.headers.get('x-vercel-forwarded-for')||request.headers.get('x-real-ip')||'shared';
  const client=sign(['ip',ip]);
  try{
- const raw=await request.text();if(raw.length>630000)return fail();
+ const raw=await request.text();if(raw.length>16384)return fail();
  const b=JSON.parse(raw),op=b.op,d={op};
- if(!['open','calendar','search','hold','submit','report','status','cancel'].includes(op)||Object.keys(b).some(k=>!['op','search','ticket','token','accepted','ack','person','fraction','mode','proof','overview'].includes(k)))return fail();
+ if(!['open','calendar','search','hold','submit','status','cancel'].includes(op)||Object.keys(b).some(k=>!['op','search','ticket','token','accepted','ack','person','fraction','mode','overview'].includes(k)))return fail();
  if(['calendar','search','hold'].includes(op)){
  const {arrival,departure,adults,children,category,extras=[]}=b.search;
  if(![arrival,departure].every(v=>/^\d{4}-\d\d-\d\d$/.test(v))||![adults,children].every(Number.isInteger)||!text(category)||!Array.isArray(extras)||extras.length>10||extras.some(i=>!/^[-a-f0-9]{36}$/.test(i.id)||!Number.isInteger(i.qty))||new Set(extras.map(i=>i.id)).size!==extras.length)return fail();
  d.search={arrival,departure,adults,children,category,extras:extras.map(({id,qty})=>({id,qty}))};
  }
- if(['hold','submit','report','cancel','status'].includes(op)){
+ if(['hold','submit','cancel','status'].includes(op)){
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(b.token))return fail();
  d.secret=createHash('sha256').update('online113/'+slug+'/'+b.token).digest('hex');
  }
@@ -44,21 +44,6 @@ export async function POST(request,{params}){
  d.key=id;
  }
  if(op==='calendar')d.overview=b.overview===true;
- if(op==='report'){
- const proof=b.proof||'';
- if(typeof proof!=='string')return fail();
- if(proof){
- const match=/^data:(application\/pdf|image\/(?:jpeg|png));base64,([A-Za-z0-9+/]+={0,2})$/.exec(proof);
- if(!match)return fail('Escolha um comprovante PDF, JPG ou PNG.');
- const bytes=Buffer.from(match[2],'base64');
- if(bytes.length>450000||bytes.toString('base64')!==match[2])return fail('Envie um arquivo válido de até 450 KB.');
- const valid=match[1]==='application/pdf'
- ? bytes.subarray(0,5).toString('latin1')==='%PDF-'&&bytes.toString('latin1').trimEnd().endsWith('%%EOF')
- : match[1]==='image/jpeg'?bytes.subarray(0,3).toString('hex')==='ffd8ff':bytes.subarray(0,8).toString('hex')==='89504e470d0a1a0a';
- if(!valid)return fail('Comprovante inválido. Confira o arquivo PDF, JPG ou PNG.');
- }
- d.proof=proof;
- }
  if(op==='submit'){
  d.mode=b.mode;d.fraction=b.fraction;
  d.person=guest(b.person);d.accepted=b.accepted===true;d.ack=b.ack===true;
