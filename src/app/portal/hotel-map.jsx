@@ -394,12 +394,12 @@ export default function HotelMap({reservationsOnly=false,dashboard=false,onOpen,
  <section className="hotel-room-content"><p className="hotel-room-meta">{[room.category,room.occupancy_type,room.accommodation_type,room.floor].filter(Boolean).join(' · ')} · capacidade {room.capacity}</p>
  <RoomFeatureIcons items={room.room_features} details/>
  {periodMode&&calendarDay&&<p>Dia selecionado · {localDate(calendarDay)}</p>}
- {newButton&&<div className="hotel-actions"><button type="button" className="primary-button" disabled={busy||serviceBusy} onClick={()=>openReservation(null,periodMode?calendarDay:null)}>{mapMode&&hasAgenda?'Nova reserva':'Reserva'}</button></div>}
+ {newButton&&<div className="hotel-actions"><button type="button" className="primary-button" disabled={busy||serviceBusy} onClick={()=>openReservation(null,periodMode?calendarDay:null)}>{windows.some(h=>h.online)?'Nova reserva em período livre':mapMode&&hasAgenda?'Nova reserva':'Reserva'}</button></div>}
  {!!windows.length&&<aside className="stay-conditions"><strong>Agenda da acomodação</strong>
  {windows.map((h,i)=><p key={h.id||i}>
- {h===nextWindow&&<strong>Próxima indisponibilidade · </strong>}<b>{h.until_at?'Pré-reserva vigente':'Reserva confirmada'}</b> · {localDate(h.arrival)} às {localTime(h.planned_checkin_at,zone,h.lodging_policy?.checkin||'—')} até {localDate(h.departure)} às {localTime(h.planned_checkout_at,zone,h.lodging_policy?.checkout||'—')}
+ {h===nextWindow&&<strong>Próxima indisponibilidade · </strong>}<b>{h.online?['Pré-reserva online',h.online.guest,h.online.variant].filter(Boolean).join(' · '):h.until_at?'Pré-reserva vigente':'Reserva confirmada'}</b> · {localDate(h.arrival)} às {localTime(h.planned_checkin_at,zone,h.lodging_policy?.checkin||'—')} até {localDate(h.departure)} às {localTime(h.planned_checkout_at,zone,h.lodging_policy?.checkout||'—')}
  <br/>Preparação · {h.lodging_policy?.cleaning_minutes??h.cleaning_minutes??'Não informada'} min
- {h.until_at&&' · Retenção até '+when(h.until_at)}
+ {h.until_at&&' · Retenção até '+when(h.until_at)}{h.online&&<><br/>Somente consulta. A confirmação é feita em Hospedagem → Pré-reservas.</>}
  {mapMode&&period.free&&h.id&&!h.until_at&&<button type="button" className="ghost-button" disabled={busy||serviceBusy} onClick={()=>{E('');setCancellation(null);setAgendaId(h.id)}}>Consultar reserva de {localDate(h.arrival)}</button>}
  </p>)}</aside>}
  {agenda&&<button type="button" className="ghost-button" disabled={busy||serviceBusy} onClick={()=>{E('');setCancellation(null);setAgendaId(null)}}>Voltar à acomodação</button>}

@@ -49,7 +49,7 @@ export default function HotelMapBoard({data,states,selected,onRoom,filter,onFilt
   if(ordered.some((s,i)=>i>0&&conflict(ordered[i-1],s)))labels.push(['risk','Intervalo de preparação insuficiente']);
   if(next?.planned_checkin_at&&next.arrival<=horizon)labels.push(['entry','Entrada prevista · '+localTime(next.planned_checkin_at,zone)]);
   if(active?.planned_checkout_at)labels.push(['exit','Saída prevista · '+localTime(active.planned_checkout_at,zone)]);
-  for(const h of room.holds||[])if(Date.parse(h.until_at)>clock)labels.push(['pending','Pré-reserva · '+localDate(h.arrival)+' a '+localDate(h.departure)]);
+  for(const h of room.holds||[])if(Date.parse(h.until_at)>clock)labels.push(['pending',(h.online?'Pré-reserva online · '+(h.online.guest||'Solicitação em andamento')+' · ':'Pré-reserva · ')+localDate(h.arrival)+' a '+localDate(h.departure)]);
   if(room.work?.inspection)labels.push(['risk','Inspeção pendente']);
   if(room.work?.cleaning)labels.push(['risk','Atividade de limpeza']);
   if(room.work?.blocked)labels.push(['risk','Bloqueio de manutenção']);

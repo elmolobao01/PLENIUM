@@ -105,6 +105,30 @@ export default function PortalPage() {
   const canEdit = ["CLIENT_ADMIN","MANAGER"].includes(profile);
   const products=licenses||[];
   const hasOnline=products.some(p=>p.family==='RESERVAS');
+ const [notice,setNotice]=useState(null),[revision,refreshQueue]=useState(0),[reloadList,setReloadList]=useState(0);
+ const alertsEnabled=!!(hasOnline&&canEdit&&identity);
+ useEffect(()=>{
+   if(!alertsEnabled)return;
+   const controller=new AbortController();
+   let running=false;
+   async function check(){
+     if(document.hidden||running)return;
+     running=true;
+     try{
+       const res=await fetch('/api/portal/hotelaria?kind=online&alerts=1',{cache:'no-store',signal:controller.signal});
+       if(!res.ok)throw Error();
+       const {counts}=await res.json();
+       if(!controller.signal.aborted)setNotice({identity,counts});
+     }catch{if(!controller.signal.aborted)setNotice({identity,error:true})}
+     finally{running=false}
+   }
+   check();
+   const timer=setInterval(check,30000);
+   document.addEventListener('visibilitychange',check);
+   return ()=>{controller.abort();clearInterval(timer);document.removeEventListener('visibilitychange',check)};
+ },[alertsEnabled,identity,revision]);
+ const pendingUnits=alertsEnabled&&notice?.identity===identity?notice.counts||[]:[];
+ const actionCount=pendingUnits.reduce((n,a)=>n+a.payment+a.link+a.review,0);
  const sectors=products.filter(p=>p.family!=="GESTAO"&&!(p.family==='RESERVAS'&&products.some(x=>x.family==='HOTELARIA')));
   const management=products.find(p=>p.family==="GESTAO");
   const environments=sectors.length?sectors:management?[management]:[];
@@ -215,15 +239,25 @@ export default function PortalPage() {
   <div className="plenium-fixed-navigation"><header className="plenium-header"><div className="client-brand"><img src={display?.logo||organization.logoUrl||"/branding/plenium-symbol.png"} alt="PLENIUM"/><div><strong>{titleName}</strong><span>{unitLabel&&unitLabel!==titleName?unitLabel+' · ':''}{initialSession?.user?.displayName||profile}</span></div></div><div className="plenium-actions">{hotel&&dock}<button className="ghost-button" onClick={toggleFull}>{full?'Sair da tela cheia':'Tela cheia'}</button><button className="ghost-button" onClick={logout}>Sair</button></div></header>
   <nav className="plenium-tabs" aria-label="Ambientes contratados">{environments.map(p=><button key={p.family} aria-pressed={current?.family===p.family} onClick={()=>{setFamily(p.family);chooseGuide('Dashboard');}}>PLENIUM {p.name} · {p.plan}</button>)}{!environments.length&&<span>{licenseError?'Licenciamento indisponível':licenses?'Nenhum ambiente operacional contratado':'Verificando licenças…'}</span>}</nav>
   <nav className="plenium-tabs plenium-subtabs" aria-label="Áreas disponíveis">{modules.map(item=><button key={item} aria-pressed={selected===item} onClick={()=>{chooseGuide(item);if(item==="Meu Chatbot"&&queue?.waiting>0)setActiveOption("Fila de atendimento");}}>{guideLabel(item)}
+   {hotel&&item==="Operação"&&actionCount>0&&<span className="plenium-queue-count" aria-label={actionCount+' pré-reservas aguardando ação'}>{actionCount}</span>}
    {item==="Meu Chatbot"&&queue?.waiting>0&&<span className="plenium-queue-count" aria-label={`${queue.waiting} aguardando atendente`}>{queue.waiting}</span>}</button>)}</nav>
   </div><div className={`plenium-work-area${hotelMapPage?' hotel-map-standard':hotelWarmPage?' hotel-warm':''}${(selected==='Dashboard'||hotel&&selected==='Indicadores')?' dashboard-only':preferences.sidebarCollapsed?' is-collapsed':''}`}>
   {selected!=='Dashboard'&&!(hotel&&selected==='Indicadores')&&<aside className="plenium-sidebar"><button className="ghost-button plenium-sidebar-toggle" aria-expanded={!preferences.sidebarCollapsed} aria-label={preferences.sidebarCollapsed?'Expandir menu lateral':'Recolher menu lateral'} onClick={()=>update({sidebarCollapsed:!preferences.sidebarCollapsed})}>{preferences.sidebarCollapsed?'☰':'‹ Recolher menu'}</button>
-  {!preferences.sidebarCollapsed&&<nav aria-label={`Opções de ${guideLabel(selected)}`}><h2>{guideLabel(selected)}</h2>{options.map(item=><button key={item} aria-current={option===item?'page':undefined} onClick={()=>{if(hotel&&option===item)restartView(n=>n+1);setActiveOption(item)}}>{item}{item==="Fila de atendimento"&&queue?.waiting>0&&<span className="plenium-queue-count">{queue.waiting}</span>}</button>)}{!options.length&&<p>Nenhuma opção prevista.</p>}</nav>}</aside>}
+  {!preferences.sidebarCollapsed&&<nav aria-label={`Opções de ${guideLabel(selected)}`}><h2>{guideLabel(selected)}</h2>{options.map(item=><button key={item} aria-current={option===item?'page':undefined} onClick={()=>{if(hotel&&option===item)restartView(n=>n+1);setActiveOption(item)}}>{item}{item==="Pré-reservas"&&actionCount>0&&<span className="plenium-queue-count">{actionCount}</span>}{item==="Fila de atendimento"&&queue?.waiting>0&&<span className="plenium-queue-count">{queue.waiting}</span>}</button>)}{!options.length&&<p>Nenhuma opção prevista.</p>}</nav>}</aside>}
   <section className={`client-workspace${selected==="Meu Chatbot"?" plenium-inbox-workspace":""}`}><header className="client-topbar"><div><span className="eyebrow">AMBIENTE PLENIUM</span><h1 tabIndex={hotel?-1:undefined}>{hotel&&selected==='Indicadores'?'Indicadores Gerenciais':option||guideLabel(selected)}</h1><p>{current?`PLENIUM ${current.name} · ${current.plan}`:organization.nomeFantasia}</p></div></header>
   {alert&&<div role="status" className="client-panel">{alert} <button className="ghost-button" onClick={()=>setAlert('')}>Dispensar</button></div>}
+  {hotel&&alertsEnabled&&notice?.identity===identity&&notice.error&&<small role="status">Não foi possível atualizar os alertas de pré-reservas.</small>}
+  {hotel&&pendingUnits.map(a=>{
+    const total=a.payment+a.link+a.review;
+    return <div role="status" key={a.unit} style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:10,padding:'10px 14px',marginBottom:10,borderRadius:10,borderLeft:'5px solid '+(total?'#b54708':'#64748b'),background:total?'#fff4dc':'#eef2f6',color:'#342514'}}>
+    <strong>{total?total===1?'1 pré-reserva aguardando ação':total+' pré-reservas aguardando ação':'Pré-reservas online'}</strong>
+    {units.find(u=>u.id===a.unit)?.nome}
+    <span>{[a.payment&&'Conferir pagamento ('+a.payment+')',a.link&&'Enviar link ('+a.link+')',a.review&&'Analisar ('+a.review+')',a.waiting&&'Aguardando hóspede ('+a.waiting+')'].filter(Boolean).join(' · ')}</span>
+    <button type="button" className="ghost-button" onClick={()=>{setHotelUnit(a.unit);chooseGuide('Operação');setActiveOption('Pré-reservas');setReloadList(n=>n+1);refreshQueue(n=>n+1)}}>Ver pré-reservas</button></div>
+  })}
   {commercial&&selected==='Configurações'&&pendingOffer?.org===organization.id&&<button className="ghost-button" onClick={()=>{setHotelUnit(pendingOffer.unit);chooseGuide('Operação');setActiveOption('Comercial')}}>Voltar ao rascunho</button>}
   {hotel&&hasOnline&&canEdit&&(selected==='Configurações'&&option==='Reservas Online'||selected==='Operação'&&option==='Pré-reservas')?
-   <HotelOnline queue={selected==='Operação'} key={selected+hotelUnit} unit={hotelUnit} onUnitChange={setHotelUnit} onSaved={()=>invalidateHotel('rates')}/>:
+   <HotelOnline queue={selected==='Operação'} key={selected+hotelUnit+reloadList} unit={hotelUnit} onUnitChange={setHotelUnit} onSaved={()=>{invalidateHotel('rates');refreshQueue(n=>n+1)}}/>:
    hotel&&canEdit&&selected==='Configurações'&&option==='Política de Hospedagem'?
    <HotelPolicy unit={hotelUnit} onUnitChange={setHotelUnit} onSaved={()=>invalidateHotel('rates')}/>:
    hotel&&selected==='Operação'&&option==='Fechamento financeiro'?

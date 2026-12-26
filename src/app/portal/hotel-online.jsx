@@ -74,8 +74,11 @@ export default function Online({queue,unit,onUnitChange,onSaved}){
  {queue&&<div className="box113"><h3>Solicitações de hospedagem</h3>
  {!data.history?.length?'Nenhuma solicitação.':<p>Para análise nesta página · <strong>{data.history.filter(x=>x.state==='pending').length}</strong> — Selecione uma solicitação para ver os detalhes.</p>}
  {data.history?.map(x=><details className={'request149 '+x.state} key={x.id}>
- <summary><span>{x.state==='pending'&&x.due?(x.reported?'Conferir pagamento':'Aguardando pagamento'):states[x.state]||x.state}</span>{x.person.name} · {x.category}
+ <summary><span>{x.state==='pending'&&x.due?(x.reported?'Conferir pagamento':x.method==='card'&&!x.link?'Enviar link de pagamento':'Aguardando pagamento'):states[x.state]||x.state}</span>{x.person.name} · {x.category}
  <small>{brDate(x.arrival)} a {brDate(x.departure)} · Total {brMoney(x.amount)}{x.state==='pending'&&' · Prazo até '+new Date(x.expires).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})}</small></summary>
+ {x.rate&&<div><strong>Tarifa selecionada online · {x.rate.variant}</strong>
+ {x.rate.adults!=null&&<p>Adultos · {x.rate.adults} — Crianças · {x.rate.children??0}</p>}
+ {x.rate.nights.map((n,i)=><div key={i}>{n.date&&brDate(n.date)} · {n.name} · {brMoney(n.amount)}</div>)}</div>}
  <p>{x.person.email} · {x.person.phone} · {x.person.passport?'Passaporte':'CPF'} {x.person.passport||x.person.cpf}</p>
  {x.prep&&<p>Preparação prioritária · modalidade {x.prep}</p>}
  {x.due&&<div className="direct114"><b>{x.method==='pix'?'Pix':'Cartão'} · {brMoney(x.due)} · {x.reported?'Pagamento informado':'Aguardando pagamento'}</b>
