@@ -32,6 +32,7 @@ import {reportGroups} from "./hotel-report-presentation.mjs";
 const HotelReports=dynamic(()=>import('./hotel-reports'),{loading:HotelLoading});
 const HotelIndicators=dynamic(()=>import('./hotel-indicators'),{loading:HotelLoading});
 const HotelDashboard=dynamic(()=>import('./hotel-dashboard'),{loading:HotelLoading});
+const HotelOnline=dynamic(()=>import('./hotel-online'),{loading:HotelLoading});
 const HotelPolicy=dynamic(()=>import('./hotel-policy'),{loading:HotelLoading});
 const HotelIncidents=dynamic(()=>import('./hotel-incidents'),{loading:HotelLoading});
 const HotelFinancialReview=dynamic(()=>import('./hotel-financial-review'),{loading:HotelLoading});
@@ -128,7 +129,7 @@ export default function PortalPage() {
   const guideLabel = item => item === "Operação" && hotel ? "Hospedagem" : item;
   const featureProduct=selected==='Gestão'?management:current;
   const licensedChat=["CHATBOT_BASIC","CHATBOT_AI"].includes(chatPlan);
-  const options=hotel&&selected==='Relatórios'?reportGroups:selected==="Meu Chatbot"?guideOptions[selected]:hotel&&canEdit&&selected==='Gestão'&&management?["Receitas da Hotelaria",...(management.features||[])]:selected==='Configurações'?[...(canEdit?["Dados do negócio",...(!hotel||current.plan==="INTEGRA"?["Unidades"]:[]),"Usuários e permissões",...(licensedChat&&canUseChatbot?["Chatbot"]:[]),...(commercial?["Comercial"]:[]),...(hotel?["Política de Hospedagem","Tipos de limpeza","Tipos de manutenção"]:[])]:[]),"Preferências e notificações"]:hotel&&selected==='Cadastros'?["Hóspedes","Acomodações","Tarifas","Produtos e serviços",...(canEdit?["Limpeza e Governança","Manutenção"]:[])]:hotel&&selected==='Operação'?["Mapa de Hospedagem","Mapa de disponibilidade","Recepção",...(commercial?["Comercial"]:[]),"Fechamento financeiro","Caixa","Limpeza e Governança","Manutenção","Ocorrências"]:guideOptions[selected]||[...new Set((featureProduct?.features||[]).filter(f=>selected==='Indicadores'?isIndicator(f):selected==='Relatórios'?isReport(f):selected==='Gestão'?true:!isReport(f)&&!isIndicator(f)))];
+  const options=hotel&&selected==='Relatórios'?reportGroups:selected==="Meu Chatbot"?guideOptions[selected]:hotel&&canEdit&&selected==='Gestão'&&management?["Receitas da Hotelaria",...(management.features||[])]:selected==='Configurações'?[...(canEdit?["Dados do negócio",...(!hotel||current.plan==="INTEGRA"?["Unidades"]:[]),"Usuários e permissões",...(licensedChat&&canUseChatbot?["Chatbot"]:[]),...(commercial?["Comercial"]:[]),...(hotel?["Política de Hospedagem","Reservas Online","Tipos de limpeza","Tipos de manutenção"]:[])]:[]),"Preferências e notificações"]:hotel&&selected==='Cadastros'?["Hóspedes","Acomodações","Tarifas","Produtos e serviços",...(canEdit?["Limpeza e Governança","Manutenção"]:[])]:hotel&&selected==='Operação'?["Mapa de Hospedagem","Mapa de disponibilidade","Recepção",...(commercial?["Comercial"]:[]),"Fechamento financeiro","Caixa","Limpeza e Governança","Manutenção","Ocorrências"]:guideOptions[selected]||[...new Set((featureProduct?.features||[]).filter(f=>selected==='Indicadores'?isIndicator(f):selected==='Relatórios'?isReport(f):selected==='Gestão'?true:!isReport(f)&&!isIndicator(f)))];
   const option=options.includes(activeOption)?activeOption:options[0];
   function invalidateHotel(kind){hotelCache.current.clear();readCache.current.invalidate(kind==='catalog'?['catalog','rooms','guests','rates']:[kind]);}
   const [reentry,restartView]=useState(0);
@@ -219,7 +220,9 @@ export default function PortalPage() {
   <section className={`client-workspace${selected==="Meu Chatbot"?" plenium-inbox-workspace":""}`}><header className="client-topbar"><div><span className="eyebrow">AMBIENTE PLENIUM</span><h1 tabIndex={hotel?-1:undefined}>{hotel&&selected==='Indicadores'?'Indicadores Gerenciais':option||guideLabel(selected)}</h1><p>{current?`PLENIUM ${current.name} · ${current.plan}`:organization.nomeFantasia}</p></div></header>
   {alert&&<div role="status" className="client-panel">{alert} <button className="ghost-button" onClick={()=>setAlert('')}>Dispensar</button></div>}
   {commercial&&selected==='Configurações'&&pendingOffer?.org===organization.id&&<button className="ghost-button" onClick={()=>{setHotelUnit(pendingOffer.unit);chooseGuide('Operação');setActiveOption('Comercial')}}>Voltar ao rascunho</button>}
-  {hotel&&canEdit&&selected==='Configurações'&&option==='Política de Hospedagem'?
+  {hotel&&canEdit&&selected==='Configurações'&&option==='Reservas Online'?
+   <HotelOnline key={hotelUnit} unit={hotelUnit} onUnitChange={setHotelUnit} onSaved={()=>invalidateHotel('rates')}/>:
+   hotel&&canEdit&&selected==='Configurações'&&option==='Política de Hospedagem'?
    <HotelPolicy unit={hotelUnit} onUnitChange={setHotelUnit} onSaved={()=>invalidateHotel('rates')}/>:
    hotel&&selected==='Operação'&&option==='Fechamento financeiro'?
    <HotelFinancialReview key={hotelUnit} unit={hotelUnit} onUnitChange={setHotelUnit}/>:
