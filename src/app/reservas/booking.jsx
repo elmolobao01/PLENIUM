@@ -50,11 +50,11 @@ function Quote({q}){
  {q.prep==='C'&&<p role="alert">Preparação prioritária. A confirmação depende da autorização da gestão.</p>}</>
 }
 export default function Booking({slug}){
- const [page,setPage]=useState(),[s,setSearch]=useState(),[days,calendar]=useState([]),[result,list]=useState(),[current,show]=useState(),[person,fill]=useState({}),[busy,wait]=useState(false),[msg,say]=useState(''),[now,time]=useState(Date.now());
+ const [page,setPage]=useState(),[s,setSearch]=useState(),[result,list]=useState(),[current,show]=useState(),[person,fill]=useState({}),[busy,wait]=useState(false),[msg,say]=useState(''),[now,time]=useState(Date.now());
  const [dates,ready]=useState(false),[fraction,portion]=useState(50),[mode,payBy]=useState('pix');
  const payment=current?.pay;
  const locked=useRef(false),token=useRef(''),retry=useRef(null);
- const patch=d=>{setSearch({...s,...d});list(null);calendar([]);say('')};
+ const patch=d=>{setSearch({...s,...d});list(null);say('')};
  async function api(op,args={},signal){
  const r=await fetch('/api/reservas/'+slug,{signal,referrerPolicy:'same-origin',method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...args})});
  const x=await r.json();if(!r.ok)throw Error(x.message);return x;
@@ -79,7 +79,26 @@ export default function Booking({slug}){
  const color=page?.color||'#18554c';
  const rows=v&&[['Reserva',v.bookingCode],['Hóspede',v.name],['Acomodação',v.category||current.category],['Entrada',when(v.entry,v.zone)],['Saída',when(v.exit,v.zone)],['Modalidade',terms.label],['Incluídos',[...new Set(q.nights.flatMap(n=>n.includes))].join(', ')||'Conforme diária'],...(v.extras||q.extras).map(i=>[i.name,money(i.total)]),['Total',money(v.amount)],['Pagamentos confirmados',money(v.paid)],['Saldo pendente',money(v.balance)],['Crédito',money(v.credit??0)],['Pagamento',terms.payment],['Cancelamento',terms.cancel],['Contato',terms.contacts]];
  const minutes=current?Math.max(0,Math.ceil((Date.parse(current.expires)-now)/60000)):0;
- const move=n=>patch({arrival:add(s.arrival,n),departure:add(s.departure,n)});
+ const [refresh,refreshNow]=useState(0),[problem,explain]=useState('');
+ const nights=s?(Date.parse(s.departure)-Date.parse(s.arrival))/86400000:0;
+ useEffect(()=>{
+  if(!dates||current||!s)return;
+  list(null);explain('');
+  if(!cat||!Number.isInteger(s.adults)||!Number.isInteger(s.children)||s.adults<1||s.children<0||s.adults+s.children>cat.capacity){
+   explain('Confira a quantidade de hóspedes e a capacidade da categoria.');return
+  }
+  if(!(nights>=page.minStay&&nights<=page.maxStay)){explain('Escolha um período entre '+page.minStay+' e '+page.maxStay+' noites.');return}
+  const ctrl=new AbortController();
+  const timer=setTimeout(async()=>{
+   try{
+    const x=await api('search',{search:s},AbortSignal.any([ctrl.signal,AbortSignal.timeout(18000)]));
+    if(ctrl.signal.aborted)return;
+    if(!Array.isArray(x.offers))throw Error('Resposta incompleta. Consulte novamente.');
+    list(x);
+   }catch(e){if(!ctrl.signal.aborted)explain(e.name==='TimeoutError'?'A consulta demorou. Tente novamente.':e.message||'Falha ao consultar disponibilidade.')}
+  },260);
+  return()=>{clearTimeout(timer);ctrl.abort()}
+ },[s,dates,current,refresh,page]);
  return <main className="on113" style={{'--accent113':color,'--ink113':ink(color)}}>
  <header className="box113 hero113">{page?.logo&&<img alt="" src={page.logo} style={{maxWidth:148,maxHeight:80,background:'white',borderRadius:8}}/>}
  <small>RESERVAS ONLINE</small><h1>{terms?.name||'Hospedagem'}</h1>{terms?.contacts}{terms?.contacts&&/^\+?[\d ()-]{10,21}$/.test(terms.contacts)&&<p><a href={'https://wa.me/'+terms.contacts.replace(/\D/g,'').replace(/^(?=\d{10,11}$)/,'55')}>WhatsApp</a></p>}</header>
@@ -108,19 +127,27 @@ export default function Booking({slug}){
  {!payment?.reported&&<button onClick={()=>{if(confirm('Cancelar esta solicitação e liberar a vaga?'))run(()=>resume('cancel'))}}>Cancelar solicitação</button>}</>}
  <button onClick={()=>run(()=>resume())}>Atualizar situação</button>
  {current.state!=='holding'&&<><button onClick={()=>run(async()=>{await navigator.clipboard.writeText(location.href);say('Link privado copiado.')})}>Copiar link privado</button><small>Guarde o link para acompanhar. Quem tiver acesso poderá consultar a solicitação.</small><a href={location.pathname}>Nova consulta</a></>}
- </div>:s&&!dates?<div className="start115"><WelcomeGallery categories={page.categories}/><Month page={page} api={api} choose={(arrival,departure)=>{patch({arrival,departure});ready(true);requestAnimationFrame(()=>document.getElementById('stay116')?.focus())}}/></div>:s?<><section className="box113"><button onClick={()=>ready(false)}>Alterar período</button><h2 id="stay116" tabIndex={-1}>Planeje sua estadia</h2>
- <div className="grid113"><label>Categoria<select value={s.category||''} onChange={e=>patch({category:e.target.value})}>{page.categories.map(x=><option key={x.name}>{x.name}</option>)}</select></label>
- {['adults','children'].map((k,i)=><label key={k}>{i?'Crianças':'Adultos'}<input type="number" min={i?0:1} max={cat?.capacity} value={s[k]} onChange={e=>patch({[k]:Number(e.target.value)})}/></label>)}</div>
- {cat&&<>{cat.gallery?.map((url,i)=><img key={i} className="photo113" alt={cat.name} src={url}/>)}{cat.photo&&<img className="photo113" alt={cat.name} key={cat.photo} onError={e=>e.currentTarget.hidden=true} src={cat.photo} referrerPolicy="no-referrer"/>}<p>{cat.description} · Até {cat.capacity} pessoa(s)</p></>}
- <div className="grid113">{['arrival','departure'].map((k,i)=><label key={k}>{i?'Saída':'Entrada'}<input type="date" value={s[k]} min={i?add(s.arrival,1):page.today} onChange={e=>{const date=e.target.value;if(date)patch({[k]:date,...(!i&&s.departure<=date?{departure:add(date,page.minStay)}:{})})}}/></label>)}</div>
- {page.services.map(x=><label key={x.id}><input type="checkbox" checked={s.extras.some(j=>j.id===x.id)} onChange={e=>patch({extras:e.target.checked?[...s.extras,{id:x.id,qty:1}]:s.extras.filter(j=>j.id!==x.id)})}/>{x.name}</label>)}
- <button onClick={()=>run(async()=>calendar((await api('calendar',{search:s})).days))}>Ver calendário</button>
- <button className="go113" onClick={()=>run(async()=>list(await api('search',{search:s})))}>Consultar tarifas</button>
- {!!days.length&&<><p>Entradas para {Math.round((Date.parse(s.departure)-Date.parse(s.arrival))/86400000)} noite(s). A saída pode ocorrer em data indisponível para entrada.</p>
- <div className="days113">{days.map((x,i)=><button className={x} key={i} onClick={()=>move(i)}>{date(add(s.arrival,i)).slice(0,5)}<br/>{labels[x]}</button>)}</div>
- {add(s.arrival,-7)>=page.today&&<button onClick={()=>move(-7)}>− 7 dias</button>}<button onClick={()=>move(7)}>+ 7 dias</button></>}
+ </div>:s&&!dates?<div className="start115"><WelcomeGallery categories={page.categories}/><Month page={page} api={api} choose={(arrival,departure)=>{patch({arrival,departure});ready(true);requestAnimationFrame(()=>{const panel=document.getElementById('stay116');panel?.focus({preventScroll:true});panel?.scrollIntoView({block:'start'})})}}/></div>:s?<><section className="box113 stay117" id="stay116" tabIndex={-1}>
+ <div className="heading117"><h2>Sua estadia</h2><button onClick={()=>{ready(false);list(null);explain('')}}>Alterar período</button></div>
+ <div className="period117">
+ <div><small>Entrada</small><strong>{date(s.arrival)}</strong></div>
+ <div><small>Saída</small><strong>{date(s.departure)}</strong></div>
+ <div><small>Duração</small><strong>{nights} {nights===1?'noite':'noites'}</strong></div></div>
+ <div className="guests117"><label>Categoria<select value={s.category||''} onChange={e=>patch({category:e.target.value})}>{page.categories.map(x=><option key={x.name}>{x.name}</option>)}</select></label>
+ {['adults','children'].map((k,i)=><label key={k}>{i?'Crianças':'Adultos'}<input type="number" min={i?0:1} max={cat?.capacity} value={s[k]} onChange={e=>patch({[k]:e.target.value===''?'':Number(e.target.value)})}/></label>)}</div>
+ {cat&&<small>Capacidade de até {cat.capacity} pessoas{cat.description&&' · '+cat.description}</small>}
+ {page.services.length>0&&<details><summary>Serviços adicionais ({s.extras.length})</summary>
+ {page.services.map(x=><label key={x.id}><input type="checkbox" checked={s.extras.some(j=>j.id===x.id)} onChange={e=>patch({extras:e.target.checked?[...s.extras,{id:x.id,qty:1}]:s.extras.filter(j=>j.id!==x.id)})}/>{x.name}</label>)}</details>}
+ <div className={'availability117 '+(problem?'error':result?.offers.length?'ok':result?'empty':'loading')} role="status">
+ {problem||(!result?'Consultando disponibilidade e tarifas…':result.offers.length?
+ (result.count>0?result.count===1?'1 acomodação disponível':result.count+' acomodações disponíveis':'Há disponibilidade para o período'):
+ result.state==='full'?'Sem vagas nesta categoria para o período. Tente outras datas ou outra categoria.':
+ result.state==='closed'?'Período fora das condições de venda. Escolha outras datas.':
+ 'Nenhuma tarifa compatível. Confira a ocupação, os adicionais ou o período.')}
+ </div>
+ <button className="refresh117" onClick={()=>{list(null);explain('');refreshNow(n=>n+1)}}>Atualizar tarifas</button>
  </section>
- {result&&<><p role="status">{labels[result.state]} {result.count!=null?' · '+result.count+' vaga(s)':''}</p>
+ {result&&<>
  {result.offers.map(x=><article key={x.ticket.id} className="box113"><Quote q={x}/>
  <button className="go113" onClick={()=>run(async()=>{
  if(retry.current!==x){retry.current=x;token.current=crypto.randomUUID()}
