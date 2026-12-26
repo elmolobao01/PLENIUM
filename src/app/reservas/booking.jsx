@@ -1,1 +1,97 @@
-
+'use client';
+import {useEffect,useState,useRef} from 'react';
+import {hotelPDF} from '../portal/hotel-pdf.mjs';
+const add=(day,n)=>new Date(Date.parse(day)+n*86400000).toISOString().slice(0,10);
+const date=s=>s.split('-').reverse().join('/');
+const money=v=>v==null?'Consulte a recepção':Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const when=(s,zone)=>new Date(s).toLocaleString('pt-BR',{timeZone:zone||undefined,dateStyle:'short',timeStyle:'short'});
+const labels={completed:'Hospedagem encerrada',closed:'Fora de venda',restricted:'Restrição tarifária',free:'Disponível',limited:'Última vaga',full:'Indisponível',holding:'Finalize sua solicitação',pending:'Em análise',confirmed:'Reserva confirmada',rejected:'Solicitação recusada',cancelled:'Cancelada',expired:'Prazo encerrado'};
+function ink(color){
+ if(!/^#[0-9a-f]{6}$/i.test(color))return '#fff';
+ const [r,g,b]=color.slice(1).match(/../g).map(x=>(parseInt(x,16)/255)**2.2);return r*.213+g*.715+b*.072>.18?'#071421':'#fff';
+}
+function Quote({q}){
+ return <><strong>{q.label} · {q.nights.length} diária(s)</strong>
+ <p>Entrada {when(q.entry,q.zone)} · Saída {when(q.exit,q.zone)}<br/>{q.adults} adulto(s) e {q.children} criança(s)</p>
+ {q.nights.map(n=><div key={n.date} className="line113">{date(n.date)} · {n.tariff} <b>{money(n.amount)}</b>
+ {n.base!=null&&n.amount!==n.base&&<small>Base {money(n.base)} · Ajuste líquido {money(n.amount-n.base)}</small>}
+ {n.rules.map((r,i)=><small key={i}>{r.name} · {money(r.amount)}</small>)}{n.packageAdjustment!=null&&<small>Ajuste de pacote {money(n.packageAdjustment)}</small>}
+ {n.includes.length>0&&<small>Inclui {n.includes.join(', ')}</small>}</div>)}
+ {q.extras.map((s,i)=><div key={i}>{s.qty} × {s.name} · {money(s.total)}</div>)}
+ {q.discount>0&&<small>Desconto direto já aplicado de {money(q.discount)}</small>}
+ <div className="price113">Total {money(q.total)}</div><small>Antecipação R$ 0,00 · A pagar {money(q.total)}</small>
+ {q.prep==='B'&&<p role="alert">O intervalo entre hospedagens é curto. A entrada depende da liberação após a limpeza.</p>}
+ {q.prep==='C'&&<p role="alert">Preparação prioritária. A confirmação depende da autorização da gestão.</p>}</>
+}
+export default function Booking({slug}){
+ const [page,setPage]=useState(),[s,setSearch]=useState(),[days,calendar]=useState([]),[result,list]=useState(),[current,show]=useState(),[person,fill]=useState({}),[busy,wait]=useState(false),[msg,say]=useState(''),[now,time]=useState(Date.now());
+ const locked=useRef(false),token=useRef(''),retry=useRef(null);
+ const patch=d=>{setSearch({...s,...d});list(null);calendar([]);say('')};
+ async function api(op,args={}){
+ const r=await fetch('/api/reservas/'+slug,{referrerPolicy:'same-origin',method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...args})});
+ const x=await r.json();if(!r.ok)throw Error(x.message);return x;
+ }
+ async function run(fn){
+ if(locked.current)return;
+ locked.current=true;wait(true);say('');
+ try{await fn()}catch(e){say(e.message);window.scrollTo(0,0)}finally{locked.current=false;wait(false)}
+ }
+ const resume=async(op='status',args={})=>{const x=await api(op,{token:token.current,...args});show(x);time(Date.now());if(x.state!=='holding')fill({});if(op!=='status')window.scrollTo(0,0)};
+ const start=async()=>{
+ const p=await api('open');setPage(p);
+ setSearch({arrival:p.today,departure:add(p.today,p.minStay),category:p.categories[0]?.name,adults:1,children:0,extras:[]});
+ };
+ useEffect(()=>{run(async()=>{token.current=location.hash.slice(1);if(token.current){await resume();try{setPage(await api('open'))}catch{} }else await start()})},[]);
+ useEffect(()=>{if(!['holding','pending'].includes(current?.state))return;
+ const timer=setInterval(()=>time(Date.now()),1000);
+ const poll=setInterval(()=>run(()=>resume()),45000);
+ return ()=>{clearInterval(timer);clearInterval(poll)}},[current?.state]);
+ const terms=current?.terms||page,q=current?.quote,v=current?.voucher;
+ const cat=page?.categories.find(i=>i.name===s?.category);
+ const color=page?.color||'#18554c';
+ const rows=v&&[['Reserva',v.bookingCode],['Hóspede',v.name],['Acomodação',v.category||current.category],['Entrada',when(v.entry,v.zone)],['Saída',when(v.exit,v.zone)],['Modalidade',terms.label],['Incluídos',[...new Set(q.nights.flatMap(n=>n.includes))].join(', ')||'Conforme diária'],...(v.extras||q.extras).map(i=>[i.name,money(i.total)]),['Total',money(v.amount)],['Pagamentos confirmados',money(v.paid)],['Saldo pendente',money(v.balance)],['Crédito',money(v.credit??0)],['Pagamento',terms.payment],['Cancelamento',terms.cancel],['Contato',terms.contacts]];
+ const minutes=current?Math.max(0,Math.ceil((Date.parse(current.expires)-now)/60000)):0;
+ const move=n=>patch({arrival:add(s.arrival,n),departure:add(s.departure,n)});
+ return <main className="on113" style={{'--accent113':color,'--ink113':ink(color)}}>
+ <header className="box113 hero113">{page?.logo&&<img alt="" src={page.logo} style={{maxWidth:148,maxHeight:80,background:'white',borderRadius:8}}/>}
+ <small>RESERVAS ONLINE</small><h1>{terms?.name||'Hospedagem'}</h1>{terms?.contacts}</header>
+ {msg&&<p role="alert">{msg}</p>}
+ <fieldset disabled={busy}>
+ {current?<div className="box113"><h2>{labels[current.state]}</h2>
+ {v?<><h3>Voucher {v.code}</h3>{rows.map(([k,val],i)=><div key={i} className="line113"><strong>{k}</strong> · {val}</div>)}
+ <button className="go113" onClick={()=>run(()=>hotelPDF({title:'Voucher '+v.code,company:terms.name,meta:terms.contacts,commercial:true,columns:[],rows,logoUrl:page?.logo,name:v.code}))}>Baixar voucher PDF</button></>:
+ <><p>{current.category} · {terms.label}</p><Quote q={q}/></>}
+ {['holding','pending'].includes(current.state)&&<><p><b>Prazo até {when(current.expires,q.zone)} · {minutes} min</b></p>
+ {current.state==='pending'&&<p>{terms.manualHold?'Vaga retida até a decisão ou expiração.':'Sem retenção de vaga durante a análise.'} Acompanhe a decisão neste link.</p>}
+ {current.state==='holding'&&minutes>0&&<form onSubmit={e=>{e.preventDefault();run(()=>resume('submit',{person,accepted:true,ack:q.prep==='B'}))}}>
+ <h3>Seus dados</h3><label><input type="checkbox" checked={!!person.foreign} onChange={e=>fill({...person,foreign:e.target.checked,cpf:'',passport:''})}/>Usar passaporte estrangeiro</label><div className="grid113">{['name',person.foreign?'passport':'cpf','email','phone'].map((k,i)=><label key={k}>{['Nome completo',person.foreign?'Passaporte':'CPF','E-mail','WhatsApp com DDD'][i]}<input required type={['text','text','email','tel'][i]} value={person[k]||''} onChange={e=>fill({...person,[k]:e.target.value})}/></label>)}</div>
+ <p>Usaremos os dados para identificar você, processar a hospedagem e entrar em contato. O estabelecimento é responsável pelo atendimento.</p>
+ {q.prep==='B'&&<label><input type="checkbox" required/>Estou ciente do intervalo curto de preparação.</label>}
+ <label><input type="checkbox" required/>Aceito as condições de pagamento e cancelamento apresentadas abaixo.</label>
+ <button className="go113">{terms.auto&&q.prep!=='C'?'Confirmar reserva':'Solicitar reserva'}</button></form>}
+ <button onClick={()=>{if(confirm('Cancelar esta solicitação e liberar a vaga?'))run(()=>resume('cancel'))}}>Cancelar solicitação</button></>}
+ <button onClick={()=>run(()=>resume())}>Atualizar situação</button>
+ {current.state!=='holding'&&<><button onClick={()=>run(async()=>{await navigator.clipboard.writeText(location.href);say('Link privado copiado.')})}>Copiar link privado</button><small>Guarde o link para acompanhar. Quem tiver acesso poderá consultar a solicitação.</small><a href={location.pathname}>Nova consulta</a></>}
+ </div>:s?<><section className="box113"><h2>Planeje sua estadia</h2>
+ <div className="grid113"><label>Categoria<select value={s.category||''} onChange={e=>patch({category:e.target.value})}>{page.categories.map(x=><option key={x.name}>{x.name}</option>)}</select></label>
+ {['adults','children'].map((k,i)=><label key={k}>{i?'Crianças':'Adultos'}<input type="number" min={i?0:1} max={cat?.capacity} value={s[k]} onChange={e=>patch({[k]:Number(e.target.value)})}/></label>)}</div>
+ {cat&&<>{cat.photo&&<img className="photo113" alt={cat.name} src={cat.photo} referrerPolicy="no-referrer"/>}<p>{cat.description} · Até {cat.capacity} pessoa(s)</p></>}
+ <div className="grid113">{['arrival','departure'].map((k,i)=><label key={k}>{i?'Saída':'Entrada'}<input type="date" value={s[k]} min={i?add(s.arrival,1):page.today} onChange={e=>{const date=e.target.value;if(date)patch({[k]:date,...(!i&&s.departure<=date?{departure:add(date,page.minStay)}:{})})}}/></label>)}</div>
+ {page.services.map(x=><label key={x.id}><input type="checkbox" checked={s.extras.some(j=>j.id===x.id)} onChange={e=>patch({extras:e.target.checked?[...s.extras,{id:x.id,qty:1}]:s.extras.filter(j=>j.id!==x.id)})}/>{x.name}</label>)}
+ <button onClick={()=>run(async()=>calendar((await api('calendar',{search:s})).days))}>Ver calendário</button>
+ <button className="go113" onClick={()=>run(async()=>list(await api('search',{search:s})))}>Consultar tarifas</button>
+ {!!days.length&&<><p>Entradas para {Math.round((Date.parse(s.departure)-Date.parse(s.arrival))/86400000)} noite(s). A saída pode ocorrer em data indisponível para entrada.</p>
+ <div className="days113">{days.map((x,i)=><button className={x} key={i} onClick={()=>move(i)}>{date(add(s.arrival,i)).slice(0,5)}<br/>{labels[x]}</button>)}</div>
+ {add(s.arrival,-7)>=page.today&&<button onClick={()=>move(-7)}>− 7 dias</button>}<button onClick={()=>move(7)}>+ 7 dias</button></>}
+ </section>
+ {result&&<><p role="status">{labels[result.state]} {result.count!=null?' · '+result.count+' vaga(s)':''}</p>
+ {result.offers.map(x=><article key={x.ticket.id} className="box113"><Quote q={x}/>
+ <button className="go113" onClick={()=>run(async()=>{
+ if(retry.current!==x){retry.current=x;token.current=crypto.randomUUID()}
+ await resume('hold',{ticket:x.ticket,search:s});history.replaceState(null,'','#'+token.current);
+ })}>Selecionar {x.label}</button></article>)}</>}
+ </>:msg?<a href={location.pathname}>Voltar à página de reservas</a>:'Consultando…'}
+ </fieldset>
+ {terms&&<footer className="box113"><b>Pagamento no estabelecimento</b><p>{terms.payment}</p><b>Cancelamento</b><p>{terms.cancel}</p><small>Reservas individuais · Powered by PLENIUM</small></footer>}
+ </main>
+}
