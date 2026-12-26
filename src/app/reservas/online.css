@@ -45,3 +45,26 @@
  .on113 .month114 button{min-height:40px;padding:5px 0}
  .on113 .nav114{margin:0}
 }
+.on113 .welcome115 .pause116{position:absolute;top:14px;right:14px;margin:0;width:40px;min-height:40px;padding:0;border:1px solid #ffffff66;background:#112434ba;color:white;font-weight:700;z-index:1}
+.on113 .cal116 .nav114{text-transform:none;margin:14px 0 8px}
+.on113 .nav114 strong::first-letter{text-transform:uppercase}
+.on113 .cal116 .nav114 button{border-radius:50%;width:38px;min-height:38px;font-size:23px;margin:0;padding:0;justify-self:center}
+.on113 .stay116{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.on113 .stay116>div{background:#f3f6fa;padding:10px 12px;border-radius:12px;border:2px solid transparent}
+.on113 .stay116 .active116{background:#effaf8;border-color:#278571;color:#12584d}
+.on113 .stay116 small{display:block;text-transform:uppercase;letter-spacing:.09em;font-size:11px;font-weight:700}
+.on113 .cal116 .month114{margin:10px 0;gap:clamp(3px,.55vw,8px)}
+.on113 .month114 b{font-size:12px;color:#516379;padding-bottom:5px}
+.on113 .cal116 .month114 button{padding:0;min-height:43px;font-weight:600;border-radius:10px;transition:background .12s}
+.on113 .month114 .past:disabled{color:#a1acb9;background:#fafbfc;opacity:1;cursor:default;font-weight:400}
+.on113 .cal116 button:disabled{cursor:default}
+.on113 .month114 button.exit116{background:#e0edff;color:#194a87;border-color:#c1dafa}
+.on113 .month114 button.range116{background:#c3e0fa;color:#12385d}
+.on113 .cal116 .month114 button.picked{background:#164e89;color:white}
+.on113 .hint116{display:flex;align-items:center;gap:15px;min-height:44px;border-top:1px solid #e7ebef;font-size:14px}
+.on113 .hint116 button{margin:0 0 0 auto;background:none;border:0;color:#13568c;text-decoration:underline;min-height:36px;padding:0}
+.on113 .hint116 span:before{content:"";display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:50%;background:#afbdca}
+.on113 .hint116 span:first-child:before{background:#35aa82}
+.on113 .cal116>small{display:block;color:#506578;font-size:13px;min-height:39px}
+@media(max-width:520px){.on113 .stay116>div{padding:8px;font-size:14px}.on113 .cal116 .month114 button{min-height:37px}.on113 .hint116{font-size:12px;gap:6px}}
+@media(prefers-reduced-motion:no-preference){.on113 .welcome115 img{animation:appear116 .5s ease-out}@keyframes appear116{from{opacity:.35}to{opacity:1}}}

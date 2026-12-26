@@ -9,22 +9,54 @@ export function Code({value}){
 }
 export function Month({page,api,choose}){
  const [first,set]=useState(page.today.slice(0,8)+'01'),[arrival,start]=useState(''),[status,mark]=useState({});
+ const [preview,peek]=useState(''),[error,warn]=useState(false),[retry,reload]=useState(0);
+ const min=Math.max(1,Number(page.minStay)||1),max=Math.max(min,Number(page.maxStay)||365);
  const month=n=>iso(new Date(Date.UTC(+first.slice(0,4),+first.slice(5,7)-1+n,1)));
  const end=month(1),cells=Array.from({length:(Date.parse(end)-Date.parse(first))/86400000},(_,i)=>shift(first,i));
+ const low=arrival?shift(arrival,min):page.today,high=arrival?shift(arrival,max):null;
+ const fmt=d=>d.split('-').reverse().join('/');
+ const change=d=>{peek('');set(d)};
+ const clear=()=>{change(arrival.slice(0,8)+'01');start('')};
+ function pick(d){
+  if(arrival===d)return clear();
+  if(d<low||high&&d>high)return;
+  if(arrival)return choose(arrival,d);
+  start(d);peek('');
+  const next=shift(d,min);
+  if(next>=end)set(next.slice(0,8)+'01');
+ }
  useEffect(()=>{
- let stop=false;mark({});
- (async()=>{for(let i=0;i<cells.length&&!stop;i+=7){
+ if(arrival)return;
+ const controller=new AbortController();
+ warn(false);
+ (async()=>{for(let i=0;i<cells.length;i+=7){
  const date=cells[i];if(shift(date,6)<page.today)continue;
- try{const {days}=await api('calendar',{search:{arrival:date,departure:shift(date,page.minStay),adults:1,children:0,category:page.categories[0].name,extras:[]},overview:true});
- if(!stop)mark(s=>({...s,...Object.fromEntries(days.map((v,j)=>[shift(date,j),v]))}))}catch{break}
- }})();return()=>{stop=true}
- },[first,page]);
- return <section className="box113"><div className="nav114"><button aria-label="Mês anterior" disabled={first<=page.today.slice(0,8)+'01'} onClick={()=>set(month(-1))}>‹</button><b>{new Date(first).toLocaleDateString('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'})}</b><button aria-label="Próximo mês" onClick={()=>set(month(1))}>›</button></div>
- <h2>{arrival?'Escolha a saída':'Escolha a entrada'}</h2>
- {arrival&&<button onClick={()=>start('')}>Entrada em {arrival.split('-').reverse().join('/')} · Alterar</button>}
- <div className="month114">{'DSTQQSS'.split('').map((x,i)=><b key={i}>{x}</b>)}
- {cells.map((d,i)=>{const state=status[d],picked=d===arrival;return <button key={d} style={!i?{gridColumnStart:new Date(d).getUTCDay()+1}:undefined} className={picked?'picked':arrival?'':state} disabled={d<page.today||!!arrival&&(d<shift(arrival,page.minStay)||d>shift(arrival,page.maxStay))} onClick={()=>arrival?choose(arrival,d):start(d)}>{i+1}</button>})}</div>
- <small>Verde indica opção para 1 adulto por {page.minStay} noite(s). Cinza indica outra condição ou consulta pendente. Confirme o período e a ocupação na próxima etapa.</small></section>
+ try{
+ const {days}=await api('calendar',{search:{arrival:date,departure:shift(date,min),adults:1,children:0,category:page.categories[0].name,extras:[]},overview:true},AbortSignal.any([controller.signal,AbortSignal.timeout(12000)]));
+ if(controller.signal.aborted)return;
+ const entries=Object.fromEntries(days.map((v,j)=>[shift(date,j),v]));
+ mark(s=>({...s,...entries}));
+ }catch{if(!controller.signal.aborted)warn(true);return}
+ }})();return()=>controller.abort()
+ },[first,page,arrival,retry]);
+ const night=preview&&arrival?(Date.parse(preview)-Date.parse(arrival))/86400000:0;
+ return <section className="box113 cal116">
+ <div className="stay116" aria-live="polite">
+ <div className={!arrival?'active116':''}><small>Entrada</small><strong>{arrival?fmt(arrival):'Escolha a data'}</strong></div>
+ <div className={arrival?'active116':''}><small>Saída</small><strong>{night>0?fmt(preview):arrival?'Escolha a data':'A definir'}</strong></div></div>
+ <div className="nav114"><button type="button" aria-label="Mês anterior" disabled={first<=low.slice(0,8)+'01'} onClick={()=>change(month(-1))}>‹</button><strong>{new Date(first).toLocaleDateString('pt-BR',{month:'long',year:'numeric',timeZone:'UTC'})}</strong><button type="button" aria-label="Próximo mês" disabled={!!high&&end>high} onClick={()=>change(end)}>›</button></div>
+ <div className="month114" onMouseLeave={()=>peek('')}>
+ {['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'].map(x=><b key={x}>{x}</b>)}
+ {cells.map((d,i)=>{
+ const selected=d===arrival,disabled=!selected&&(d<low||!!high&&d>high);
+ const available=['free','limited'].includes(status[d]);
+ const state=selected?'picked':disabled?'past':arrival?(d===preview?'picked':preview&&d<preview?'range116':'exit116'):available?'free':'check116';
+ return <button type="button" key={d} style={!i?{gridColumnStart:new Date(d).getUTCDay()+1}:undefined} className={state}
+ aria-pressed={selected} title={selected?'Alterar entrada':fmt(d)} disabled={disabled}
+ onFocus={()=>peek(d)} onBlur={()=>peek('')} onMouseEnter={()=>peek(d)} onClick={()=>pick(d)}>{i+1}</button>})}</div>
+ <div className="hint116">{arrival?<><strong>{night>0?night+(night===1?' noite':' noites'):'Saídas a partir de '+fmt(low)}</strong><button type="button" onClick={clear}>Alterar entrada</button></>:<><span>Disponível*</span><span>Consultar</span></>}</div>
+ <small>{arrival?'Escolha uma data em azul para continuar. A disponibilidade será confirmada na cotação.':'* Referência para 1 adulto por '+min+(min===1?' noite.':' noites.')+' Selecione o período para consultar tarifas.'}</small>
+ {error&&!arrival&&<button type="button" onClick={()=>reload(n=>n+1)}>Atualizar disponibilidade</button>}</section>
 }
 export function Receipt({send}){
  const [proof,set]=useState(''),[error,msg]=useState('');
