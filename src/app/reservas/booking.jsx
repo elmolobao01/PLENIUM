@@ -105,16 +105,17 @@ export default function Booking({slug}){
  <small>RESERVAS ONLINE</small><h1>{terms?.name||'Hospedagem'}</h1>{terms?.contacts}{terms?.contacts&&/^\+?[\d ()-]{10,21}$/.test(terms.contacts)&&<p><a href={'https://wa.me/'+terms.contacts.replace(/\D/g,'').replace(/^(?=\d{10,11}$)/,'55')}>WhatsApp</a></p>}</header>
  {msg&&<p role="alert">{msg}</p>}
  <fieldset disabled={busy}>
- {current?<div className="box113"><h2>{labels[current.state]}</h2>
+ {current?<div className="box113"><h2 role="status">{current.state==='pending'?'Pré-reserva recebida':labels[current.state]}</h2>
+ {current.state==='pending'&&<p>A reserva ainda depende da confirmação da pousada. Guarde o link privado para acompanhar a resposta. Esta página verifica a situação a cada 45 segundos.</p>}
  {v?<><h3>Voucher {v.code}</h3>{rows.map(([k,val],i)=><div key={i} className="line113"><strong>{k}</strong> · {val}</div>)}
  <button className="go113" onClick={()=>run(()=>hotelPDF({title:'Voucher '+v.code,company:terms.name,meta:terms.contacts,commercial:true,columns:[],rows,logoUrl:page?.logo,name:v.code}))}>Baixar voucher PDF</button></>:
  <><p>{current.category} · {terms.label}</p><Quote q={q}/></>}
  {['holding','pending'].includes(current.state)&&<><p><b>Prazo até {when(current.expires,q.zone)} · {minutes} min</b></p>
- {payment&&minutes>0&&<div className="direct114"><h3>{payment.reported?'Recebimento em conferência':'Pagar '+money(payment.amount)}</h3>
+ {payment&&minutes>0&&<div className="direct114"><h3>{payment.reported?'Pagamento informado · aguardando conferência':'Pagar '+money(payment.amount)}</h3>
  {!payment.reported&&<>{payment.payload?<><p>Confira o beneficiário no banco antes de pagar · {payment.beneficiary}</p><Code value={payment.payload}/><textarea readOnly value={payment.payload}/><button onClick={()=>run(async()=>{await navigator.clipboard.writeText(payment.payload);say('Código Pix copiado.')})}>Copiar Pix</button></>:payment.url?<a href={payment.url} target="_blank" rel="noreferrer">Pagar com cartão na operadora</a>:<p>Aguardando link da pousada. Guarde este endereço e atualize a situação.</p>}
  {(payment.payload||payment.url)&&<Receipt send={proof=>run(()=>resume('report',{proof}))}/>}</>}
- <small>Após pagar, informe aqui e aguarde a confirmação da pousada. Se o prazo acabar, contate a recepção antes de fazer outro pagamento.</small></div>}
- {current.state==='pending'&&<p>{terms.manualHold?'Vaga retida até a decisão ou expiração.':'Sem retenção de vaga durante a análise.'} Acompanhe a decisão neste link.</p>}
+ <small>{payment.reported?'A pousada vai conferir o recebimento. Não repita o pagamento. Se o prazo terminar sem resposta, entre em contato com a recepção.':'Após pagar, clique em “Já realizei o pagamento”. Se o prazo acabar, contate a recepção antes de fazer outro pagamento.'}</small></div>}
+ {current.state==='pending'&&<p>{terms.manualHold?'Vaga retida até a decisão ou expiração.':'Sem retenção de vaga durante a análise.'}</p>}
  {current.state==='holding'&&minutes>0&&<form onSubmit={e=>{e.preventDefault();run(()=>resume('submit',{person,fraction,mode,accepted:true,ack:q.prep==='B'}))}}>
  <h3>Seus dados</h3><label><input type="checkbox" checked={!!person.foreign} onChange={e=>fill({...person,foreign:e.target.checked,cpf:'',passport:''})}/>Usar passaporte estrangeiro</label><div className="grid113">{['name',person.foreign?'passport':'cpf','email','phone'].map((k,i)=><label key={k}>{['Nome completo',person.foreign?'Passaporte':'CPF','E-mail','WhatsApp com DDD'][i]}<input required type={['text','text','email','tel'][i]} value={person[k]||''} onChange={e=>fill({...person,[k]:e.target.value})}/></label>)}</div>
  <p>Usaremos os dados para identificar você, processar a hospedagem e entrar em contato. O estabelecimento é responsável pelo atendimento.</p>
