@@ -8,7 +8,7 @@ const numeric=[['cleaning_minutes','Preparação (minutos)',0,1440],['notice_day
 const flags=[['early','Permitir check-in antecipado'],['late','Permitir check-out tardio'],
  ['admin_required','Exigir autorização de Administrador ou Gestor'],['exceptions','Permitir horários excepcionais por reserva']];
 import './hotel-profile.css';
-const normalized=x=>({...x,checkin:x.checkin?.slice(0,5),checkout:x.checkout?.slice(0,5)});
+const normalized=x=>({...x,preparation_mode:x.preparation_mode||'A',checkin:x.checkin?.slice(0,5),checkout:x.checkout?.slice(0,5)});
 import {preparation} from './hotel-profile.mjs';
 
 const icons={
@@ -28,20 +28,20 @@ export default function HotelPolicy({unit,onUnitChange,onSaved}){
  const [mode,open]=useState("");
  const [saved,P]=useState(false);
  const [units,U]=useState([]),[config,C]=useState(null);
- const [reason,R]=useState(''),[feedback,F]=useState(''),[busy,B]=useState(false);
+ const [feedback,F]=useState(''),[busy,B]=useState(false);
  const [catalog,L]=useState(null),[item,A]=useState({});
  function choose(row,copy=false,view=false){open(view?'Visualizar':!row?'Nova':copy?'Duplicar':'Editar');
   A(copy?{name:'',description:row?.description||'',new:true}:row||{});
-  C(normalized(row?{...row.config,timezone:catalog.config.timezone}:catalog.config));R('');F('');
+  C(normalized(row?{...row.config,timezone:catalog.config.timezone}:catalog.config));F('');
  }
  function load(d,id){
   L(d);U(d.units);P(d.persisted);
   const row=d.profiles?.find(x=>x.id===id)||d.profiles?.find(x=>x.standard);
-  A(row||{});C(d.config?normalized(row?{...row.config,timezone:d.config.timezone}:d.config):null);R('');
+  A(row||{});C(d.config?normalized(row?{...row.config,timezone:d.config.timezone}:d.config):null);
  }
  const url='/api/portal/hotelaria?kind=policy&unit='+encodeURIComponent(unit);
  useEffect(()=>{
-  let live=true;C(null);L(null);F('');R('');
+  let live=true;C(null);L(null);F('');
   fetch(url,{cache:'no-store'}).then(async r=>{
    const d=await r.json();if(!r.ok)throw Error(d.message);
    if(!live)return;load(d);
@@ -49,11 +49,10 @@ export default function HotelPolicy({unit,onUnitChange,onSaved}){
   }).catch(e=>{if(live)F(e.message)});
   return()=>{live=false};
  },[url]);
- const incompatible=config&&preparation(config)<Number(config.cleaning_minutes);
  async function save(e,op='save',record=item){
   e.preventDefault();if(busy||op!=='save'&&!window.confirm('Confirmar alteração de '+record.name+'?'))return;B(true);F('');
   try{
-   const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,id:record.id,revision:record.revision,new:record.new,name:record.name,description:record.description,config,gap_reason:op==='save'&&incompatible?reason:''})});
+   const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,id:record.id,revision:record.revision,new:record.new,name:record.name,description:record.description,config})});
    const d=await r.json();if(!r.ok)throw Error(d.message);
    load(d);open('');F('Política salva.');onSaved?.();
   }catch(e){F(e.message)}finally{B(false)}
@@ -86,6 +85,13 @@ export default function HotelPolicy({unit,onUnitChange,onSaved}){
    {['Preparação da acomodação','Alertas operacionais','Check-in antecipado','Check-out tardio','Autorizações e exceções'].map((title,i)=><fieldset key={title}><legend>{title}</legend><div className="profile-grid">
     {flags.map(([k,l],j)=>[2,3,4,4][j]===i&&<label key={k}><span><input type="checkbox" checked={!!config[k]} onChange={e=>set(k,e.target.checked)}/> {l}</span></label>)}
     {numeric.map(([k,l,min,max],j)=>[0,1,2,3][j]===i&&(i<2||config[i===2?"early":"late"])&&<label key={k}>{l}<input type="number" required min={min} max={max} value={config[k]} onChange={e=>set(k,e.target.value)}/></label>)}
+    {i===0&&<label style={{gridColumn:"1 / -1",minWidth:0}}>Comportamento quando o intervalo de preparação for insuficiente
+     <select value={config.preparation_mode} onChange={e=>set('preparation_mode',e.target.value)}>
+      <option value="A">A — Permitir sem confirmação adicional</option>
+      <option value="B">B — Alertar e solicitar confirmação</option>
+      <option value="C">C — Exigir autorização</option>
+      <option value="D">D — Bloquear a reserva</option>
+     </select></label>}
     {['early','late'].map((k,j)=>i===2+j&&config[k]&&<div key={k}>
     {config[k+'_service']&&<p role="alert">Vínculo antigo. Revise e selecione a cobrança antes de salvar.</p>}
     <label>Modalidade de cobrança<select required value={config[k+'_mode']||(config[k+'_service']?'':'free')} onChange={e=>C({...config,[k+'_service']:'',[k+'_mode']:e.target.value,[k+'_value']:''})}>
@@ -96,8 +102,7 @@ export default function HotelPolicy({unit,onUnitChange,onSaved}){
    </div></fieldset>)}
    {['early','late'].map(k=>!config[k]&&config[k+'_service']&&<button key={k} type="button" className="ghost-button" onClick={()=>set(k+'_service','')}>Retirar vínculo antigo de {k==='early'?'entrada':'saída'} desabilitada</button>)}
    {Number.isFinite(preparation(config))&&<p>Intervalo padrão disponível · {preparation(config)} minutos</p>}
-   {incompatible&&<label>Justificativa para o intervalo insuficiente de preparação
-    <input required maxLength={500} value={reason} onChange={e=>R(e.target.value)}/></label>}
+
  </fieldset></form></Dialog>}</>}
  {!mode&&feedback&&<p role="status">{feedback}</p>}</section>;
 }

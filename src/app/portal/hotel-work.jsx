@@ -344,6 +344,12 @@ export default function HotelWork({area,unit,onUnitChange,onSaved,settings=false
  const resolved=!!data?.unit&&(!unit||unit===data.unit);
  if(roomView&&roomPanel)return <><button className="ghost-button" onClick={()=>setRoomView(false)}>Voltar à fila de atividades</button>{roomPanel}</>;
  return <section className="client-panel hotel-work-panel">
+  {resolved&&!settings&&area==='cleaning'&&data.preparation===null&&<p role="alert">Não foi possível consultar as prioridades de preparação.</p>}
+  {resolved&&!settings&&area==='cleaning'&&data.preparation?.length>0&&<aside role="status">
+   <strong>Preparação prioritária</strong>
+   <p>Aguarde a desocupação e siga o fluxo de limpeza e inspeção.</p>
+   <ul>{data.preparation.map((p,i)=><li key={i}>{p.room_name} · saída {p.exit_time} · entrada {p.entry_time} · faltam {p.missing} min</li>)}</ul>
+  </aside>}
   <div className="hotel-work-toolbar">
    <label>Unidade <select value={unit||data?.unit||''} disabled={busy} onChange={e=>{
     setDialog(null);setData(null);setPage(0);onUnitChange(e.target.value);}}>

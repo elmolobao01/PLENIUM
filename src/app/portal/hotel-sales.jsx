@@ -1,4 +1,5 @@
 "use client";
+import {usePreparation} from './hotel-preparation';
 import Dialog from './hotel-action-dialog';
 import {useEffect,useRef,useState} from 'react';
 import {GuestPicker,QuickGuest} from './hotel-guest-quick';
@@ -13,8 +14,8 @@ import {publicText,localDate} from './hotel-sales.mjs';
 
 
 const blank=()=>({room:'',daily_variant:'',service_items:[],terms:''});
-async function api(unit,body,kind='sales',extra=''){
- const r=await fetch('/api/portal/hotelaria?kind='+kind+'&unit='+encodeURIComponent(unit)+extra,{cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})}).catch(()=>{throw Error('Conexão interrompida. Repita sem alterar os dados para recuperar a mesma operação.')});
+async function api(unit,body,kind='sales',extra='',send=fetch){
+ const r=await send('/api/portal/hotelaria?kind='+kind+'&unit='+encodeURIComponent(unit)+extra,{cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})}).catch(()=>{throw Error('Conexão interrompida. Repita sem alterar os dados para recuperar a mesma operação.')});
  const result=await r.json().catch(()=>{throw Error('Resposta indisponível. Confira a conexão e tente novamente sem alterar o formulário.')});if(!r.ok)throw Error(result.message||'Falha ao consultar a unidade.');return result;
 }
 function Alternative({unit,data,form,o,change,remove,index,manager,onEntry}){
@@ -106,6 +107,7 @@ export default function Sales({unit,onUnitChange,...props}){
  return <Workspace key={unit} {...props} unit={unit} scope={scope} select={onUnitChange}/>;
 }
 function Workspace({resume,resumed,onConfigure,settings,unit,scope,organization,invalidate,select}){
+ const [sendPreparation,preparationDialog]=usePreparation(unit);
  const [tab,T]=useState('Orçamentos'),[form,F]=useState(null),[data,D]=useState(),[list,L]=useState(),[history,H]=useState([]),[view,V]=useState(0);
  const [now,Z]=useState(Date.now()),lock=useRef({}),alert=useRef(null);
  const [pin,setPin]=useState(null),[entries,setEntries]=useState({});
@@ -140,7 +142,7 @@ function Workspace({resume,resumed,onConfigure,settings,unit,scope,organization,
  async function write(op,values={}){
   const body={op,number:current?.number,rev:current?.rev,...values},key=JSON.stringify(body);
   if(lock.current.key!==key)Object.assign(lock.current,{key,request:crypto.randomUUID()});
-  const result=await api(unit,{...body,request:lock.current.request});
+  const result=await api(unit,{...body,request:lock.current.request},'sales','',sendPreparation);
   if(result.diverged){setPayment(null);X(result);return}
   if(op==='review'){setPayment(result);lock.current.key=null;return}
   if(op==='save'){
@@ -166,6 +168,7 @@ function Workspace({resume,resumed,onConfigure,settings,unit,scope,organization,
  }
  const reservations=data?.reservations?.filter(x=>['reserved','occupied'].includes(x.status))||[];
  return <section className="client-panel hotel-sales">
+ {preparationDialog}
  <div className="bar"><label>Unidade<select disabled={busy} value={unit||''} onChange={e=>select(e.target.value)}><option value="">Selecione</option>{scope.units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label>
  {!settings&&['Painel','Orçamentos','Vouchers'].map(t=><button key={t} disabled={busy||!unit} aria-pressed={t===tab} onClick={()=>{navigate(t);run(()=>refresh(t))}}>{t}</button>)}
  {!settings&&list&&data&&<button className="main" disabled={busy} onClick={()=>{navigate('Editar');edit({adults:1,children:0,cancel:list.config?.cancel||'',version:list.version,options:[blank()]})}}>Novo orçamento</button>}</div>

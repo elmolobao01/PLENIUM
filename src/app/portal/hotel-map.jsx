@@ -1,4 +1,5 @@
 "use client";
+import {usePreparation} from './hotel-preparation';
 import {bookingForm,nextStay,shiftState,windowsForRoom,roomPeriod} from './hotel-booking-context.mjs';
 import Hotelaria from './hotelaria';
 import HotelActionDialog from './hotel-action-dialog';
@@ -79,6 +80,7 @@ function BlockedRoomPanel({room,unit,day,zone,events}){
  </section>;
 }
 export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedagem',unit='',onUnitChange,cache,onGuestSaved}){
+ const [sendPreparation,preparationDialog]=usePreparation(unit);
  const [units,U]=useState([]),[data,D]=useState(null),[selected,R]=useState(''),[error,E]=useState(''),[busy,B]=useState(false),[version,V]=useState(0),[extensions,X]=useState({}),[form,F]=useState({guest:'',arrival:'',departure:'',nightly:'',adults:1,children:0});
  useEffect(()=>{
   let live=true;
@@ -304,7 +306,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  J({...extra,review:d});return;
  }
  detailRequest.current?.abort();
- const r=await fetch('/api/portal/hotelaria?kind=operations&unit='+encodeURIComponent(unit),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...extra,action,room:selected})});const d=await r.json();if(!r.ok)throw Error(d.message);if(action.startsWith('quote')){QQ({...d,key:signature(action,extra)});return;}QQ(null);if(action==='transfer_room'&&d.destination){R(d.destination);V(v=>v+1);return;}if(action==='adjust_schedule')refreshAccount(v=>v+1);if(action==='cancel')setCancellation(null);if(d.events)setEvents(d.events);J(null);NI(null);if(action==='extend'){setRoomAction(null);setExtensionServices(items=>({...items,[extra.reservation]:[]}));}if(action==='reserve'){if(periodMode)setCalendarDay(extra.arrival);setAgendaId(null);closeBooking(true);}if(d.room?.id===selected&&Array.isArray(d.reservations)&&data?.unit===unit){const next={...data,rooms:data.rooms.map(x=>x.id===selected?d.room:x),reservations:[...data.reservations.filter(x=>x.room_id!==selected),...d.reservations]};D(next);cache?.set(unit,{data:next,at:0});}else V(v=>v+1);}catch(e){QQ(null);if(action==='adjust_schedule')J(v=>v&&({...v,review:null}));if(action==='reserve')setReserveResult(null);E(e.message)}finally{shiftPending.current=false;B(false)}}
+ const r=await sendPreparation('/api/portal/hotelaria?kind=operations&unit='+encodeURIComponent(unit),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...extra,action,room:selected})});const d=await r.json();if(!r.ok)throw Error(d.message);if(action.startsWith('quote')){QQ({...d,key:signature(action,extra)});return;}QQ(null);if(action==='transfer_room'&&d.destination){R(d.destination);V(v=>v+1);return;}if(action==='adjust_schedule')refreshAccount(v=>v+1);if(action==='cancel')setCancellation(null);if(d.events)setEvents(d.events);J(null);NI(null);if(action==='extend'){setRoomAction(null);setExtensionServices(items=>({...items,[extra.reservation]:[]}));}if(action==='reserve'){if(periodMode)setCalendarDay(extra.arrival);setAgendaId(null);closeBooking(true);}if(d.room?.id===selected&&Array.isArray(d.reservations)&&data?.unit===unit){const next={...data,rooms:data.rooms.map(x=>x.id===selected?d.room:x),reservations:[...data.reservations.filter(x=>x.room_id!==selected),...d.reservations]};D(next);cache?.set(unit,{data:next,at:0});}else V(v=>v+1);}catch(e){QQ(null);if(action==='adjust_schedule')J(v=>v&&({...v,review:null}));if(action==='reserve')setReserveResult(null);E(e.message)}finally{shiftPending.current=false;B(false)}}
  const button=(label,action,extra)=> <button type="button" disabled={busy} onClick={()=>act(action,extra)}>{label}</button>;
  const [accountFooter,setAccountFooter]=useState(null);
  const stayAccount=(b,fixedActions=false)=><StayAccount fixedActions={fixedActions} footerTarget={accountFooter} roomBusy={busy||serviceBusy} roomError={error} refreshAccount={accountRevision} key={b.id+'account'} unit={unit} reservation={b} guests={guests} writable={data.writable}
@@ -346,6 +348,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  }
 
  return <section className={`client-panel hotel-map-panel${referenceMap?' hotel-map-reference':''}`}>
+ {preparationDialog}
  {dashboard&&<h2>Dashboard do negócio</h2>}<label className="hotel-map-unit">Unidade <select disabled={busy} value={unit} onChange={e=>{QQ(null);onUnitChange(e.target.value);R('');setFilter('all');setReceptionAction('');setReceptionMessage('')}}><option value="">Selecione a unidade</option>{units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select></label>{error&&<p role="alert">{error}</p>}{!data&&!error&&<p>Carregando…</p>}{dashboard?<><div className="client-metrics">{Object.entries(states).map(([k,[label,color]])=><article key={k}><span>{label}</span><strong style={{color}}>{rooms.filter(r=>r.display_state===k).length}</strong></article>)}</div><button className="primary-button" onClick={onOpen}>Abrir Mapa de Hospedagem</button></>:<>
  {data?.unit&&!rooms.length&&<p role="status">Não há acomodações disponíveis no cadastro desta unidade. Confira Cadastros → Acomodações com o gestor antes de reservar.</p>}
  {reception&&data?.writable&&unit&&<section className="hotel-reception-actions" aria-label="Ações da recepção">
@@ -534,7 +537,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
   </dl></section>
   {!editing&&upcoming&&<aside className="stay-conditions"><strong>Próxima reserva agendada</strong>
   <p>{localDate(upcoming.arrival)} às {localTime(upcoming.planned_checkin_at,zone,upcoming.lodging_policy?.checkin)} até {localDate(upcoming.departure)} às {localTime(upcoming.planned_checkout_at,zone,upcoming.lodging_policy?.checkout)}</p>
-  {((prep)=>Number.isFinite(prep)&&<p>Preparação · {prep} min {Number.isFinite(Date.parse(upcoming.planned_checkin_at))&&' · Saída até '+new Intl.DateTimeFormat('pt-BR',{timeZone:zone,dateStyle:'short',timeStyle:'short'}).format(new Date(Date.parse(upcoming.planned_checkin_at)-prep*60000))}</p>)(currentQuote?.data?.lodging_policy?.cleaning_minutes??selectedOffer?.lodging_policy?.cleaning_minutes)}
+  {((prep)=>Number.isFinite(prep)&&<p>Preparação · {prep} min {Number.isFinite(Date.parse(upcoming.planned_checkin_at))&&' · Saída recomendada até '+new Intl.DateTimeFormat('pt-BR',{timeZone:zone,dateStyle:'short',timeStyle:'short'}).format(new Date(Date.parse(upcoming.planned_checkin_at)-prep*60000))}</p>)(currentQuote?.data?.lodging_policy?.cleaning_minutes??selectedOffer?.lodging_policy?.cleaning_minutes)}
   {!selectedOffer&&!currentQuote?.data&&<small>O intervalo de preparação depende da tarifa escolhida.</small>}</aside>}
   {!editing&&<details><summary>Consultar outras acomodações</summary>
   <p>Selecione para consultar o período informado. A troca inicia outra reserva.</p>

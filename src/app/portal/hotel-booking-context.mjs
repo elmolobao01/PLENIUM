@@ -43,6 +43,6 @@ export function roomPeriod(room,rows,day,today,zone,calendar){
  const occupied=day===today&&stays.find(r=>r.status==='occupied');
  const booking=occupied||cell.booking;
  const state=booking?.status||cell.state;
- const free=!booking&&(state==='available'||(!calendar&&['checkout','cleaning'].includes(state)));
+ const free=!booking&&['available','checkout','cleaning'].includes(state);
  return {booking,state,free};
 }
