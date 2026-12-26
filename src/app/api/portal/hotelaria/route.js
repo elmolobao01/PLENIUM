@@ -437,6 +437,7 @@ async function execute(request, mark) {
       const response=await fetch(base+'/rest/v1/rpc/nexus_hotel_sales',{method:'POST',cache:'no-store',
         headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,p_data:input})});
       const data=await response.json();
+      if(!response.ok&&data?.code==='P125B')return reply({preparation:JSON.parse(data.details),message:data.message},409);
       if(!response.ok){
         const errors={'23P01':'Período indisponível.','22P02':'Confira os valores e as identificações dos cadastros.',
           '22007':'Informe datas válidas.','22008':'Data fora do intervalo permitido.',
@@ -565,6 +566,13 @@ async function execute(request, mark) {
         const [room]=record.room_id?await rows(`nexus_hotel_rooms?${filter}&id=eq.${record.room_id}&select=name`):[];
         return reply({unit,people:result.people||[],timezone:result.timezone,writable:false,focused:{...(await responsible([record]))[0],room_name:room?.name}});
       }
+      if(reading&&action==='list'&&b.area==='cleaning'){
+        const priority=await fetch(base+'/rest/v1/rpc/nexus_hotel_preparation_priorities',{
+          method:'POST',headers:{...headers,'Content-Type':'application/json'},cache:'no-store',
+          body:JSON.stringify({o:context.organization_id,u:unit})
+        }).catch(()=>null);
+        result.preparation=priority?.ok?await priority.json():null;
+      }
       if(reading&&action==='list'&&result.orders?.length){
         const ids=result.orders.map(x=>x.id).filter(uuid);
         const records=ids.length?await rows(`nexus_hotel_work_orders?${filter}&id=in.(${ids.join(',')})&select=id,responsible_names,block_from,block_until`):[];
@@ -668,7 +676,9 @@ async function execute(request, mark) {
       const args={p_org:profiles[0].organization_id,p_unit:unit,p_actor:user.id,p_data:b};
       if(!transfer)args.p_action=request.method==='GET'?'list':b.action;
       const r=await fetch(`${base}/rest/v1/rpc/${rpc}`,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(args),cache:'no-store'});
-      const d=await r.json(); if(!r.ok)return reply({message:d.code==='23P01'?'Período indisponível.':d.code==='P0001'?d.message:['22P02','22007','22008','22003'].includes(d.code)?'Informe datas e valores válidos.':'Falha ao consultar o servidor de hospedagem.'},r.status>=500?503:400);
+      const d=await r.json();
+      if(!r.ok&&d?.code==='P125B')return reply({preparation:JSON.parse(d.details),message:d.message},409);
+      if(!r.ok)return reply({message:d.code==='23P01'?'Período indisponível.':d.code==='P0001'?d.message:['22P02','22007','22008','22003'].includes(d.code)?'Informe datas e valores válidos.':'Falha ao consultar o servidor de hospedagem.'},r.status>=500?503:400);
       if((!b.action&&d.rooms?.length)||(b.action==='room_detail'&&d.room)){
         const list=b.action?[d.room]:d.rooms;
         const ids=[...new Set(list.map(r=>r.id).filter(uuid))],stored=[];
