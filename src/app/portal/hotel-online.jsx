@@ -1,6 +1,7 @@
 'use client';
 import {useState,useEffect} from 'react';
 
+import {cleanConfig,onlineExtras} from '../reservas/extras.mjs';
 import {Code} from '../reservas/flow';
 import {pix} from '../../lib/direct-payment.mjs';
 const defaults={slug:'',enabled:false,published:false,auto:false,manualHold:true,showCount:false,minutes:20,discount:0,minLead:0,maxLead:365,minStay:1,maxStay:30,paymentMode:'none',plans:[],categories:[],variants:[],services:[],blocked:[],color:'#18554c'};
@@ -43,7 +44,7 @@ export default function Online({queue,unit,onUnitChange,onSaved}){
  try{
  if(body){await get(body);onSaved?.()}
  const x=await get();set(x);paginate(start);if(!unit&&x.units?.length===1)onUnitChange(x.units[0].id);
- edit({...defaults,name:x.name,contacts:x.contact||"",cancel:x.cancel||"",slug:(x.name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,63),...x.config});if(body)say('Alteração registrada.');
+ edit({...defaults,name:x.name,contacts:x.contact||"",cancel:x.cancel||"",slug:(x.name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,63),...cleanConfig(x.config,x.catalog)});if(body)say('Alteração registrada.');
  }catch(e){say(e.message)}finally{wait(false)}
  }
  useEffect(()=>{run()},[unit]);
@@ -99,7 +100,7 @@ export default function Online({queue,unit,onUnitChange,onSaved}){
  onClick={()=>update({gallery:row.gallery.filter((_,j)=>i!==j)})}>×</button>
  </div>)}</div>}
  <div className="grid113">{['quota','description','photo'].map((k,i)=><label key={k}>{['Quantidade online','Descrição','Foto pública (URL HTTPS)'][i]}<input type={i?'text':'number'} value={row[k]??''} onChange={e=>update({[k]:e.target.value})}/></label>)}</div></>}</div>})}
- {['plans','variants','services'].map((k,i)=><section key={k} tabIndex={-1} id={'online-'+k}><h3>{['Tarifas','Modalidades','Adicionais disponíveis'][i]}</h3><div className="grid113">{data.catalog[k].map(x=><label key={x.id}><input type="checkbox" checked={c[k].includes(x.id)} onChange={e=>patch({[k]:e.target.checked?[...c[k],x.id]:c[k].filter(j=>j!==x.id)})}/>{x.name}</label>)}</div></section>)}
+ {['plans','variants','services'].map((k,i)=><section key={k} tabIndex={-1} id={'online-'+k}><h3>{['Tarifas','Modalidades','Adicionais disponíveis'][i]}</h3>{k==="variants"&&<p>O hóspede escolhe a tarifa com ou sem café da manhã conforme as modalidades habilitadas. O café não é cobrado como adicional.</p>}<div className="grid113">{(k==="services"?onlineExtras(data.catalog[k]):data.catalog[k]).map(x=><label key={x.id}><input type="checkbox" checked={c[k].includes(x.id)} onChange={e=>patch({[k]:e.target.checked?[...c[k],x.id]:c[k].filter(j=>j!==x.id)})}/>{x.name}</label>)}</div></section>)}
  <h3>Noites bloqueadas · datas inclusivas</h3>{c.blocked.map((b,i)=><div className="grid113" key={i}>{['start','end'].map(k=><label key={k}>{k==='start'?'De':'Até'}<input type="date" value={b[k]} onChange={e=>patch({blocked:c.blocked.map(y=>y===b?{...y,[k]:e.target.value}:y)})}/></label>)}<button onClick={()=>patch({blocked:c.blocked.filter(y=>y!==b)})}>Remover</button></div>)}
  <button onClick={()=>patch({blocked:[...c.blocked,{start:'',end:''}]})}>Adicionar bloqueio</button>
  <button className="go113" onClick={save}>Salvar configuração</button>
