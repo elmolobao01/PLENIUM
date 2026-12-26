@@ -80,6 +80,27 @@ async function execute(request, mark) {
     if(request.method==='GET'&&!q.get('unit')&&q.get('resolveOnly')==='1'&&['reports','indicators'].includes(kind))return reply({units,unit});
     if(kind==='online'){
       if(!manageCatalog||!['GET','POST'].includes(request.method))return reply({message:'Gestão restrita.'},403);
+      if(request.method==='GET'&&q.has('alerts')){
+        const counts=[];
+        for(let i=0;i<units.length;i+=40){
+          const scope=units.slice(i,i+40).map(u=>u.id).join(',');
+          const totals=new Map();
+          for(let start=0;;start+=400){
+            const pending=await rows('nexus_hotel_online_requests?org=eq.'+org+'&unit=in.('+scope+')&state=eq.pending&expires=gt.'+encodeURIComponent(new Date().toISOString())+'&select=unit,due,reported,method,link&order=id&limit=400&offset='+start);
+            for(const x of pending){
+              const a=totals.get(x.unit)||{unit:x.unit,review:0,payment:0,link:0,waiting:0};
+              if(x.reported)a.payment++;
+              else if(!x.due)a.review++;
+              else if(x.method==='card'&&!x.link)a.link++;
+              else a.waiting++;
+              totals.set(x.unit,a);
+            }
+            if(pending.length<400)break;
+          }
+          counts.push(...totals.values());
+        }
+        return reply({counts});
+      }
       const data=request.method==='GET'?{op:'admin',offset:Math.max(0,Number(q.get('offset'))||0)}:await request.json();
       if(data.op==='link'&&!validLink(data.link))return reply({message:'Use um link HTTPS individual de operadora permitida.'},400);
       if(data.op==='save'&&data.config?.direct){
@@ -90,6 +111,13 @@ async function execute(request, mark) {
       if(JSON.stringify(data).length>2000000||data.op==='save'&&(!Array.isArray(data.config?.categories)||data.config.categories.some(x=>x.gallery&&(!Array.isArray(x.gallery)||x.gallery.length>3||x.gallery.some(v=>typeof v!=='string'||!/^data:image\/webp;base64,UklGR[a-zA-Z0-9+/]+=*$/.test(v)))||x.photo&&!/^https:\/\/[^\s]+$/i.test(x.photo))))return reply({message:'Confira tamanho e fotos HTTPS.'},400);
       const res=await fetch(base+'/rest/v1/rpc/nexus_hotel_online',{method:'POST',cache:'no-store',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_actor:user.id,p_unit:unit,p_slug:null,p_data:data,p_client:null})});
       const x=await res.json();
+      if(res.ok&&data.op==='admin'&&x.history?.length&&units.some(u=>u.id===unit)){
+        const quotes=await rows('nexus_hotel_online_requests?org=eq.'+org+'&unit=eq.'+unit+'&id=in.('+x.history.map(r=>r.id).join(',')+')&select=id,variant:terms->>label,nights:quote->nights,occupancy:quote->occupancy');
+        for(const item of x.history){
+          const saved=quotes.find(v=>v.id===item.id);
+          if(saved)item.rate={variant:saved.variant,adults:saved.occupancy?.adults,children:saved.occupancy?.children,nights:(saved.nights||[]).map(n=>({date:n.date,name:n.tariff_name||n.daily_name,amount:n.amount}))};
+        }
+      }
       return res.ok&&!x.error?reply({...x,units,unit}):reply({message:x.code==='23505'?'Endereço em uso.':x.code==='P0001'?x.message:'Confira disponibilidade, configuração e prazo da solicitação.'},409);
     }
     if(q.get('duplicate')==='1'){
@@ -717,6 +745,13 @@ async function execute(request, mark) {
           const holds=await res.json();
           for(const room of roomRecords)room.holds=holds.filter(h=>h.room===room.id);
         }else if(!b.action||b.action==='room_detail')return reply({message:'Falha ao consultar pré-reservas. Confira a migração 11.2.3.'},409);
+      }
+      if(online&&units.some(u=>u.id===unit)&&roomRecords.some(r=>r.holds?.length)){
+        const active=await rows('nexus_hotel_online_requests?org=eq.'+org+'&unit=eq.'+unit+'&state=in.(holding,pending)&expires=gt.'+encodeURIComponent(new Date().toISOString())+'&select=room,arrival,departure,expires,variant:terms->>label'+(writable?',guest:person->>name':''));
+        for(const room of roomRecords)for(const h of room.holds||[]){
+          const match=active.find(a=>a.room===room.id&&a.arrival===h.arrival&&a.departure===h.departure&&Date.parse(a.expires)===Date.parse(h.until_at));
+          if(match)h.online={guest:match.guest,variant:match.variant};
+        }
       }
       if(Array.isArray(d.reservations)){
         // Falha de consulta de nomes não deve converter uma gravação confirmada em erro.
