@@ -1,12 +1,40 @@
 'use client';
 import {useState,useEffect} from 'react';
 import '../reservas/online.css';
+import {Code} from '../reservas/flow';
+import {pix} from '../../lib/direct-payment.mjs';
 const defaults={slug:'',enabled:false,published:false,auto:false,manualHold:true,showCount:false,minutes:20,discount:0,minLead:0,maxLead:365,minStay:1,maxStay:30,paymentMode:'none',plans:[],categories:[],variants:[],services:[],blocked:[],color:'#18554c'};
 const states={pending:'Para análise',confirmed:'Confirmada',expired:'Expirada',cancelled:'Cancelada',rejected:'Recusada'};
-export default function Online({unit,onUnitChange,onSaved}){
+export default function Online({queue,unit,onUnitChange,onSaved}){
  const [offset,paginate]=useState(0);
  const [data,set]=useState({}),[c,edit]=useState(defaults),[busy,wait]=useState(false),[msg,say]=useState(''),[reason,note]=useState({});
+ const [links,link]=useState({}),[invalid,flag]=useState('');
+ function save(){
+ const fields={slug:'Endereço',...(c.enabled?{name:'Nome público',contacts:'Contatos públicos',payment:'Condições de pagamento',cancel:'Política de cancelamento'}:{})};
+ const fail=(key,text)=>{flag(key);say(text);document.getElementById('online-'+key)?.focus()};
+ for(const [k,v] of Object.entries(fields))if(!c[k]?.trim())return fail(k,'Preencha '+v+'.');
+ if(c.enabled)for(const [k,v] of Object.entries({categories:'categoria',plans:'tarifa',variants:'modalidade'}))if(!c[k]?.length)return fail(k,'Selecione uma '+v+'.');
+ for(const x of c.categories)if(!(Number.isInteger(+x.quota)&&+x.quota>=1&&+x.quota<=data.catalog.categories.find(y=>y.name===x.name)?.quota))return fail('categories','Confira a quantidade online de '+x.name+'.');
+ if(c.direct)try{pix(c,1,'TESTE')}catch(e){return fail('keyValue',e.message)}
+ flag('');run({op:'save',config:c,revision:data.revision})
+ }
  const patch=x=>edit({...c,...x});
+ async function photos(files,row,update){
+ if(!files.length)return;
+ wait(true);
+ try{
+ const images=[...(row.gallery||[])];
+ if(images.length+files.length>3)throw Error('Use até três fotos por categoria.');
+ for(const f of files){
+ if(!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size>6000000)throw Error('Use JPG, PNG ou WebP até 6 MB.');
+ const img=await createImageBitmap(f);const el=document.createElement('canvas'),ratio=Math.min(1,850/Math.max(img.width,img.height));
+ el.width=Math.round(img.width*ratio);el.height=Math.round(img.height*ratio);
+ el.getContext('2d').drawImage(img,0,0,el.width,el.height);img.close();
+ images.push(el.toDataURL('image/webp',0.74))
+ }
+ update({gallery:images});say('Fotos prontas. Salve a configuração.');
+ }catch(e){say(e.message)}finally{wait(false)}
+ }
  async function run(body,start=0){
  wait(true);say('');
  const get=async payload=>{
@@ -15,46 +43,50 @@ export default function Online({unit,onUnitChange,onSaved}){
  try{
  if(body){await get(body);onSaved?.()}
  const x=await get();set(x);paginate(start);if(!unit&&x.units?.length===1)onUnitChange(x.units[0].id);
- edit({...defaults,name:x.name,...x.config});if(body)say('Alteração registrada.');
+ edit({...defaults,name:x.name,contacts:x.contact||"",cancel:x.cancel||"",slug:(x.name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,63),...x.config});if(body)say('Alteração registrada.');
  }catch(e){say(e.message)}finally{wait(false)}
  }
  useEffect(()=>{run()},[unit]);
- const field=(k,l,type='text')=><label key={k}>{l}<input type={type} value={c[k]??''} onChange={e=>patch({[k]:type==='number'?e.target.valueAsNumber:e.target.value})}/></label>;
- const check=(k,l)=><label key={k}><input type="checkbox" checked={!!c[k]} onChange={()=>patch({[k]:!c[k]})}/>{l}</label>;
- return <section className="on113"><div className="box113"><h2>Reservas Online</h2>
+ const field=(k,l,type='text')=><label key={k}>{l}{['name','slug','contacts','keyValue','city','beneficiary'].includes(k)?' *':''}<input id={'online-'+k} aria-invalid={invalid===k} type={type} value={c[k]??''} onChange={e=>patch({[k]:type==='number'?e.target.valueAsNumber:e.target.value})}/></label>;
+ const check=(k,l)=><label key={k}><input type="checkbox" disabled={c.direct&&['auto','manualHold'].includes(k)} checked={!!c[k]} onChange={()=>patch({[k]:!c[k]})}/>{l}</label>;
+ return <section className="on113"><div className="box113"><h2>{queue?'Pré-reservas online':'Reservas Online'}</h2><p>{data.config?.published&&data.config.enabled?'Página publicada':'Vendas públicas desativadas'}</p>
  <div className="grid113"><label>Unidade<select value={unit||''} onChange={e=>onUnitChange(e.target.value)} disabled={busy}><option value="">Selecione</option>{data.units?.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
  <button disabled={busy} onClick={()=>run()}>Atualizar solicitações</button></div>
  {msg&&<p role="alert">{msg}</p>}
- {data.config?.published&&data.config.enabled&&<a target="_blank" rel="noreferrer" href={'/reservas/'+data.config.slug}>{location.origin}/reservas/{data.config.slug}</a>}</div>
+ {data.config?.published&&data.config.enabled&&<><a target="_blank" rel="noreferrer" href={'/reservas/'+data.config.slug}>{location.origin}/reservas/{data.config.slug}</a><button onClick={()=>navigator.clipboard.writeText(location.origin+'/reservas/'+data.config.slug).then(()=>say('Link copiado.')).catch(()=>say('Copie o endereço acima.'))}>Copiar link</button><a target="_blank" rel="noreferrer" href={'https://wa.me/?text='+encodeURIComponent(location.origin+'/reservas/'+data.config.slug)}>Compartilhar no WhatsApp</a><details><summary>QR Code da página</summary><Code value={location.origin+'/reservas/'+data.config.slug}/></details></>}</div>
  {unit&&data.catalog&&<fieldset disabled={busy}>
- <div className="box113"><h3>Solicitações da página pública</h3>
+ {queue&&<div className="box113"><h3>Solicitações da página pública</h3>
  {!data.history?.length&&'Nenhuma solicitação.'}
  {data.history?.map(x=><details key={x.id}><summary>{states[x.state]} · {x.person.name} · {x.arrival} · {x.category}</summary>
  <p>{x.arrival} a {x.departure} · R$ {x.amount} · Prazo até {new Date(x.expires).toLocaleString('pt-BR')}</p>
  <p>{x.person.email} · {x.person.phone} · {x.person.passport?'Passaporte':'CPF'} {x.person.passport||x.person.cpf}</p>
  {x.prep&&<p>Preparação prioritária · modalidade {x.prep}</p>}
+ {x.due&&<div className="direct114"><b>{x.method==='pix'?'Pix':'Cartão'} · R$ {Number(x.due).toFixed(2)} · {x.reported?'Pagamento informado':'Aguardando pagamento'}</b>
+ {x.method==='card'&&x.state==='pending'&&!x.link&&<><label>Link individual da operadora para o valor acima<input type="url" value={links[x.id]||''} onChange={e=>link({...links,[x.id]:e.target.value})}/></label><button onClick={()=>run({op:'link',id:x.id,link:links[x.id]})}>Disponibilizar link</button></>}
+ {x.link&&<p>Link disponibilizado</p>}{x.has_proof&&<button onClick={async()=>{const r=await fetch('/api/portal/hotelaria?kind=online&unit='+unit,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'proof',id:x.id})});if(!r.ok)return say('Comprovante indisponível.');const a=document.createElement('a');a.href=(await r.json()).proof;a.download='comprovante-'+x.id;a.click()}}>Baixar comprovante</button>}</div>}
  {x.note}{x.state==='pending'&&<><label>Justificativa {x.prep==='C'&&'obrigatória para autorizar a preparação'}<input value={reason[x.id]||''} onChange={e=>note({...reason,[x.id]:e.target.value})}/></label>
- {['approve','reject'].map((op,i)=><button key={op} onClick={()=>{if(confirm(i?'Recusar solicitação?':'Autorizar e efetivar esta reserva?'))run({op,id:x.id,reason:reason[x.id]})}}>{i?'Recusar':'Aprovar e reservar'}</button>)}</>}
+ {['approve','reject'].map((op,i)=><button key={op} disabled={!i&&!!x.due&&!x.reported} onClick={()=>{if(confirm(i?'Recusar solicitação? Confira eventual devolução diretamente na operadora.':x.due?'Conferiu o recebimento de R$ '+x.due+' no extrato? Confirmar reserva e lançar recebimento?':'Autorizar e efetivar esta reserva?'))run({op,id:x.id,verified:x.due,reason:reason[x.id]})}}>{i?'Recusar':'Aprovar e reservar'}</button>)}</>}
  </details>)}
  {offset>0&&<button onClick={()=>run(null,offset-50)}>Anteriores</button>}{data.history?.length===50&&<button onClick={()=>run(null,offset+50)}>Próximas</button>}
- {data.stats&&<><h3>Reservas por canal · histórico</h3>{data.stats.map(x=><div key={x.unit_id+x.channel}>{data.units.find(y=>y.id===x.unit_id)?.name} · {x.channel} · {x.qty}</div>)}</>}</div>
- <div className="box113"><h3>Publicação e atendimento</h3><div className="grid113">
+ {data.stats&&<><h3>Reservas por canal · histórico</h3>{data.stats.map(x=><div key={x.unit_id+x.channel}>{data.units.find(y=>y.id===x.unit_id)?.name} · {x.channel} · {x.qty}</div>)}</>}</div>}
+ {!queue&&<><div className="box113"><h3>Publicação e atendimento</h3><div className="grid113">
  {check('enabled','Ativar vendas online')}{check('published','Publicar página')}{check('auto','Confirmação automática')}{check('manualHold','Reter vaga durante a análise')}{check('showCount','Mostrar vagas restantes')}
  {field('name','Nome público')}{field('slug','Endereço após /reservas/ (letras minúsculas, números e hífen)')}{field('color','Cor principal','color')}{field('contacts','Contatos públicos')}</div>
  <p>A página usa a logomarca da unidade. A análise manual precisa terminar dentro do prazo de confirmação.</p>
  <div className="grid113">{[['minutes','Prazo de confirmação (min)'],['discount','Desconto direto nas diárias (%)'],['minLead','Antecedência mínima (dias)'],['maxLead','Antecedência máxima (dias)'],['minStay','Mínimo de noites'],['maxStay','Máximo de noites']].map(([k,l])=>field(k,l,'number'))}
- <label>Pagamento<select disabled><option>Sem antecipação</option><option disabled>Sinal percentual</option><option disabled>Sinal fixo</option><option disabled>Integral</option></select></label>
- {['payment','cancel'].map((k,i)=><label key={k}>{i?'Política de cancelamento':'Condições de pagamento'}<textarea value={c[k]||''} onChange={e=>patch({[k]:e.target.value})}/></label>)}</div>
- <p>PIX e cartão dependem da integração financeira própria do estabelecimento.</p></div>
- <div className="box113"><h3>Categorias e inventário</h3>
+ <label>Pagamento<select value={c.direct?'direct':'none'} onChange={e=>patch({direct:e.target.value==='direct',auto:false,manualHold:true})}><option value="none">Sem antecipação</option><option value="direct">Pix direto · 50% ou integral</option></select></label>
+ {c.direct&&<><label>Tipo de chave<select value={c.keyType||''} onChange={e=>patch({keyType:e.target.value,keyValue:''})}><option value="">Selecione</option>{['email','celular','cpf','cnpj','aleatoria'].map(k=><option key={k}>{k}</option>)}</select></label>{field('keyValue','Chave Pix')}{field('beneficiary','Beneficiário')}{field('city','Cidade')}{check('card','Permitir cartão por link (ECO ou INTEGRA)')}</>}
+ {['payment','cancel'].map((k,i)=><label key={k}>{i?'Política de cancelamento':'Condições de pagamento'} *<textarea id={'online-'+k} aria-invalid={invalid===k} value={c[k]||''} onChange={e=>patch({[k]:e.target.value})}/></label>)}</div>
+ <p>No Pix direto, a chave fica visível ao pagador. Prefira chave aleatória. Confira cada crédito no extrato antes de aprovar. A retenção será obrigatória e a confirmação manual.</p></div>
+ <div className="box113"><h3 id="online-categories" tabIndex={-1}>Categorias e inventário *</h3>
  {data.catalog.categories.map(x=>{
  const row=c.categories.find(i=>i.name===x.name),rest=c.categories.filter(i=>i!==row);
  const update=v=>patch({categories:[...rest,{...row,...v}]});
  return <div key={x.name}><label><input type="checkbox" checked={!!row} onChange={()=>row?patch({categories:rest}):update({name:x.name,quota:x.quota})}/>{x.name} · {x.quota} acomodações</label>
- {row&&<div className="grid113">{['quota','description','photo'].map((k,i)=><label key={k}>{['Quantidade online','Descrição','Foto pública (URL HTTPS)'][i]}<input type={i?'text':'number'} value={row[k]??''} onChange={e=>update({[k]:e.target.value})}/></label>)}</div>}</div>})}
- {['plans','variants','services'].map((k,i)=><section key={k}><h3>{['Tarifas','Modalidades','Adicionais disponíveis'][i]}</h3><div className="grid113">{data.catalog[k].map(x=><label key={x.id}><input type="checkbox" checked={c[k].includes(x.id)} onChange={e=>patch({[k]:e.target.checked?[...c[k],x.id]:c[k].filter(j=>j!==x.id)})}/>{x.name}</label>)}</div></section>)}
+ {row&&<><label>Galeria · até 3 fotos<input type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={e=>photos([...e.target.files],row,update)}/></label>{row.gallery?.map((url,i)=><button key={i} onClick={()=>update({gallery:row.gallery.filter((_,j)=>i!==j)})}><img width="100" alt="" src={url}/> Remover foto {i+1}</button>)}<div className="grid113">{['quota','description','photo'].map((k,i)=><label key={k}>{['Quantidade online','Descrição','Foto pública (URL HTTPS)'][i]}<input type={i?'text':'number'} value={row[k]??''} onChange={e=>update({[k]:e.target.value})}/></label>)}</div></>}</div>})}
+ {['plans','variants','services'].map((k,i)=><section key={k} tabIndex={-1} id={'online-'+k}><h3>{['Tarifas','Modalidades','Adicionais disponíveis'][i]}</h3><div className="grid113">{data.catalog[k].map(x=><label key={x.id}><input type="checkbox" checked={c[k].includes(x.id)} onChange={e=>patch({[k]:e.target.checked?[...c[k],x.id]:c[k].filter(j=>j!==x.id)})}/>{x.name}</label>)}</div></section>)}
  <h3>Noites bloqueadas · datas inclusivas</h3>{c.blocked.map((b,i)=><div className="grid113" key={i}>{['start','end'].map(k=><label key={k}>{k==='start'?'De':'Até'}<input type="date" value={b[k]} onChange={e=>patch({blocked:c.blocked.map(y=>y===b?{...y,[k]:e.target.value}:y)})}/></label>)}<button onClick={()=>patch({blocked:c.blocked.filter(y=>y!==b)})}>Remover</button></div>)}
  <button onClick={()=>patch({blocked:[...c.blocked,{start:'',end:''}]})}>Adicionar bloqueio</button>
- <button className="go113" onClick={()=>run({op:'save',config:c,revision:data.revision})}>Salvar configuração</button>
- {msg&&<p role="alert">{msg}</p>}</div></fieldset>}</section>
+ <button className="go113" onClick={save}>Salvar configuração</button>
+ {msg&&<p role="alert">{msg}</p>}</div></>}</fieldset>}</section>
 }

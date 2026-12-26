@@ -79,7 +79,7 @@ function BlockedRoomPanel({room,unit,day,zone,events}){
   {panel==='history'&&<RoomHistory events={events} room={room.id} unit={unit} zone={zone}/>}
  </section>;
 }
-export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedagem',unit='',onUnitChange,cache,onGuestSaved}){
+export default function HotelMap({reservationsOnly=false,dashboard=false,onOpen,mode='Mapa de Hospedagem',unit='',onUnitChange,cache,onGuestSaved}){
  const [sendPreparation,preparationDialog]=usePreparation(unit);
  const [units,U]=useState([]),[data,D]=useState(null),[selected,R]=useState(''),[error,E]=useState(''),[busy,B]=useState(false),[version,V]=useState(0),[extensions,X]=useState({}),[form,F]=useState({guest:'',arrival:'',departure:'',nightly:'',adults:1,children:0});
  useEffect(()=>{
@@ -457,7 +457,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  {b.status!=='occupied'&&b.status!=='reserved'&&stayAccount(b)}
  {data.writable&&['early','late'].map(kind=>shiftState(b,kind)).filter(Boolean).map(a=>
  <button key={a.kind} type="button" className="ghost-button" disabled={busy||serviceBusy} onClick={()=>{E('');J({reservation:b.id,kind:a.kind,time:'',reason:'',mode:a.active||!a.editable?'inspect':'change'})}}>{a.title}</button>)}
- {b.status==='reserved'&&<div className="hotel-reservation-actions">{stayAccount(b)}{data.writable&&<><button type="button" disabled={busy||serviceBusy} onClick={()=>openReservation(b)}>Editar reserva</button>{cancellation?.reservation===b.id?<form className="hotel-cancellation-panel" onSubmit={e=>{
+ {b.status==='reserved'&&<div className="hotel-reservation-actions">{!reservationsOnly&&stayAccount(b)}{data.writable&&<><button type="button" disabled={busy||serviceBusy} onClick={()=>openReservation(b)}>Editar reserva</button>{cancellation?.reservation===b.id?<form className="hotel-cancellation-panel" onSubmit={e=>{
   e.preventDefault();
   if(cancellation.reason.trim())act('cancel',{reservation:b.id,confirmed:true,reason:cancellation.reason.trim()});
  }}>
@@ -468,7 +468,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
    <button type="button" disabled={busy} onClick={()=>setCancellation(null)}>Manter reserva</button>
    <button type="submit" className="primary-button" disabled={busy||!cancellation.reason.trim()}>Confirmar cancelamento</button>
   </div>
- </form>:<button type="button" disabled={busy} onClick={()=>setCancellation({reservation:b.id,reason:''})}>Cancelar reserva</button>}{(!mapMode||pendingCheckin(b))&&(!reception||receptionAction!=='checkin'||pendingCheckin(b))&&<div className="hotel-reservation-primary">{!activeStay&&!room.operations?.blocked&&!room.work?.cleaning&&!room.work?.inspection&&!room.work?.blocked&&!['maintenance','cleaning','unverified','occupied','checkout'].includes(calendarCell(room,[],today,today,zone).state)?<button type="button" className="primary-button" disabled={busy||serviceBusy} onClick={()=>act('checkin',{reservation:b.id})}>Realizar check-in</button>:<span>Check-in indisponível: pendência operacional.</span>}</div>}</>}</div>}</article>})}{activeStay&&<div className="hotel-occupied-actions" key={activeStay.id}>
+ </form>:<button type="button" disabled={busy} onClick={()=>setCancellation({reservation:b.id,reason:''})}>Cancelar reserva</button>}{!reservationsOnly&&(!mapMode||pendingCheckin(b))&&(!reception||receptionAction!=='checkin'||pendingCheckin(b))&&<div className="hotel-reservation-primary">{!activeStay&&!room.operations?.blocked&&!room.work?.cleaning&&!room.work?.inspection&&!room.work?.blocked&&!['maintenance','cleaning','unverified','occupied','checkout'].includes(calendarCell(room,[],today,today,zone).state)?<button type="button" className="primary-button" disabled={busy||serviceBusy} onClick={()=>act('checkin',{reservation:b.id})}>Realizar check-in</button>:<span>Check-in indisponível: pendência operacional.</span>}</div>}</>}</div>}</article>})}{activeStay&&<div className="hotel-occupied-actions" key={activeStay.id}>
   {data.writable&&roomAction==='transfer'&&<HotelActionDialog title="Mudar quarto" busy={busy||serviceBusy} onClose={()=>setRoomAction(null)}>
    {error&&<p role="alert">{error}</p>}
    <form className="hotel-stay-disclosure-body hotel-guest-fields" onSubmit={e=>{
@@ -558,7 +558,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
     <button type="button" onClick={()=>openNewGuest(g=>F(f=>({...f,guest:g.id})))}>Cadastrar novo hóspede</button>
     {form.guest&&<button type="button" onClick={()=>openNewGuest(g=>F(f=>({...f,guest:g.id})),guests.find(g=>g.id===form.guest))}>Atualizar hóspede</button>}
    </div>
-   {!editing&&room.state==='available'&&data?.today&&(!periodMode||form.arrival===data.today)&&<label className="hotel-inline-check">
+   {!reservationsOnly&&!editing&&room.state==='available'&&data?.today&&(!periodMode||form.arrival===data.today)&&<label className="hotel-inline-check">
     <input type="checkbox" checked={immediate} onChange={event=>{
      setImmediate(event.target.checked);
      if(event.target.checked){
