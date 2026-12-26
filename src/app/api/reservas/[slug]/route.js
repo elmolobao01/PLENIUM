@@ -46,7 +46,17 @@ export async function POST(request,{params}){
  if(op==='calendar')d.overview=b.overview===true;
  if(op==='report'){
  const proof=b.proof||'';
- if(typeof proof!=='string'||proof&&!/^data:image\/(?:jpeg;base64,\/9j\/|png;base64,iVBORw0KGgo)[a-zA-Z0-9+/]+=*$/.test(proof))return fail('Escolha um comprovante JPEG ou PNG.');
+ if(typeof proof!=='string')return fail();
+ if(proof){
+ const match=/^data:(application\/pdf|image\/(?:jpeg|png));base64,([A-Za-z0-9+/]+={0,2})$/.exec(proof);
+ if(!match)return fail('Escolha um comprovante PDF, JPG ou PNG.');
+ const bytes=Buffer.from(match[2],'base64');
+ if(bytes.length>450000||bytes.toString('base64')!==match[2])return fail('Envie um arquivo válido de até 450 KB.');
+ const valid=match[1]==='application/pdf'
+ ? bytes.subarray(0,5).toString('latin1')==='%PDF-'&&bytes.toString('latin1').trimEnd().endsWith('%%EOF')
+ : match[1]==='image/jpeg'?bytes.subarray(0,3).toString('hex')==='ffd8ff':bytes.subarray(0,8).toString('hex')==='89504e470d0a1a0a';
+ if(!valid)return fail('Comprovante inválido. Confira o arquivo PDF, JPG ou PNG.');
+ }
  d.proof=proof;
  }
  if(op==='submit'){
