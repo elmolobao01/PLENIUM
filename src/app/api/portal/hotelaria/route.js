@@ -92,7 +92,7 @@ async function execute(request, mark) {
               if(x.reported)a.payment++;
               else if(!x.due)a.review++;
               else if(x.method==='card'&&!x.link)a.link++;
-              else a.waiting++;
+              else a.payment++;
               totals.set(x.unit,a);
             }
             if(pending.length<400)break;
