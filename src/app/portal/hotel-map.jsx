@@ -122,6 +122,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  const [quotation,QQ]=useState(null);
  const signature=(action,extra)=>JSON.stringify([unit,selected,action,extra]);
  const [variant,SV]=useState('');
+ const [agreement,setAgreement]=useState(null);
  const [reservationOpen,setReservationOpen]=useState(false);
  const reservationDialog=useRef(null);
  const [reserveResult,setReserveResult]=useState(null);
@@ -180,7 +181,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  const revision=useRef(0);
  const detailRequest=useRef(null);
  function clearDraft(){
-  dirtyBooking.current=false;revision.current++;
+  dirtyBooking.current=false;revision.current++;setAgreement(null);
   E('');QQ(null);setReserveResult(null);setCommercial(null);setImmediate(false);setEditing(null);
   setServiceItems([]);setCompanions([]);setPayer('');ET('');ER('');SV('');O(false);
   setOverrideReason('');setQuickGuest(null);setRefreshQuote(v=>v+1);
@@ -224,12 +225,17 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  const offers=commercial?.key===optionsKey?commercial:null;
  const variants=offers?.options||[];
  const selectedOffer=variants.find(o=>o.id===variant);
- const quoteInput={arrival:form.arrival,departure:form.departure,guest:form.guest,
+ const conflict=!override&&selectedOffer?.arrival_conflict;
+ const agreementKey=JSON.stringify([optionsKey,variant,form.guest,immediate,override,conflict]);
+ useEffect(()=>{setAgreement(null)},[agreementKey]);
+ const agreed=agreement?.key===agreementKey?agreement:null;
+ const canAgree=!!conflict&&data?.rateOverride&&!editing&&!immediate;
+ const quoteInput={...(canAgree&&agreed?.review?{agreed_entry:{time:agreed.time,reason:agreed.reason.trim()}}:{}),arrival:form.arrival,departure:form.departure,guest:form.guest,
   adults:form.adults,children:form.children,immediate,immediate_time:immediate?earlyTime:undefined,immediate_reason:immediate?earlyReason:undefined,edit_reservation:editing,companions:companions.filter(g=>g.id),payer,
   rate_override:override,daily_variant:override?'':variant,nightly:override?form.nightly:undefined,
   override_reason:override?overrideReason:undefined,service_items:serviceItems};
  const reserveKey=JSON.stringify(quoteInput);
- const quoteReady=optionReady&&form.guest&&serviceItems.every(i=>i.service_id&&Number(i.quantity)>0)
+ const quoteReady=optionReady&&(!conflict||(canAgree&&agreed?.review))&&form.guest&&serviceItems.every(i=>i.service_id&&Number(i.quantity)>0)
   &&(override?form.nightly!==''&&Number(form.nightly)>=0&&overrideReason.trim():!!selectedOffer);
  useEffect(()=>{
   if(!optionReady)return;
@@ -525,7 +531,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  {room&&reservationOpen&&<dialog key={revision.current} className="hotel-guest-modal hotel-reservation-modal" ref={reservationDialog} onCancel={e=>{
   e.preventDefault();if(!busy&&!quickGuest){closeBooking();}
  }}>
- <form autoComplete="off" onChangeCapture={()=>dirtyBooking.current=true} onSubmit={e=>{e.preventDefault();if(quoteReady&&currentQuote?.data)act('reserve',{...quoteInput,quote:currentQuote.data.quote})}}>
+ <form autoComplete="off" onChangeCapture={()=>dirtyBooking.current=true} onSubmit={e=>{e.preventDefault();if(quoteReady&&currentQuote?.data?.quote)act('reserve',{...quoteInput,quote:currentQuote.data.quote})}}>
   <div className="hotel-modal-heading"><h3>{editing?'Editar reserva':'Reserva'} · {room.name}</h3>
    <button type="button" disabled={busy} onClick={()=>{closeBooking();}} aria-label="Fechar reserva">×</button>
   </div>
@@ -600,12 +606,32 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
     return <label className="hotel-rate-option" key={o.id}>
      <input type="radio" name="hotel-variant" value={o.id} checked={variant===o.id} onChange={()=>SV(o.id)}/>
      <span><strong>{o.name}</strong><small>{o.nights.length} noite(s){o.package_name&&` · ${o.package_name}`}</small>
+      {o.arrival_conflict&&<small>Entrada às {o.arrival_conflict.original} em conflito · saída anterior às {o.arrival_conflict.exit}</small>}
       {included.length>0&&<small>Inclusos: {included.join(', ')}</small>}
       {nightlyPrices.length>0&&<small>Valores por noite · {nightlyPrices.join(' · ')}</small>}
       {warnings.length>0&&<small>{warnings.join(' · ')}</small>}</span>
      <strong>{money(o.total)}</strong>
     </label>;
    })}
+   {conflict&&<aside className="stay-conditions">
+    <strong>Ajustar entrada · {selectedOffer.name} · {money(selectedOffer.total)}</strong>
+    <p>Entrada da tarifa às {conflict.original}. A reserva anterior termina às {conflict.exit} de {localDate(form.arrival)}.
+     {' '}Preparação de {conflict.required} min, com liberação prevista para {conflict.ready}.</p>
+    {!canAgree?<p role="alert">{immediate?'Desmarque a hospedagem imediata para negociar uma nova reserva.':'Ajuste disponível para Administrador ou Gestor em nova reserva.'}</p>:<>
+     <p>Combine a nova entrada com o hóspede. O valor da diária permanece o mesmo. O check-in depende da liberação da acomodação.</p>
+     <div className="hotel-guest-fields">
+      <label>Entrada combinada<input type="time" min={conflict.exit} value={agreed?.time||''} disabled={busy}
+       onChange={e=>setAgreement({key:agreementKey,time:e.target.value,reason:agreed?.reason||''})}/></label>
+      <label>Justificativa do ajuste<input type="text" maxLength={500} value={agreed?.reason||''} disabled={busy}
+       onChange={e=>setAgreement({key:agreementKey,time:agreed?.time||'',reason:e.target.value})}/></label>
+     </div>
+     {agreed?.time&&agreed.time<conflict.exit&&<p role="alert">A entrada não pode ocorrer antes das {conflict.exit}.</p>}
+     {!form.guest&&<p>Selecione o hóspede titular para revalidar.</p>}
+     <button type="button" className="ghost-button" disabled={busy||!form.guest||!agreed?.time||agreed.time<conflict.exit||!agreed.reason.trim()}
+      onClick={()=>{E('');setReserveResult(null);setAgreement({...agreed,review:true});setRefreshQuote(v=>v+1)}}>Revalidar disponibilidade</button>
+     {agreed?.review&&currentQuote?.data&&<p role="status">Entrada revalidada às {agreed.time}. Confira a cotação e confirme a reserva.</p>}
+    </>}
+   </aside>}
    {variants.length>0&&!!offers?.issues?.length&&<details><summary>Detalhes da disponibilidade</summary><ul>{[...new Set(offers.issues)].map(issue=><li key={issue}>{issue}</li>)}</ul></details>}
    {data.rateOverride&&<label className="hotel-inline-check"><input type="checkbox" checked={override} onChange={e=>O(e.target.checked)}/> Alteração manual excepcional</label>}
    {override&&<div className="hotel-guest-fields">
@@ -626,7 +652,7 @@ export default function HotelMap({dashboard=false,onOpen,mode='Mapa de Hospedage
  <div className="hotel-modal-footer">
   {currentQuote?.data&&<strong>Total {money(currentQuote.data.grand_total??currentQuote.data.total)}</strong>}
   {editing&&<button type="button" className="ghost-button" disabled={busy} onClick={()=>{closeBooking();}}>Voltar sem salvar</button>}
-  <button className="primary-button" disabled={busy||!quoteReady||!currentQuote?.data} >{editing?'Salvar alteração':'Confirmar reserva'}</button>
+  <button className="primary-button" disabled={busy||!quoteReady||!currentQuote?.data?.quote} >{editing?'Salvar alteração':'Confirmar reserva'}</button>
  </div></form></dialog>}</>}
  {receptionRegistration&&unit&&<Hotelaria kind="guests" guestModalUnit={unit}
   onClose={()=>setReceptionRegistration(false)} onSaved={(kind,guest)=>{
