@@ -1,4 +1,5 @@
 'use client';
+import {onlineExtras} from './extras.mjs';
 import {Month,Receipt,Code} from './flow';
 import {useEffect,useState,useRef} from 'react';
 import {hotelPDF} from '../portal/hotel-pdf.mjs';
@@ -136,8 +137,8 @@ export default function Booking({slug}){
  <div className="guests117"><label>Categoria<select value={s.category||''} onChange={e=>patch({category:e.target.value})}><option value="">Selecione a categoria</option>{page.categories.map(x=><option key={x.name}>{x.name}</option>)}</select></label>
  {['adults','children'].map((k,i)=><label key={k}>{i?'Crianças':'Adultos'}<input type="number" min={i?0:1} placeholder={i?"0":"Informe"} max={cat?.capacity} value={s[k]} onChange={e=>patch({[k]:e.target.value===''?'':Number(e.target.value)})}/></label>)}</div>
  {cat&&<small>Capacidade de até {cat.capacity} pessoas{cat.description&&' · '+cat.description}</small>}
- {page.services.length>0&&<details><summary>Serviços adicionais ({s.extras.length})</summary>
- {page.services.map(x=><label key={x.id}><input type="checkbox" checked={s.extras.some(j=>j.id===x.id)} onChange={e=>patch({extras:e.target.checked?[...s.extras,{id:x.id,qty:1}]:s.extras.filter(j=>j.id!==x.id)})}/>{x.name}</label>)}</details>}
+ {onlineExtras(page.services).length>0&&<details><summary>Serviços adicionais ({s.extras.length})</summary>
+ {onlineExtras(page.services).map(x=><label key={x.id}><input type="checkbox" checked={s.extras.some(j=>j.id===x.id)} onChange={e=>patch({extras:e.target.checked?[...s.extras,{id:x.id,qty:1}]:s.extras.filter(j=>j.id!==x.id)})}/>{x.name}</label>)}</details>}
  {!refresh?<p className="availability117" role="status">{!cat?'Escolha a categoria e informe os hóspedes.':!Number.isInteger(s.adults)||s.adults<1?'Informe pelo menos um adulto.':!Number.isInteger(s.children)||s.children<0?'Confira a quantidade de crianças.':s.adults+s.children>cat.capacity?'A quantidade de hóspedes ultrapassa a capacidade desta categoria.':'Confira os dados e consulte as tarifas para o período.'}</p>:<div className={'availability117 '+(problem?'error':result?.offers.length?'ok':result?'empty':'loading')} role="status">
  {problem||(!result?'Consultando disponibilidade e tarifas…':result.offers.length?
  (result.count>0?result.count===1?'1 acomodação disponível':result.count+' acomodações disponíveis':'Há disponibilidade para o período'):
@@ -148,11 +149,12 @@ export default function Booking({slug}){
  <button type="button" className="go113" disabled={!cat||!Number.isInteger(s.adults)||s.adults<1||!Number.isInteger(s.children)||s.children<0||s.adults+s.children>cat.capacity||!!(refresh&&!result&&!problem)} onClick={()=>{list(null);explain('');refreshNow(n=>n+1)}}>{refresh&&!result&&!problem?'Consultando…':result?'Atualizar tarifas':'Consultar tarifas'}</button>
  </section>
  {refresh>0&&result&&<>
+ {result.offers.length>0&&<h3>Escolha sua tarifa</h3>}
  {result.offers.map(x=><article key={x.ticket.id} className="box113"><Quote q={x}/>
  <button className="go113" onClick={()=>run(async()=>{
  if(retry.current!==x){retry.current=x;token.current=crypto.randomUUID()}
  await resume('hold',{ticket:x.ticket,search:s});history.replaceState(null,'','#'+token.current);
- })}>Selecionar {x.label}</button></article>)}</>}
+ })}>Escolher tarifa · {x.label}</button></article>)}</>}
  </>:msg?<a href={location.pathname}>Voltar à página de reservas</a>:'Consultando…'}
  </fieldset>
  {terms&&<footer className="box113"><b>Condições de pagamento</b><p>{terms.payment}</p><b>Cancelamento</b><p>{terms.cancel}</p><small>Reservas individuais · Powered by PLENIUM</small></footer>}
