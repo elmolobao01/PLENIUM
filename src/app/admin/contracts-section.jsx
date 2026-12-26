@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import "./contracts.css";
+import {priced,currentPlans,moduleCode} from "../../lib/commercial/consortium.mjs";
 
 const STATUS = [
   ["implementation", "Implantação"],
@@ -138,7 +139,7 @@ export default function ContractsSection() {
       if (!productsResponse.ok) throw new Error(productsData.message);
       setContracts(contractsData.contracts || []);
       setClients(clientsData.clients || []);
-      setProducts((productsData.products || []).filter((item) => item.active));
+      setProducts((productsData.products || []).filter((item) => item.active && item.code!=="WEBSITE_INTEGRADO" && !item.code?.endsWith("_CONS")));
     } catch (error) {
       setMessage(error.message || "Falha ao carregar contratos.");
     } finally {
@@ -150,9 +151,14 @@ export default function ContractsSection() {
     load();
   }, []);
 
-  const selectedProducts = useMemo(
-    () => products.filter((product) => form.productIds.includes(product.id)),
-    [products, form.productIds]
+  const displayed=useMemo(()=>{
+ const planned=products.filter(x=>form.productIds.includes(x.id));
+ const active=currentPlans(contracts,form.clientId,form.startDate);
+ return products.map(x=>priced([x],[...planned,...active])[0])
+ },[products,form.productIds,contracts,form.clientId,form.startDate]);
+ const selectedProducts = useMemo(
+    () => displayed.filter((product) => form.productIds.includes(product.id)),
+    [displayed, form.productIds]
   );
 
   const calculated = useMemo(() => {
@@ -165,13 +171,13 @@ export default function ContractsSection() {
       }
       return total + Number(product.monthly_price || 0) * months;
     }, 0);
-    const combo = comboDiscount(selectedProducts.length);
+    const combo = comboDiscount(selectedProducts.filter(x=>!x.consortium).length);
     const term = termDiscount(months);
     const referral = Math.max(0, Math.min(10, Number(form.referralDiscountPct || 0)));
     const manual = Math.max(0, Math.min(15, Number(form.manualDiscountPct || 0)));
     const requestedDiscount = combo + term + referral + manual;
     const discountPct = Math.min(DISCOUNT_CAP, requestedDiscount);
-    const discountValue = gross * (discountPct / 100);
+    const discountValue = Math.max(0,gross-selectedProducts.filter(x=>x.consortium).length*49.9*months) * (discountPct / 100);
     const net = gross - discountValue;
     return {
       gross,
@@ -382,11 +388,11 @@ export default function ContractsSection() {
 
                 <div className="span-2 nexus-product-picker">
                   <div className="nexus-field-title">Produtos / módulos *</div>
-                  {!products.length ? <p className="nexus-contract-hint">Nenhum produto ativo. Cadastre primeiro em “Planos e módulos”.</p> : products.map((product) => (
+                  {!products.length ? <p className="nexus-contract-hint">Nenhum produto ativo. Cadastre primeiro em “Planos e módulos”.</p> : displayed.map((product) => (
                     <label key={product.id} className={`nexus-product-option ${form.productIds.includes(product.id) ? "is-selected" : ""}`}>
                       <input type="checkbox" checked={form.productIds.includes(product.id)} onChange={() => toggleProduct(product.id)} />
                       <div><strong>{product.name}</strong><small>{product.code} · {product.category || "Produto"}</small></div>
-                      <div className="nexus-product-price"><strong>{money(product.monthly_price)}/mês</strong><small>{money(product.annual_price || Number(product.monthly_price || 0) * 12)}/ano</small></div>
+                      <div className="nexus-product-price"><strong>{product.consortium?"Consorciado · ":""}{money(product.monthly_price)}/mês</strong><small>{money(product.annual_price || Number(product.monthly_price || 0) * 12)}/ano</small></div>
                     </label>
                   ))}
                 </div>
