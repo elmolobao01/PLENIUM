@@ -1,3 +1,4 @@
+import {billingContext,resolveDay} from "@/lib/commercial/billing-day.mjs";
 import { OPERATION, PLATFORM } from "@/lib/auth/master-context";
 import { NextResponse } from "next/server";
 
@@ -66,8 +67,17 @@ export async function POST(request) {
     const durationMonths = Number(body.durationMonths || 0);
     if (!Number.isInteger(durationMonths) || durationMonths < 1 || durationMonths > 120) return json("Informe um prazo válido.", 400);
     if (body.billingCycle === "annual" && durationMonths % 12 !== 0) return json("Contratos anuais devem usar prazo múltiplo de 12 meses.", 400);
-    const paymentDueDay = body.paymentDueDay === "" || body.paymentDueDay == null ? null : Number(body.paymentDueDay);
-    if (paymentDueDay !== null && (!Number.isInteger(paymentDueDay) || paymentDueDay < 1 || paymentDueDay > 28)) return json("Informe um dia de vencimento entre 1 e 28.", 400);
+    const params=new URLSearchParams({select:"id,client_id,status,start_date,end_date,payment_due_day,created_at,billing_exempt",client_id:"eq."+body.clientId,status:"in.(active,ended,suspended)",limit:"501"});
+    const lookup=await fetch(SUPABASE_URL+"/rest/v1/nexus_contracts?"+params,{headers:supabaseHeaders(SERVICE_ROLE_KEY),cache:"no-store"});
+    if(!lookup.ok)return json("Falha ao consultar vencimentos do cliente.",503);
+    const existing=await lookup.json();
+    if(!Array.isArray(existing)||existing.length>=501)return json("Consulta de contratos incompleta.",503);
+    let paymentDueDay;
+    try{
+      const {days,first}=billingContext(existing,body.clientId,body.startDate);
+      paymentDueDay=resolveDay(days,body.paymentDueDay);
+      if(first&&!paymentDueDay)return json("Informe o vencimento financeiro.",400);
+    }catch{return json("Confira o dia de vencimento do primeiro contrato.",409)}
     const primaryProductId = String(body.primaryProductId || productIds[0]);
     if (!productIds.includes(primaryProductId)) return json("Selecione um produto principal válido.", 400);
     const orderedProductIds = [primaryProductId, ...productIds.filter((id) => id !== primaryProductId)];
