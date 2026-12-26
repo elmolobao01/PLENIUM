@@ -1,12 +1,21 @@
 'use client';
 import {onlineExtras} from './extras.mjs';
-import {Month,Receipt,Code} from './flow';
+import {Month,Code} from './flow';
 import {useEffect,useState,useRef} from 'react';
 import {hotelPDF} from '../portal/hotel-pdf.mjs';
 const add=(day,n)=>new Date(Date.parse(day)+n*86400000).toISOString().slice(0,10);
 const date=s=>s.split('-').reverse().join('/');
 const money=v=>v==null?'Consulte a recepção':Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const when=(s,zone)=>new Date(s).toLocaleString('pt-BR',{timeZone:zone||undefined,dateStyle:'short',timeStyle:'short'});
+function PaymentNotice(){
+ return <aside role="note" style={{background:'#fff5df',color:'#573600',padding:16,borderRadius:10,margin:'12px 0'}}>
+ <strong>A pré-reserva não garante a hospedagem.</strong>
+ <p>Você tem até 1 hora para pagar a partir da emissão do QR Code Pix ou da disponibilização do link de cartão. Se o check-in ocorrer antes, vale o horário de entrada.</p>
+ <p><strong>Sem pagamento confirmado pela pousada dentro do prazo, a pré-reserva será cancelada automaticamente.</strong> Se já pagou e a confirmação estiver pendente, contate a pousada antes do prazo.</p>
+ <p>A pousada vai conferir o pagamento e confirmar a transação. Sua reserva só estará garantida após a confirmação da pousada nesta página.</p>
+ Se a reserva não for efetivada, a pousada reembolsará integralmente o valor pago.
+ </aside>
+}
 const labels={completed:'Hospedagem encerrada',closed:'Fora de venda',restricted:'Restrição tarifária',free:'Disponível',limited:'Última vaga',full:'Indisponível',holding:'Finalize sua solicitação',pending:'Em análise',confirmed:'Reserva confirmada',rejected:'Solicitação recusada',cancelled:'Cancelada',expired:'Prazo encerrado'};
 function ink(color){
  if(!/^#[0-9a-f]{6}$/i.test(color))return '#fff';
@@ -105,16 +114,18 @@ export default function Booking({slug}){
  <small>RESERVAS ONLINE</small><h1>{terms?.name||'Hospedagem'}</h1>{terms?.contacts}{terms?.contacts&&/^\+?[\d ()-]{10,21}$/.test(terms.contacts)&&<p><a href={'https://wa.me/'+terms.contacts.replace(/\D/g,'').replace(/^(?=\d{10,11}$)/,'55')}>WhatsApp</a></p>}</header>
  {msg&&<p role="alert">{msg}</p>}
  <fieldset disabled={busy}>
- {current?<div className="box113"><h2 role="status">{current.state==='pending'?'Pré-reserva recebida':labels[current.state]}</h2>
- {current.state==='pending'&&<p>A reserva ainda depende da confirmação da pousada. Guarde o link privado para acompanhar a resposta. Esta página verifica a situação a cada 45 segundos.</p>}
+ {current?<div className="box113"><h2 role="status">{current.state==='pending'? 'Pré-reserva recebida':current.state==='expired'&&terms?.direct?'Prazo encerrado · hospedagem não confirmada':labels[current.state]}</h2>
+ {['expired','cancelled','rejected'].includes(current.state)&&terms?.direct&&<p role="status">A reserva não foi efetivada. Não faça outro pagamento. Se você pagou, a pousada reembolsará integralmente o valor pago. Entre em contato com a recepção para acompanhar o reembolso.</p>}
+ {current.state==='pending'&&<p> Guarde o link privado para acompanhar a resposta. Esta página verifica a situação a cada 45 segundos.</p>}
  {v?<><h3>Voucher {v.code}</h3>{rows.map(([k,val],i)=><div key={i} className="line113"><strong>{k}</strong> · {val}</div>)}
  <button className="go113" onClick={()=>run(()=>hotelPDF({title:'Voucher '+v.code,company:terms.name,meta:terms.contacts,commercial:true,columns:[],rows,logoUrl:page?.logo,name:v.code}))}>Baixar voucher PDF</button></>:
  <><p>{current.category} · {terms.label}</p><Quote q={q}/></>}
- {['holding','pending'].includes(current.state)&&<><p><b>Prazo até {when(current.expires,q.zone)} · {minutes} min</b></p>
+ {['holding','pending'].includes(current.state)&&<><p><b>{current.state==='holding'?'Envie seus dados até':payment?.payload||payment?.url?'Pagamento e confirmação até':payment?'Prazo para envio do link pela pousada até':'Confirmação até'} {when(current.expires,q.zone)} · {minutes} min</b></p>
+ {payment&&<PaymentNotice/>}
  {payment&&minutes>0&&<div className="direct114"><h3>{payment.reported?'Pagamento informado · aguardando conferência':'Pagar '+money(payment.amount)}</h3>
  {!payment.reported&&<>{payment.payload?<><p>Confira o beneficiário no banco antes de pagar · {payment.beneficiary}</p><Code value={payment.payload}/><textarea readOnly value={payment.payload}/><button onClick={()=>run(async()=>{await navigator.clipboard.writeText(payment.payload);say('Código Pix copiado.')})}>Copiar Pix</button></>:payment.url?<a href={payment.url} target="_blank" rel="noreferrer">Pagar com cartão na operadora</a>:<p>Aguardando link da pousada. Guarde este endereço e atualize a situação.</p>}
- {(payment.payload||payment.url)&&<Receipt send={proof=>run(()=>resume('report',{proof}))}/>}</>}
- <small>{payment.reported?'A pousada vai conferir o recebimento. Não repita o pagamento. Se o prazo terminar sem resposta, entre em contato com a recepção.':'Após pagar, clique em “Já realizei o pagamento”. Se o prazo acabar, contate a recepção antes de fazer outro pagamento.'}</small></div>}
+ </>}
+ <strong>Se já pagou, não pague novamente. Aguarde a confirmação. Se o prazo terminar sem resposta, entre em contato com a pousada.</strong></div>}
  {current.state==='pending'&&<p>{terms.manualHold?'Vaga retida até a decisão ou expiração.':'Sem retenção de vaga durante a análise.'}</p>}
  {current.state==='holding'&&minutes>0&&<form onSubmit={e=>{e.preventDefault();run(()=>resume('submit',{person,fraction,mode,accepted:true,ack:q.prep==='B'}))}}>
  <h3>Seus dados</h3><label><input type="checkbox" checked={!!person.foreign} onChange={e=>fill({...person,foreign:e.target.checked,cpf:'',passport:''})}/>Usar passaporte estrangeiro</label><div className="grid113">{['name',person.foreign?'passport':'cpf','email','phone'].map((k,i)=><label key={k}>{['Nome completo',person.foreign?'Passaporte':'CPF','E-mail','WhatsApp com DDD'][i]}<input required type={['text','text','email','tel'][i]} value={person[k]||''} onChange={e=>fill({...person,[k]:e.target.value})}/></label>)}</div>
@@ -124,9 +135,10 @@ export default function Booking({slug}){
  <label>Valor<select value={fraction} onChange={e=>portion(+e.target.value)}><option value="50">Sinal obrigatório de 50% · {money(Math.ceil(Math.round(q.total*100)/2)/100)}</option><option value="100">Integral · {money(q.total)}</option></select></label>
  <p>Saldo após o recebimento · {money(fraction===100?0:Math.floor(Math.round(q.total*100)/2)/100)}</p>
  <label>Forma<select value={mode} onChange={e=>payBy(e.target.value)}><option value="pix">Pix</option>{terms.card&&<option value="card">Cartão de crédito por link</option>}</select></label></div>}
+ {terms.direct&&<PaymentNotice/>}
  <label><input type="checkbox" required/>Aceito as condições de pagamento e cancelamento apresentadas abaixo.</label>
- <button className="go113">{terms.auto&&q.prep!=='C'?'Confirmar reserva':'Solicitar reserva'}</button></form>}
- {!payment?.reported&&<button onClick={()=>{if(confirm('Cancelar esta solicitação e liberar a vaga?'))run(()=>resume('cancel'))}}>Cancelar solicitação</button>}</>}
+ <button className="go113">{terms.auto&&q.prep!=='C'?'Confirmar reserva':'Solicitar pré-reserva'}</button></form>}
+ {!payment?.reported&&!payment?.payload&&!payment?.url&&<button onClick={()=>{if(confirm('Cancelar esta solicitação e liberar a vaga?'))run(()=>resume('cancel'))}}>Cancelar solicitação</button>}</>}
  <button onClick={()=>run(()=>resume())}>Atualizar situação</button>
  {current.state!=='holding'&&<><button onClick={()=>run(async()=>{await navigator.clipboard.writeText(location.href);say('Link privado copiado.')})}>Copiar link privado</button><small>Guarde o link para acompanhar. Quem tiver acesso poderá consultar a solicitação.</small><a href={location.pathname}>Nova consulta</a></>}
  </div>:s&&!dates?<div className="start115"><WelcomeGallery categories={page.categories}/><Month page={page} api={api} choose={(arrival,departure)=>{patch({arrival,departure,category:'',adults:'',children:0,extras:[]});ready(true);requestAnimationFrame(()=>{const panel=document.getElementById('stay116');panel?.focus({preventScroll:true});panel?.scrollIntoView({block:'start'})})}}/></div>:s?<><section className="box113 stay117" id="stay116" tabIndex={-1}>
