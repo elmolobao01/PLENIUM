@@ -49,7 +49,15 @@ export default function Online({queue,unit,onUnitChange,onSaved}){
  useEffect(()=>{run()},[unit]);
  const field=(k,l,type='text')=><label key={k}>{l}{['name','slug','contacts','keyValue','city','beneficiary'].includes(k)?' *':''}<input id={'online-'+k} aria-invalid={invalid===k} type={type} value={c[k]??''} onChange={e=>patch({[k]:type==='number'?e.target.valueAsNumber:e.target.value})}/></label>;
  const check=(k,l)=><label key={k}><input type="checkbox" disabled={c.direct&&['auto','manualHold'].includes(k)} checked={!!c[k]} onChange={()=>patch({[k]:!c[k]})}/>{l}</label>;
- return <section className="on113 admin117"><div className="box113"><h2>{queue?'Pré-reservas online':'Reservas Online'}</h2><p>{data.config?.published&&data.config.enabled?'Página publicada':'Vendas públicas desativadas'}</p>
+ return <section className="on113 admin117">
+ <style>{`
+ .on113.admin117 .thumbs118{display:grid;grid-template-columns:repeat(3,minmax(0,76px));gap:10px;margin:10px 0 12px}
+ .on113.admin117 .thumbs118>div{position:relative;height:56px}
+ .on113.admin117 .thumbs118 img{display:block;width:100%;height:100%;object-fit:cover;border-radius:8px}
+ .on113.admin117 .thumbs118 button{position:absolute;right:-4px;top:-4px;display:grid;place-items:center;width:26px;min-width:26px;height:26px;min-height:26px;padding:0;margin:0;border-radius:50%;background:#172c40;color:white;border:2px solid white;font:600 18px/1 system-ui}
+ .on113.admin117 .thumbs118 button:hover{background:#ac2626}
+ .on113.admin117 .thumbs118 button:focus-visible{outline:3px solid #1874cc;outline-offset:2px}
+ `}</style><div className="box113"><h2>{queue?'Pré-reservas online':'Reservas Online'}</h2><p>{data.config?.published&&data.config.enabled?'Página publicada':'Vendas públicas desativadas'}</p>
  <div className="grid113"><label>Unidade<select value={unit||''} onChange={e=>onUnitChange(e.target.value)} disabled={busy}><option value="">Selecione</option>{data.units?.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
  <button disabled={busy} onClick={()=>run()}>{queue?'Atualizar solicitações':'Recarregar configuração'}</button></div>
  {msg&&<p role="alert">{msg}</p>}
@@ -83,7 +91,14 @@ export default function Online({queue,unit,onUnitChange,onSaved}){
  const row=c.categories.find(i=>i.name===x.name),rest=c.categories.filter(i=>i!==row);
  const update=v=>patch({categories:[...rest,{...row,...v}]});
  return <div key={x.name}><label><input type="checkbox" checked={!!row} onChange={()=>row?patch({categories:rest}):update({name:x.name,quota:x.quota})}/>{x.name} · {x.quota} acomodações</label>
- {row&&<><label>Galeria · até 3 fotos<input type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={e=>photos([...e.target.files],row,update)}/></label>{row.gallery?.map((url,i)=><button key={i} onClick={()=>update({gallery:row.gallery.filter((_,j)=>i!==j)})}><img width="100" alt="" src={url}/> Remover foto {i+1}</button>)}<div className="grid113">{['quota','description','photo'].map((k,i)=><label key={k}>{['Quantidade online','Descrição','Foto pública (URL HTTPS)'][i]}<input type={i?'text':'number'} value={row[k]??''} onChange={e=>update({[k]:e.target.value})}/></label>)}</div></>}</div>})}
+ {row&&<><label>Galeria · até 3 fotos<input type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={e=>photos([...e.target.files],row,update)}/></label>
+ {row.gallery?.length>0&&<div className="thumbs118" role="group" aria-label={'Fotos de '+x.name}>
+ {row.gallery.map((url,i)=><div key={i}>
+ <img alt={x.name+' · Foto '+(i+1)} src={url}/>
+ <button type="button" title={'Remover foto '+(i+1)} aria-label={'Remover foto '+(i+1)+' de '+x.name}
+ onClick={()=>update({gallery:row.gallery.filter((_,j)=>i!==j)})}>×</button>
+ </div>)}</div>}
+ <div className="grid113">{['quota','description','photo'].map((k,i)=><label key={k}>{['Quantidade online','Descrição','Foto pública (URL HTTPS)'][i]}<input type={i?'text':'number'} value={row[k]??''} onChange={e=>update({[k]:e.target.value})}/></label>)}</div></>}</div>})}
  {['plans','variants','services'].map((k,i)=><section key={k} tabIndex={-1} id={'online-'+k}><h3>{['Tarifas','Modalidades','Adicionais disponíveis'][i]}</h3><div className="grid113">{data.catalog[k].map(x=><label key={x.id}><input type="checkbox" checked={c[k].includes(x.id)} onChange={e=>patch({[k]:e.target.checked?[...c[k],x.id]:c[k].filter(j=>j!==x.id)})}/>{x.name}</label>)}</div></section>)}
  <h3>Noites bloqueadas · datas inclusivas</h3>{c.blocked.map((b,i)=><div className="grid113" key={i}>{['start','end'].map(k=><label key={k}>{k==='start'?'De':'Até'}<input type="date" value={b[k]} onChange={e=>patch({blocked:c.blocked.map(y=>y===b?{...y,[k]:e.target.value}:y)})}/></label>)}<button onClick={()=>patch({blocked:c.blocked.filter(y=>y!==b)})}>Remover</button></div>)}
  <button onClick={()=>patch({blocked:[...c.blocked,{start:'',end:''}]})}>Adicionar bloqueio</button>
