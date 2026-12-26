@@ -11,6 +11,23 @@ function ink(color){
  if(!/^#[0-9a-f]{6}$/i.test(color))return '#fff';
  const [r,g,b]=color.slice(1).match(/../g).map(x=>(parseInt(x,16)/255)**2.2);return r*.213+g*.715+b*.072>.18?'#071421':'#fff';
 }
+function WelcomeGallery({categories}){
+ const [index,select]=useState(0);
+ const [failed,discard]=useState([]);
+ const photos=categories.flatMap(({name,gallery,photo})=>
+   [...new Set([...(gallery||[]),photo])].filter(url=>url&&!failed.includes(url)).map(url=>({name,url})));
+ if(!photos.length)return null;
+ const at=index%photos.length;
+ const {name,url}=photos[at];
+ return <figure className="welcome115" aria-label="Fotos das acomodações">
+   <img key={url} src={url} alt={name} referrerPolicy="no-referrer" onError={()=>discard(old=>[...old,url])}/>
+   <figcaption>
+    <span aria-live="polite"><strong>{name}</strong>{photos.length>1&&<small>Foto {at+1} de {photos.length}</small>}</span>
+    {photos.length>1&&<><button type="button" aria-label="Foto anterior" onClick={()=>select((at+photos.length-1)%photos.length)}>‹</button>
+    <button type="button" aria-label="Próxima foto" onClick={()=>select((at+1)%photos.length)}>›</button></>}
+   </figcaption>
+ </figure>
+}
 function Quote({q}){
  return <><strong>{q.label} · {q.nights.length} diária(s)</strong>
  <p>Entrada {when(q.entry,q.zone)} · Saída {when(q.exit,q.zone)}<br/>{q.adults} adulto(s) e {q.children} criança(s)</p>
@@ -83,7 +100,7 @@ export default function Booking({slug}){
  {!payment?.reported&&<button onClick={()=>{if(confirm('Cancelar esta solicitação e liberar a vaga?'))run(()=>resume('cancel'))}}>Cancelar solicitação</button>}</>}
  <button onClick={()=>run(()=>resume())}>Atualizar situação</button>
  {current.state!=='holding'&&<><button onClick={()=>run(async()=>{await navigator.clipboard.writeText(location.href);say('Link privado copiado.')})}>Copiar link privado</button><small>Guarde o link para acompanhar. Quem tiver acesso poderá consultar a solicitação.</small><a href={location.pathname}>Nova consulta</a></>}
- </div>:s&&!dates?<Month page={page} api={api} choose={(arrival,departure)=>{patch({arrival,departure});ready(true)}}/>:s?<><section className="box113"><button onClick={()=>ready(false)}>Alterar período</button><h2>Planeje sua estadia</h2>
+ </div>:s&&!dates?<div className="start115"><WelcomeGallery categories={page.categories}/><Month page={page} api={api} choose={(arrival,departure)=>{patch({arrival,departure});ready(true)}}/></div>:s?<><section className="box113"><button onClick={()=>ready(false)}>Alterar período</button><h2>Planeje sua estadia</h2>
  <div className="grid113"><label>Categoria<select value={s.category||''} onChange={e=>patch({category:e.target.value})}>{page.categories.map(x=><option key={x.name}>{x.name}</option>)}</select></label>
  {['adults','children'].map((k,i)=><label key={k}>{i?'Crianças':'Adultos'}<input type="number" min={i?0:1} max={cat?.capacity} value={s[k]} onChange={e=>patch({[k]:Number(e.target.value)})}/></label>)}</div>
  {cat&&<>{cat.gallery?.map((url,i)=><img key={i} className="photo113" alt={cat.name} src={url}/>)}{cat.photo&&<img className="photo113" alt={cat.name} key={cat.photo} onError={e=>e.currentTarget.hidden=true} src={cat.photo} referrerPolicy="no-referrer"/>}<p>{cat.description} · Até {cat.capacity} pessoa(s)</p></>}
