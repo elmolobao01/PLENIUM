@@ -6,6 +6,8 @@ import {Code} from '../reservas/flow';
 import {pix} from '../../lib/direct-payment.mjs';
 const defaults={slug:'',enabled:false,published:false,auto:false,manualHold:true,showCount:false,minutes:20,discount:0,minLead:0,maxLead:365,minStay:1,maxStay:30,paymentMode:'none',plans:[],categories:[],variants:[],services:[],blocked:[],color:'#18554c'};
 const states={pending:'Para análise',confirmed:'Confirmada',expired:'Expirada',cancelled:'Cancelada',rejected:'Recusada'};
+const brDate=value=>value.split('-').reverse().join('/');
+const brMoney=value=>Number(value).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 export default function Online({queue,unit,onUnitChange,onSaved}){
  const [offset,paginate]=useState(0);
  const [data,set]=useState({}),[c,edit]=useState(defaults),[busy,wait]=useState(false),[msg,say]=useState(''),[reason,note]=useState({});
@@ -58,26 +60,32 @@ export default function Online({queue,unit,onUnitChange,onSaved}){
  .on113.admin117 .thumbs118 button{position:absolute;right:-4px;top:-4px;display:grid;place-items:center;width:26px;min-width:26px;height:26px;min-height:26px;padding:0;margin:0;border-radius:50%;background:#172c40;color:white;border:2px solid white;font:600 18px/1 system-ui}
  .on113.admin117 .thumbs118 button:hover{background:#ac2626}
  .on113.admin117 .thumbs118 button:focus-visible{outline:3px solid #1874cc;outline-offset:2px}
- `}</style><div className="box113"><h2>{queue?'Pré-reservas online':'Reservas Online'}</h2><p>{data.config?.published&&data.config.enabled?'Página publicada':'Vendas públicas desativadas'}</p>
+ .admin117 .request149 summary{padding:14px 0;cursor:pointer;overflow-wrap:anywhere}
+ .admin117 .request149 summary span{display:inline-block;background:#edf2f7;color:#243c54;padding:4px 10px;border-radius:12px;margin-right:8px}
+ .admin117 .request149.pending summary span{background:#fff0ca;color:#714200}
+ .admin117 .request149 summary small{display:block;margin:6px 0;color:#42566a}
+ .admin117 .request149[open]{border-left:4px solid #2e6870;padding-left:14px}
+ `}</style><div className="box113"><h2>{queue?'Pré-reservas online':'Reservas Online'}</h2>{!queue&&<p>{data.config?.published&&data.config.enabled?'Página publicada':'Vendas públicas desativadas'}</p>}
  <div className="grid113"><label>Unidade<select value={unit||''} onChange={e=>onUnitChange(e.target.value)} disabled={busy}><option value="">Selecione</option>{data.units?.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
  <button disabled={busy} onClick={()=>run()}>{queue?'Atualizar solicitações':'Recarregar configuração'}</button></div>
  {msg&&<p role="alert">{msg}</p>}
- {data.config?.published&&data.config.enabled&&<><a target="_blank" rel="noreferrer" href={'/reservas/'+data.config.slug}>{location.origin}/reservas/{data.config.slug}</a><button onClick={()=>navigator.clipboard.writeText(location.origin+'/reservas/'+data.config.slug).then(()=>say('Link copiado.')).catch(()=>say('Copie o endereço acima.'))}>Copiar link</button><a target="_blank" rel="noreferrer" href={'https://wa.me/?text='+encodeURIComponent(location.origin+'/reservas/'+data.config.slug)}>Compartilhar no WhatsApp</a><details><summary>QR Code da página</summary><Code value={location.origin+'/reservas/'+data.config.slug}/></details></>}</div>
+ {!queue&&data.config?.published&&data.config.enabled&&<><a target="_blank" rel="noreferrer" href={'/reservas/'+data.config.slug}>{location.origin}/reservas/{data.config.slug}</a><button onClick={()=>navigator.clipboard.writeText(location.origin+'/reservas/'+data.config.slug).then(()=>say('Link copiado.')).catch(()=>say('Copie o endereço acima.'))}>Copiar link</button><a target="_blank" rel="noreferrer" href={'https://wa.me/?text='+encodeURIComponent(location.origin+'/reservas/'+data.config.slug)}>Compartilhar no WhatsApp</a><details><summary>QR Code da página</summary><Code value={location.origin+'/reservas/'+data.config.slug}/></details></>}</div>
  {unit&&data.catalog&&<fieldset disabled={busy}>
- {queue&&<div className="box113"><h3>Solicitações da página pública</h3>
- {!data.history?.length&&'Nenhuma solicitação.'}
- {data.history?.map(x=><details key={x.id}><summary>{states[x.state]} · {x.person.name} · {x.arrival} · {x.category}</summary>
- <p>{x.arrival} a {x.departure} · R$ {x.amount} · Prazo até {new Date(x.expires).toLocaleString('pt-BR')}</p>
+ {queue&&<div className="box113"><h3>Solicitações de hospedagem</h3>
+ {!data.history?.length?'Nenhuma solicitação.':<p>Para análise nesta página · <strong>{data.history.filter(x=>x.state==='pending').length}</strong> — Selecione uma solicitação para ver os detalhes.</p>}
+ {data.history?.map(x=><details className={'request149 '+x.state} key={x.id}>
+ <summary><span>{x.state==='pending'&&x.due?(x.reported?'Conferir pagamento':'Aguardando pagamento'):states[x.state]||x.state}</span>{x.person.name} · {x.category}
+ <small>{brDate(x.arrival)} a {brDate(x.departure)} · Total {brMoney(x.amount)}{x.state==='pending'&&' · Prazo até '+new Date(x.expires).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})}</small></summary>
  <p>{x.person.email} · {x.person.phone} · {x.person.passport?'Passaporte':'CPF'} {x.person.passport||x.person.cpf}</p>
  {x.prep&&<p>Preparação prioritária · modalidade {x.prep}</p>}
- {x.due&&<div className="direct114"><b>{x.method==='pix'?'Pix':'Cartão'} · R$ {Number(x.due).toFixed(2)} · {x.reported?'Pagamento informado':'Aguardando pagamento'}</b>
+ {x.due&&<div className="direct114"><b>{x.method==='pix'?'Pix':'Cartão'} · {brMoney(x.due)} · {x.reported?'Pagamento informado':'Aguardando pagamento'}</b>
  {x.method==='card'&&x.state==='pending'&&!x.link&&<><label>Link individual da operadora para o valor acima<input type="url" value={links[x.id]||''} onChange={e=>link({...links,[x.id]:e.target.value})}/></label><button onClick={()=>run({op:'link',id:x.id,link:links[x.id]})}>Disponibilizar link</button></>}
  {x.link&&<p>Link disponibilizado</p>}{x.has_proof&&<button onClick={async()=>{const r=await fetch('/api/portal/hotelaria?kind=online&unit='+unit,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'proof',id:x.id})});if(!r.ok)return say('Comprovante indisponível.');const a=document.createElement('a');a.href=(await r.json()).proof;const ext={'data:application/pdf':'pdf','data:image/jpeg':'jpg','data:image/png':'png'}[a.href.split(';')[0]];if(!ext)return say('Formato de comprovante inválido.');a.download='comprovante-'+x.id+'.'+ext;a.click()}}>Baixar comprovante</button>}</div>}
  {x.note}{x.state==='pending'&&<><label>Justificativa {x.prep==='C'&&'obrigatória para autorizar a preparação'}<input value={reason[x.id]||''} onChange={e=>note({...reason,[x.id]:e.target.value})}/></label>
  {['approve','reject'].map((op,i)=><button key={op} disabled={!i&&!!x.due&&!x.reported} onClick={()=>{if(confirm(i?'Recusar solicitação? Confira eventual devolução diretamente na operadora.':x.due?'Conferiu o recebimento de R$ '+x.due+' no extrato? Confirmar reserva e lançar recebimento?':'Autorizar e efetivar esta reserva?'))run({op,id:x.id,verified:x.due,reason:reason[x.id]})}}>{i?'Recusar':'Aprovar e reservar'}</button>)}</>}
  </details>)}
  {offset>0&&<button onClick={()=>run(null,offset-50)}>Anteriores</button>}{data.history?.length===50&&<button onClick={()=>run(null,offset+50)}>Próximas</button>}
- {data.stats&&<><h3>Reservas por canal · histórico</h3>{data.stats.map(x=><div key={x.unit_id+x.channel}>{data.units.find(y=>y.id===x.unit_id)?.name} · {x.channel} · {x.qty}</div>)}</>}</div>}
+ {data.stats&&<details><summary>Histórico por canal</summary>{data.stats.map(x=><div key={x.unit_id+x.channel}>{data.units.find(y=>y.id===x.unit_id)?.name} · {x.channel} · {x.qty}</div>)}</details>}</div>}
  {!queue&&<><div className="box113"><h3>Publicação e atendimento</h3><div className="grid113">
  {check('enabled','Ativar vendas online')}{check('published','Publicar página')}{check('auto','Confirmação automática')}{check('manualHold','Reter vaga durante a análise')}{check('showCount','Mostrar vagas restantes')}
  </div><div className="grid113">{field('name','Nome público')}{field('slug','Endereço após /reservas/ (letras minúsculas, números e hífen)')}{field('color','Cor principal','color')}{field('contacts','Contatos públicos')}</div>
