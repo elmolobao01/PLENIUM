@@ -38,7 +38,7 @@ export async function GET(request) {
     if (!(await getRootContext(token))) return json("Acesso não autorizado.", 403);
     if (!SERVICE_ROLE_KEY) return json("Configuração do servidor incompleta.", 503);
     const params = new URLSearchParams();
-    params.set("select", "id,client_id,number,start_date,end_date,payment_due_day,billing_cycle,duration_months,contract_type,billing_exempt,indefinite_term,value,gross_value,discount_pct,discount_value,net_value,status,notes,created_at,nexus_clients(legal_name,trade_name),nexus_contract_items(catalog_snapshot,nexus_products(name))");
+    params.set("select", "id,client_id,number,start_date,end_date,payment_due_day,billing_cycle,duration_months,contract_type,billing_exempt,indefinite_term,value,gross_value,discount_pct,discount_value,net_value,status,notes,created_at,nexus_clients(legal_name,trade_name),nexus_contract_items(catalog_snapshot,nexus_products(name,code,standalone))");
     params.set("order", "created_at.desc");
     const response = await fetch(`${SUPABASE_URL}/rest/v1/nexus_contracts?${params.toString()}`, { headers: supabaseHeaders(SERVICE_ROLE_KEY), cache: "no-store" });
     const data = await response.json();
@@ -86,7 +86,7 @@ export async function POST(request) {
       p_manual_discount_reason: String(body.manualDiscountReason || "").trim() || null,
       p_notes: String(body.notes || "").trim() || null,
     };
-    const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/nexus_create_contract_with_due_day`, { method: "POST", headers: { apikey: SERVICE_ROLE_KEY, Authorization: `Bearer ${SERVICE_ROLE_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify(payload), cache: "no-store" });
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/nexus_contract114`, { method: "POST", headers: { apikey: SERVICE_ROLE_KEY, Authorization: `Bearer ${SERVICE_ROLE_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify({p:payload}), cache: "no-store" });
     const data = await response.json();
     if (!response.ok) {
       const duplicate = String(data?.message || "").includes("nexus_contracts_number_key") || String(data?.details || "").includes("number");
