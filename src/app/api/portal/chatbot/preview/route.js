@@ -21,9 +21,11 @@ export async function POST(request) {
     const auth = await fetch(`${URL}/auth/v1/user`, { headers, cache: "no-store" });
     if (!auth.ok) return NextResponse.json({ message: "Sessão inválida." }, { status: 401 });
     const user = await auth.json();
-    const p = await fetch(`${URL}/rest/v1/nexus_user_profiles?select=organization_id,active&user_id=eq.${encodeURIComponent(user.id)}&active=eq.true&limit=1`, { headers, cache: "no-store" });
+    const p = await fetch(`${URL}/rest/v1/nexus_user_profiles?select=organization_id,active,profile&user_id=eq.${encodeURIComponent(user.id)}&active=eq.true&limit=1`, { headers, cache: "no-store" });
     if (!p.ok) return NextResponse.json({ message: "Perfil indisponível." }, { status: 503 });
-    const org = institutional ? OPERATION : (await p.json())?.[0]?.organization_id;
+    const member=institutional?null:(await p.json())?.[0];
+    if(!institutional&&!["CLIENT_ADMIN","MANAGER"].includes(member?.profile))return NextResponse.json({message:"Teste restrito à gestão."},{status:403});
+    const org = institutional ? OPERATION : member?.organization_id;
     if (!org) return NextResponse.json({ message: "Organização não encontrada." }, { status: 403 });
     const e = await fetch(`${URL}/rest/v1/rpc/nexus_chatbot_entitlement`, { method: "POST", headers, body: JSON.stringify({ p_organization_id: org }), cache: "no-store" });
     if (!e.ok) return NextResponse.json({ message: "Não foi possível validar o contrato." }, { status: 503 });
