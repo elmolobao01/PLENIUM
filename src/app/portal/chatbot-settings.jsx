@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
+import {menuReply,menuError,recommendedMenu} from "../../lib/chatbot/service-menu.mjs";
 import { basicReply } from "../api/portal/chatbot/basic-engine";
 import { metaOnboardingError } from "@/core/comercial/meta-onboarding-errors.mjs";
 const labels={ready:"Operacional",inactive:"Organização inativa",pending:"Autorização recebida. Aguardando validação administrativa",contract:"Contrato inativo",wallet:"Franquia ou ciclo pendente de regularização",empty:"Franquia esgotada. Solicite uma recarga",invalid:"Credencial inválida. Autorize o número novamente",suspended:"Temporariamente suspenso",rejected:"Solicitação recusada. Consulte a PLENIUM",reconnect:"Reconexão necessária. Autorize o número novamente",configuration:"Erro de configuração. Consulte a PLENIUM",production_disabled:"Conectado. Operação desabilitada",channel_disabled:"Conectado. Canal desabilitado",admission_disabled:"Conectado. Recebimento automático desabilitado"};
@@ -196,9 +197,12 @@ function GuidedService({form,setForm,save,saving,company,segment,connected,statu
  const hello={acolhedor:'Olá! Que bom receber você.',profissional:'Olá. Agradecemos seu contato.',descontraido:'Oi! Tudo bem? 😊'}[form.tone]||'Olá!';
  const suggestion={welcome_message:hello+brand+intro+(topic?' Como podemos ajudar com '+topic+'?':' Como podemos ajudar?'),closing_message:form.tone==='profissional'?'Agradecemos seu contato. Permanecemos à disposição.':'Obrigado pelo contato! Até a próxima.'};
  const incomplete=faq.some(x=>!x.question?.trim()||!x.answer?.trim());
- const answer=basicReply({...form,active:true},question);
+ const menu=form.service_menu||[];
+ const problem=menuError(menu);
+ const menuAnswer=menuReply({...form,active:true},question);
+ const answer=menuAnswer||basicReply({...form,active:true},question);
  const editFAQ=(i,key,value)=>change('faq',faq.map((x,j)=>i===j?{...x,[key]:value}:x));
- const steps=['Apresentação','Mensagens','Testar e salvar'];
+ const steps=['Apresentação','Mensagens','Menu','Testar e salvar'];
  const input=(key,label,max,rows)=> <label>{label}{rows?<textarea rows={rows} maxLength={max} value={form[key]||''} onChange={e=>change(key,e.target.value)}/>:<input maxLength={max} value={form[key]||''} onChange={e=>change(key,e.target.value)}/>}</label>;
  return <section className="guide115">
  <style>{`
@@ -240,24 +244,81 @@ function GuidedService({form,setForm,save,saving,company,segment,connected,statu
  <button onClick={()=>change('faq',faq.filter((_,j)=>i!==j))}>Remover pergunta {i+1}</button></div>)}
  <button disabled={faq.length>=50} onClick={()=>change('faq',[...faq,{question:'',answer:''}])}>Adicionar pergunta</button></details>
  <details><summary>Orientações adicionais</summary>{input('instructions','Regras da empresa',8000,5)}</details>
- <button className="next115" onClick={()=>go(2)}>Testar atendimento</button></>}
- {step===2&&<>
+ <button className="next115" onClick={()=>go(2)}>Organizar menu</button></>}
+ {step===2&&<><MenuEditor items={menu} segment={segment} replace={v=>change('service_menu',v)}/>
+ <button className="next115" onClick={()=>{ask('menu');go(3)}}>Testar atendimento</button></>}
+ {step===3&&<>
  <h3>Simule uma conversa</h3>
  <p>Teste local das mensagens e perguntas frequentes, sem IA, envio pelo WhatsApp ou consumo de franquia.</p>
  <label>Mensagem do cliente<input value={question} maxLength={1000} onChange={e=>ask(e.target.value)}/></label>
- <div className="row115">{['Olá','Obrigado',...faq.map(x=>x.question).filter(Boolean)].map((q,i)=><button key={i} onClick={()=>ask(q)}>{q}</button>)}</div>
+ <div className="row115">{['Olá','Obrigado',...(menu.length?['Menu',...menu.filter(x=>x.enabled).flatMap((x,i)=>[String(i+1),...(x.children||[]).filter(c=>c.enabled).map((c,j)=>(i+1)+'.'+(j+1))])]:[]),...faq.map(x=>x.question).filter(Boolean)].map((q,i)=><button key={i} onClick={()=>ask(q)}>{q}</button>)}</div>
  </>}
  </div>
- <aside><strong>{name||initial.assistant_name}</strong> · {step===2?'Simulação':'Prévia das mensagens'}
- {step===2?<><p className="bubble115 mine115">{question||'…'}</p><p className="bubble115" role="status">{answer.reply}</p></>:<><p className="bubble115">{form.welcome_message}</p><small>Ao encerrar</small><p className="bubble115">{form.closing_message}</p></>}
- {step!==2&&<button onClick={()=>go(2)}>Testar agora</button>}</aside></div>
+ <aside><strong>{name||initial.assistant_name}</strong> · {step===3?'Simulação':'Prévia das mensagens'}
+ {step===3?<><p className="bubble115 mine115">{question||'…'}</p><p className="bubble115" role="status">{menuAnswer?.subject?'Simulação de encaminhamento à equipe · '+menuAnswer.subject:answer.reply}</p></>:step===2?<p className="bubble115">{menuReply({...form,active:true},'menu')?.reply||'Adicione opções para visualizar o menu.'}</p>:<><p className="bubble115">{form.welcome_message}</p><small>Ao encerrar</small><p className="bubble115">{form.closing_message}</p></>}
+ {step!==3&&<button onClick={()=>{ask("Olá");go(3)}}>Testar agora</button>}</aside></div>
+ {problem&&<p role="alert">{problem} Confira a etapa Menu.</p>}
  {incomplete&&<p role="alert">Complete ou remova as perguntas sem resposta na etapa Mensagens.</p>}
  {!form.welcome_message?.trim()&&<p role="alert">Preencha as boas-vindas em Mensagens.</p>}
- {step===2&&<><label style={{display:'flex',alignItems:'center'}}><input type="checkbox" checked={!!form.active} onChange={e=>change('active',e.target.checked)}/>Habilitar atendimento automático</label>
+ {step===3&&<><label style={{display:'flex',alignItems:'center'}}><input type="checkbox" checked={!!form.active} onChange={e=>change('active',e.target.checked)}/>Habilitar atendimento automático</label>
  <p>{connected?'WhatsApp habilitado para envio.':'Confira a conexão do WhatsApp abaixo. Salvar por si só não conecta o número.'}</p>
  <div className="row115"><button onClick={()=>go(1)}>Voltar às mensagens</button>
- <button className="next115" disabled={incomplete||!form.welcome_message?.trim()} onClick={async e=>{const result=await save(e);if(result){baseline(result);remember(null)}}}>{saving?'Salvando…':'Salvar configurações'}</button></div></>}
- {dirty&&<div className="row115">Alterações ainda não salvas<button onClick={()=>{setForm(saved);remember(null)}}>Restaurar última configuração</button></div>}
+ <button className="next115" disabled={!!problem||incomplete||!form.welcome_message?.trim()} onClick={async e=>{const result=await save(e);if(result){baseline(result);remember(null)}}}>{saving?'Salvando…':'Salvar configurações'}</button></div></>}
+ {dirty&&<div className="row115">Alterações ainda não salvas<button onClick={()=>{setForm(saved);remember(null);go(0)}}>Restaurar última configuração</button></div>}
  <p role="status">{status}</p>
  </fieldset></section>
+}
+
+const actions115={text:'Mostrar mensagem',link:'Enviar link',human:'Encaminhar à equipe',group:'Abrir submenu'};
+function MenuEditor({items,replace,segment}){
+ const [parent,enter]=useState(null),[draft,edit]=useState(null),[error,fail]=useState('');
+ const dialog=useRef(null);
+ useEffect(()=>{if(draft&&!dialog.current.open)dialog.current.showModal()},[draft]);
+ const sub=parent!==null;
+ const rows=sub?items[parent].children:items;
+ const apply=next=>replace(sub?items.map((x,i)=>i===parent?{...x,children:next}:x):next);
+ const move=(i,d)=>{const copy=[...rows];copy.splice(i+d,0,...copy.splice(i,1));apply(copy)};
+ function open(index){
+  fail('');
+  edit({index,...(rows[index]||{label:'',enabled:true,type:'text',value:''})});
+ }
+ function commit(){
+  const {index,label,type,value,enabled,children}=draft;
+  if(rows[index]?.type==='group'&&type!=='group'&&children?.length&&!confirm('Remover as opções deste submenu?'))return;
+  const item={label:label.trim(),enabled,type,...(type==='group'?{children:children||[]}:type==='human'?{}:{value:value?.trim()})};
+  const next=rows.slice();next[index]=item;
+  const problem=menuError(next.map(x=>x.type==='group'?{...x,enabled:false}:x),sub);
+  if(problem)return fail(problem);
+  apply(next);edit(null);
+  if(type==='group')enter(index);
+ }
+ let number=0;
+ return <>
+ <h3>{sub?items[parent].label:'Menu de atendimento'}</h3>
+ {sub?<button onClick={()=>enter(null)}>← Menu principal</button>:<>
+ <p>O cliente digita o número da opção. Digitar 0 retorna ao início. Sem opções ativas, o atendimento segue pelas mensagens habituais.</p>
+ <button onClick={()=>{if(!items.length||confirm('Substituir o menu no rascunho pelo modelo recomendado?'))replace(recommendedMenu(segment))}}>{items.length?'Restaurar modelo recomendado':'Usar modelo recomendado'}</button>
+ <p><small>O modelo encaminha solicitações à equipe. Para abrir uma página de reservas, escolha “Enviar link” e cole o endereço público.</small></p></>}
+ {rows.map((x,i)=><article key={i}>
+ <strong>{x.enabled?(sub?items.slice(0,parent+1).filter(v=>v.enabled).length+'.':'')+(++number)+' · ':'Desativada · '}{x.label}</strong>
+ <div>{actions115[x.type]} {x.type==='group'?'('+x.children.length+')':''}</div>
+ {x.value&&<small>{x.value}</small>}
+ <div className="row115">
+ {x.type==='group'&&<button onClick={()=>enter(i)}>Opções</button>}
+ <button onClick={()=>open(i)}>Editar</button>
+ <button aria-label={'Subir '+x.label} disabled={!i} onClick={()=>move(i,-1)}>↑</button>
+ <button aria-label={'Descer '+x.label} disabled={i===rows.length-1} onClick={()=>move(i,1)}>↓</button>
+ <button onClick={()=>apply(rows.map((v,j)=>j===i?{...v,enabled:!v.enabled}:v))}>{x.enabled?'Desativar':'Ativar'}</button>
+ <button onClick={()=>{if(confirm('Excluir “'+x.label+'”'+(x.type==='group'?' e suas opções':'')+' do rascunho?'))apply(rows.filter((_,j)=>i!==j))}}>Excluir</button>
+ </div></article>)}
+ <div className="row115"><button disabled={rows.length>=9} onClick={()=>open(rows.length)}>+ Adicionar opção</button><small>{rows.length} de 9</small></div>
+ {draft&&<dialog ref={dialog} aria-label="Opção de atendimento" onCancel={()=>edit(null)} style={{width:'min(440px,90vw)',maxWidth:'90vw',boxSizing:'border-box',border:0,borderRadius:16,padding:22,color:'#19334c'}}>
+ <h3>{draft.index===rows.length?'Nova opção':'Editar opção'}</h3>
+ <label>Título da opção<input autoFocus maxLength={60} value={draft.label} onChange={e=>edit({...draft,label:e.target.value})}/></label>
+ <label>O que deve acontecer?<select value={draft.type} onChange={e=>edit({...draft,type:e.target.value})}>{Object.entries(actions115).filter(([k])=>!sub||k!=='group').map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>
+ {['text','link'].includes(draft.type)&&<label>{draft.type==='link'?'Link público (https://)':'Mensagem'}<textarea maxLength={1500} rows={4} value={draft.value||''} onChange={e=>edit({...draft,value:e.target.value})}/></label>}
+ {error&&<p role="alert">{error}</p>}
+ <div className="row115"><button onClick={()=>edit(null)}>Cancelar</button><button className="next115" onClick={commit}>Aplicar ao rascunho</button></div>
+ </dialog>}
+ </>
 }
