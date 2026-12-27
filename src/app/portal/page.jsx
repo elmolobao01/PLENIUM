@@ -298,7 +298,7 @@ export default function PortalPage() {
        <PortalConversationCenter operationalOnly key={JSON.stringify([identity,option])} queueOnly={option==="Fila de atendimento"} endpoint="/api/portal/chatbot/inbox"/>
      </section>
    :selected==='Configurações'?(option==="Chatbot"&&canEdit&&licensedChat&&canUseChatbot?
-     <ChatbotPreferences company={organization?.nomeFantasia} segment={current?.family} key={`chatbot-settings:${identity}`} canManageSubscription={canManageSubscription} onFinance={()=>{setActiveModule("Central do Cliente");setActiveOption("Meu Financeiro")}}/>
+     <ChatbotPreferences company={titleName} segment={current?.family} key={`chatbot-settings:${identity}`} canManageSubscription={canManageSubscription} onFinance={()=>{setActiveModule("Central do Cliente");setActiveOption("Meu Financeiro")}}/>
    :option==='Usuários e permissões' &&canEdit?<UsersManagement organizationId={organization.id} canInvite={canManageSubscription}/>:hotel&&canEdit&&['Dados do negócio','Unidades'].includes(option)?<>
     <Business key={option} unitsMode={option==='Unidades'} product={current.name+' · '+current.plan} unit={hotelUnit} onUnitChange={setHotelUnit} onBusiness={v=>setOrganization(o=>({...o,nomeFantasia:v.name,logoUrl:v.logo}))}/>
     {(option==='Unidades'||(!units.length&&current.plan!=='INTEGRA'&&!hotelUnit))&&<OrganizationSettings organization={organization} organizationId={organization.id} mode="units" onCreated={setHotelUnit}/>}</>

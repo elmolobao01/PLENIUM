@@ -190,7 +190,7 @@ function GuidedService({form,setForm,save,saving,company,segment,connected,statu
  const dirty=JSON.stringify(form)!==JSON.stringify(saved);
  const change=(key,value)=>setForm(old=>({...old,[key]:value}));
  const topic=({HOTELARIA:'sua hospedagem',RESERVAS:'sua reserva',RESTAURANTE:'seu pedido',SAUDE:'seu atendimento',EDUCACAO:'sua dúvida sobre a escola',PET:'o atendimento do seu pet',IMOBILIARIO:'sua busca por um imóvel',VAREJO:'sua compra',ECOMMERCE:'seu pedido',JURIDICO:'seu atendimento',PROFISSAO:'seu agendamento'})[segment];
- const brand=company?' Você está falando com a equipe de '+company+'.':'';
+ const brand=company?' Você entrou em contato com '+(/^pousada\s/i.test(company)?'a ':/^hotel\s/i.test(company)?'o ':'')+company+'.':'';
  const name=form.assistant_name?.trim();
  const intro=name&&name!==initial.assistant_name?' Aqui é '+name+', assistente virtual.':'';
  const hello={acolhedor:'Olá! Que bom receber você.',profissional:'Olá. Agradecemos seu contato.',descontraido:'Oi! Tudo bem? 😊'}[form.tone]||'Olá!';
