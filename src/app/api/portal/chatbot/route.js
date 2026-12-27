@@ -1,3 +1,4 @@
+import {validate as validateNotifications} from "../../../../lib/chatbot/notifications.mjs";
 import {cleanMenu,menuError} from "../../../../lib/chatbot/service-menu.mjs";
 import { validLease } from "@/lib/auth/portal-lease";
 import { master, OPERATION, sameOrigin } from "@/lib/auth/master-context";
@@ -45,6 +46,16 @@ export async function GET(request) {
     if (license.error) return response("Não foi possível verificar a contratação do chatbot.", 503);
     if (license.plan === "NONE") return NextResponse.json({ plan: "NONE", config: null });
     const org = encodeURIComponent(ctx.profile.organization_id);
+    if(request.nextUrl?.searchParams.get("simulations")==="1"){
+      if(ctx.institutional||ctx.profile.organization_id===OPERATION)return response("Área exclusiva dos clientes.",403);
+      const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+      if(!key)return response("Histórico indisponível.",503);
+      const history=await fetch(URL+"/rest/v1/nexus_notification_simulations?org=eq."+org+"&product=eq.HOTELARIA&select=event_key,created_at,due_at,invalidated_at&order=created_at.desc&limit=20",{
+        headers:{apikey:key,Authorization:"Bearer "+key},cache:"no-store"
+      });
+      if(!history.ok)return response("Histórico indisponível. Confira o SQL 11.5.3.",503);
+      return NextResponse.json({history:await history.json()},{headers:{"Cache-Control":"private, no-store"}});
+    }
     const r = await fetch(`${URL}/rest/v1/nexus_chatbot_configs?organization_id=eq.${org}&select=*&limit=1`, { headers: ctx.headers, cache: "no-store" });
     if (!r.ok) return response("Não foi possível consultar a configuração. Verifique a migração do banco.", 502);
     return NextResponse.json({ plan: license.plan, config: (await r.json())?.[0] || null });
@@ -60,6 +71,20 @@ export async function PUT(request) {
     if (license.error) return response("Não foi possível verificar a contratação do chatbot.", 503);
     if (license.plan === "NONE") return response("Chatbot não contratado ou contrato inativo.", 403);
     const body = await request.json();
+    if(Object.hasOwn(body,"notificationsOnly")){
+      const org=ctx.profile.organization_id;
+      if(ctx.institutional||org===OPERATION)return response("Área exclusiva dos clientes.",403);
+      let notifications;
+      try{notifications=validateNotifications(body.notificationsOnly)}catch(e){return response(e.message,400)}
+      const result=await fetch(URL+"/rest/v1/nexus_chatbot_configs?organization_id=eq."+encodeURIComponent(org)+"&select=notifications",{
+        method:"PATCH",headers:{...ctx.headers,Prefer:"return=representation"},
+        body:JSON.stringify({notifications,updated_at:new Date().toISOString()}),cache:"no-store"
+      });
+      if(!result.ok)return response("Falha ao salvar. Confira a migração 11.5.3 e as permissões.",502);
+      const rows=await result.json();
+      if(rows.length!==1||!rows[0].notifications)return response("Salve a personalização antes de configurar notificações.",409);
+      return NextResponse.json({notifications:rows[0].notifications});
+    }
     const clean = (value, max) => String(value ?? "").trim().slice(0, max);
     const tone = ["acolhedor","profissional","descontraido"].includes(body.tone) ? body.tone : "acolhedor";
     const faq = Array.isArray(body.faq) ? body.faq.slice(0, 50).map(x => ({ question: clean(x.question, 250), answer: clean(x.answer, 1500) })).filter(x => x.question && x.answer) : [];
