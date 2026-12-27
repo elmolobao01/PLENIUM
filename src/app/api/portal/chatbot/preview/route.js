@@ -22,9 +22,10 @@ export async function POST(request) {
     const auth = await fetch(`${URL}/auth/v1/user`, { headers, cache: "no-store" });
     if (!auth.ok) return NextResponse.json({ message: "Sessão inválida." }, { status: 401 });
     const user = await auth.json();
-    const p = await fetch(`${URL}/rest/v1/nexus_user_profiles?select=organization_id,active,profile&user_id=eq.${encodeURIComponent(user.id)}&active=eq.true&limit=1`, { headers, cache: "no-store" });
+    const p = await fetch(`${URL}/rest/v1/nexus_user_profiles?select=organization_id,active,profile&user_id=eq.${encodeURIComponent(user.id)}&active=eq.true&limit=2`, { headers, cache: "no-store" });
     if (!p.ok) return NextResponse.json({ message: "Perfil indisponível." }, { status: 503 });
-    const member=institutional?null:(await p.json())?.[0];
+    const profiles = institutional ? [] : await p.json();
+    const member = Array.isArray(profiles) && profiles.length === 1 ? profiles[0] : null;
     if(!institutional&&!["CLIENT_ADMIN","MANAGER"].includes(member?.profile))return NextResponse.json({message:"Teste restrito à gestão."},{status:403});
     const org = institutional ? OPERATION : member?.organization_id;
     if (!org) return NextResponse.json({ message: "Organização não encontrada." }, { status: 403 });
@@ -50,7 +51,7 @@ export async function POST(request) {
     const result = ai?.type === "ai" ? ai : institutional && rules.type === "fallback" ? {...rules, reply:"Não encontrei uma resposta confirmada. Para atendimento humano, utilize contato@pleniumgestao.com.br."} : rules;
     const diagnostic = institutional ? ai?.diagnostic : undefined;
     return NextResponse.json({ ...result, plan, ai_used: ai?.type === "ai", ...(diagnostic ? { ai_diagnostic: diagnostic } : {}), preview: true,
-      matched_faq: result.type === "faq", requires_human_review: result.type === "fallback",
+      matched_faq: result.type === "faq", requires_human_review: ["fallback","human_requested"].includes(result.type),
       human_handoff_executed: false, sending_enabled: false, credits_debited: false });
   } catch { return NextResponse.json({ message: "Falha ao testar chatbot." }, { status: 500 }); }
 }
