@@ -1,3 +1,4 @@
+import { menuReply } from "../../../../lib/chatbot/service-menu.mjs";
 import { basicReply } from "../../portal/chatbot/basic-engine";
 import { checkHumanPauseBeforeMetaSend } from "../../../../lib/chatbot/human-pause-send-guard";
 
@@ -88,7 +89,7 @@ export async function inspectInboundDryRun() {
         const encoded = encodeURIComponent(org);
         const [connections, configs, wallets, entitlement] = await Promise.all([
           get(rest("nexus_meta_whatsapp_connections", `select=phone_number_id,connection_status,credential_reference&organization_id=eq.${encoded}`)),
-          get(rest("nexus_chatbot_configs", `select=active,welcome_message,closing_message,faq&organization_id=eq.${encoded}&limit=1`)),
+          get(rest("nexus_chatbot_configs", `select=active,welcome_message,closing_message,faq,service_menu&organization_id=eq.${encoded}&limit=1`)),
           get(rest("nexus_chatbot_message_wallets", `select=plan_code,cycle_start,cycle_end,included_remaining,prepaid_remaining&organization_id=eq.${encoded}&limit=1`)),
           resolvePlan(org),
         ]);
@@ -114,7 +115,7 @@ export async function inspectInboundDryRun() {
         }
         seenMessageIds.add(message.id);
         const body = message?.type === "text" ? message.text?.body : null;
-        const result = typeof body === "string" ? basicReply(config, body) : null;
+        const result = typeof body === "string" ? (menuReply(config, body) || basicReply(config, body)) : null;
         // Per-message persistent gate, scoped by organization + Meta number + contact.
         // Fail closed when the pause lookup is unavailable, malformed or ambiguous.
         const pause = await checkHumanPauseBeforeMetaSend({
