@@ -7,7 +7,7 @@ const end=v=>date(new Date(Date.parse(v+'T00:00:00Z')-86400000).toISOString());
 const date=v=>v.slice(0,10).split('-').reverse().join('/');
 const labels={grant:'Crédito concedido',requested:'Em análise',scheduled:'Cobrança programada',completed:'Concluída',rejected:'Recusada',cancelled:'Cancelada',open:'Em aberto',overdue:'Vencida',paid:'Pago',confirmed:'Em confirmação',refunded:'Estorno',review:'Em revisão',issuing:'Em emissão',ready:'Operacional',pending:'Aguardando validação',invalid:'Credencial inválida',suspended:'Suspenso',reconnect:'Reconectar',empty:'Saldo esgotado',configuration:'Verificar configuração',wallet:'Verificar carteira',contract:'Contrato inativo',channel_disabled:'Canal desativado',production_disabled:'Automação desativada',admission_disabled:'Fila desativada',included:'Franquia',prepaid:'Adicional',debit:'Débito',credit:'Crédito',reserve:'Reserva',release:'Liberação',refund:'Estorno',consume:'Consumo'};
 const label=s=>Object.hasOwn(labels,s)?labels[s]:String(s).replaceAll('_',' ');
-export default function ChatbotWallet({root=false,onFinance,onSettings}){
+export default function ChatbotWallet({root=false,onFinance,onSettings,connectionVersion=0}){
  const url=root?'/api/admin/chatbots/carteira':'/api/portal/chatbot/carteira';
  const [data,setData]=useState(null),[page,setPage]=useState(0),[reload,refresh]=useState(0),[busy,setBusy]=useState(false),[message,notify]=useState(''),[error,setError]=useState('');
  useEffect(()=>{
@@ -16,7 +16,7 @@ export default function ChatbotWallet({root=false,onFinance,onSettings}){
    const body=await r.json();if(!r.ok)throw Error(body.message);if(!ac.signal.aborted)setData(body)
   }).catch(e=>{if(!ac.signal.aborted)setError(e.message||'Consulta indisponível.')});
   return ()=>ac.abort();
- },[page,reload,url]);
+ },[page,reload,url,connectionVersion]);
  async function act(action,description,o={},quantity){
   if(busy)return;
   const body={action,id:o.id||crypto.randomUUID(),quantity};
