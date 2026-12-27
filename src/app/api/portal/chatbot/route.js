@@ -38,6 +38,7 @@ export async function GET(request) {
   try {
     const ctx = await authorize(request);
     if (!ctx) return response("Acesso não autorizado.", 401);
+    if (!ctx.institutional && !["CLIENT_ADMIN","MANAGER"].includes(ctx.profile.profile)) return response("Configuração restrita à gestão.",403);
     const license = await entitlement(ctx);
     if (license.error) return response("Não foi possível verificar a contratação do chatbot.", 503);
     if (license.plan === "NONE") return NextResponse.json({ plan: "NONE", config: null });
