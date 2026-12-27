@@ -20,9 +20,10 @@ async function authorize(request) {
   if (!auth.ok) return null;
   const user = await auth.json();
   if (!user?.id) return null;
-  const r = await fetch(`${URL}/rest/v1/nexus_user_profiles?select=organization_id,profile,active&user_id=eq.${encodeURIComponent(user.id)}&active=eq.true&limit=1`, { headers, cache: "no-store" });
+  const r = await fetch(`${URL}/rest/v1/nexus_user_profiles?select=organization_id,profile,active&user_id=eq.${encodeURIComponent(user.id)}&active=eq.true&limit=2`, { headers, cache: "no-store" });
   if (!r.ok) return null;
-  const profile = (await r.json())?.[0];
+  const profiles = await r.json();
+  const profile = Array.isArray(profiles) && profiles.length === 1 ? profiles[0] : null;
   if (!profile?.organization_id) return null;
   return { headers, profile };
 }

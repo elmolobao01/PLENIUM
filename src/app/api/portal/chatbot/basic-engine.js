@@ -6,6 +6,7 @@ export function basicReply(config, input) {
   if (!message) return { type: "invalid", reply: "Digite uma mensagem para testar." };
   if (!config?.active) return { type: "inactive", reply: "O chatbot está desativado nas configurações." };
   const norm = normalize(message);
+  if (norm === "atendente") return { type: "human_requested", reply: "Você escolheu falar com a equipe." };
   if (/^(oi|ola|bom dia|boa tarde|boa noite|menu|inicio)$/.test(norm)) return { type: "welcome", reply: config.welcome_message || "Olá! Como posso ajudar?" };
   if (/^(tchau|ate logo|obrigado|obrigada|valeu)$/.test(norm)) return { type: "closing", reply: config.closing_message || "Obrigado pelo contato!" };
   const candidates = (Array.isArray(config.faq) ? config.faq : []).map((item, index) => {
@@ -25,5 +26,5 @@ export function basicReply(config, input) {
   const ambiguous = best && best.score < 1 && runnerUp &&
     runnerUp.score >= 0.45 && (best.score - runnerUp.score) < 0.20;
   if (best?.score >= 0.65 && !ambiguous) return { type: "faq", reply: best.answer };
-  return { type: "fallback", reply: "Não encontrei uma resposta programada para essa pergunta. Vou encaminhar seu atendimento para um responsável." };
+  return { type: "fallback", reply: "Não encontrei uma resposta programada para essa pergunta. Digite *atendente* para falar com a equipe." };
 }
