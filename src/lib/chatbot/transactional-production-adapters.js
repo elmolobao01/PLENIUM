@@ -142,7 +142,7 @@ export function createTransactionalProductionReader({
         }
       }
       const catalog = humanRequested ? {type:'human_requested',reply:institutional?'Sua solicitação foi encaminhada à equipe de atendimento da PLENIUM. Aguarde um atendente por aqui.':'Sua solicitação de atendimento foi registrada. Aguarde um atendente por aqui.'} :
-        selectedMenu || memory?.result || (institutional&&(resumeEntry(intent)||body==='pl:resume') ? commercialContinuation(memory?.state) : null) || await institutionalCatalogReply({ organizationId: job.organization_id, planCode: wallet.plan_code, config, message: body, base, headers, fetchImpl });
+        selectedMenu || memory?.result || (institutional&&(resumeEntry(intent)||body==='pl:resume') ? commercialContinuation(memory?.state) : null) || (institutional ? await institutionalCatalogReply({ organizationId: job.organization_id, planCode: wallet.plan_code, config, message: body, base, headers, fetchImpl }) : null);
       let result = catalog ? { ...catalog, allow: true, engine: 'rules' } : await selectChatbotReply({
         planCode: wallet.plan_code, config, message: body,
       });
