@@ -23,7 +23,7 @@ async function handler(request){
    const result=await readOperationalCounts(context);
    return reply(result.data,result.status);
   }
-  if(new URL(request.url).searchParams.get("view")==="teams")return await teamAction(request,context);
+  if(new URL(request.url).searchParams.get("view")==="teams")return await teamAction(request,{...context,operationalOnly:!["CLIENT_ADMIN","MANAGER"].includes(profiles[0].profile)});
   if(request.method==="POST")return await humanAction(request,context);
   if(new URL(request.url).searchParams.get("view")==="media")return await humanMedia(request,context);
   if(new URL(request.url).searchParams.get("view")==="center"){
