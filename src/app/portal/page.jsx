@@ -91,15 +91,23 @@ function ChatbotAdministration(){
 }
 function ChatbotPreferences({canManageSubscription,onFinance,company,segment}) {
   const [plan,setPlan]=useState(false);
+  const [registration,openRegistration]=useState(false);
+  const [connectionVersion,refreshConnection]=useState(0);
+  function closeRegistration(){
+    openRegistration(false);
+    refreshConnection(n=>n+1);
+  }
   const showPlan=canManageSubscription && plan===true;
   return <>
     <nav className="plenium-tabs plenium-subtabs" aria-label="Opções do chatbot">
       <button type="button" aria-pressed={plan===false} onClick={()=>setPlan(false)}>Personalização</button>
+      <button type="button" aria-haspopup="dialog" aria-expanded={registration} onClick={()=>openRegistration(true)}>Configurar WhatsApp</button>
       <button type="button" aria-pressed={plan==="notifications"} onClick={()=>setPlan("notifications")}>Notificações automáticas</button>
       <button type="button" aria-pressed={plan==="team"} onClick={()=>setPlan("team")}>Equipe e direcionamento</button>
       {canManageSubscription&&<button type="button" aria-pressed={showPlan} onClick={()=>setPlan(true)}>Plano e consumo</button>}
     </nav>
-    {plan==="notifications"?<Notifications1153 segment={segment}/>:plan==="team"?<ChatbotAdministration/>:showPlan ? <ChatbotWallet onFinance={onFinance} onSettings={()=>setPlan(false)}/> : <ChatbotSettings canEdit company={company} segment={segment}/>}
+    {plan==="notifications"?<Notifications1153 segment={segment}/>:plan==="team"?<ChatbotAdministration/>:showPlan ? <ChatbotWallet onFinance={onFinance} connectionVersion={connectionVersion} onSettings={()=>openRegistration(true)}/> : <ChatbotSettings canEdit company={company} segment={segment} connectionVersion={connectionVersion}/>}
+    {registration&&<ChatbotSettings canEdit company={company} onCloseWhatsApp={closeRegistration}/>}
   </>;
 }
 
