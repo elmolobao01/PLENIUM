@@ -59,7 +59,7 @@ function MessageMedia({url,kind}){
  </div>;
 }
 
-export default function ConversationCenter({endpoint,organizationId,initialFilter="",queueOnly=false,organizationSelector,diagnostics}) {
+export default function ConversationCenter({operationalOnly=false,endpoint,organizationId,initialFilter="",queueOnly=false,organizationSelector,diagnostics}) {
  const [input,setInput]=useState("");
  const [search,setSearch]=useState("");
  const [offset,setOffset]=useState(0);
@@ -257,7 +257,7 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
   <div className={styles.filters}>
    {organizationSelector}
    {role&&!queueOnly&&<nav aria-label="Gestão de atendimento" className={styles.controls}>
-    {["Conversas","Minha equipe",...(role==="admin"?["Direcionamento","Configurações"]:[]),...(role!=="agent"?["Desempenho"]:[])].map(name=><button type="button" key={name} aria-pressed={(tab||"Conversas")===name} onClick={()=>setTab(name==="Conversas"?"":name)}>{name}</button>)}
+    {["Conversas","Minha equipe",...(!operationalOnly&&role==="admin"?["Direcionamento","Configurações"]:[]),...(role!=="agent"?["Desempenho"]:[])].map(name=><button type="button" key={name} aria-pressed={(tab||"Conversas")===name} onClick={()=>setTab(name==="Conversas"?"":name)}>{name}</button>)}
    </nav>}
    {me?.settings&&<label>Disponibilidade<select value={me.settings.availability||"offline"} onChange={async e=>{
     setAvailabilityError("");try{await teamTools.call("presence",{availability:e.target.value});await teamTools.refresh();}catch(err){setAvailabilityError(err.message);}
@@ -274,7 +274,7 @@ export default function ConversationCenter({endpoint,organizationId,initialFilte
    {roster.length>0&&<label>Atendente<select aria-label="Atendente" value={agentFilter} onChange={e=>{setAgentFilter(e.target.value);setOffset(0);}}><option value="">Todos</option>{roster.map(a=><option key={a.id} value={a.id}>{roster.find(x=>x.id===a.id)?.name||a.name}</option>)}</select></label>}
    <button type="button" onClick={()=>setReload(n=>n+1)}>Atualizar</button></>}
   </div>
-  {tab&&role&&<ChatbotTeamWorkspace key={teamTools.scope+tab} tab={tab} tools={teamTools}/>}
+  {tab&&role&&<ChatbotTeamWorkspace key={teamTools.scope+tab} tab={tab} readOnly={operationalOnly} tools={teamTools}/>}
   {diagnostics}
   <div className={styles.indicators} role="status">
    {organizationId&&wallet&&<><span>Franquia <b>{wallet.included} / {wallet.allowance}</b></span><span>Créditos adicionais <b>{wallet.extra}</b></span></>}

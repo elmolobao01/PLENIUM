@@ -17,7 +17,7 @@ const methods = {
 };
 const empty = { teams: [], agents: [] };
 
-export function useChatbotTeams(endpoint, organizationId) {
+export function useChatbotTeams(endpoint, organizationId, presence=true) {
   const [directory, setDirectory] = useState(empty);
   const [error, setError] = useState("");
   const url =
@@ -62,7 +62,7 @@ export function useChatbotTeams(endpoint, organizationId) {
       if (document.hidden || running) return;
       running = true;
       try {
-        await call("presence", {}, controller.signal);
+        if(presence)await call("presence", {}, controller.signal);
       } catch {}
       await refresh(controller.signal);
       running = false;
@@ -73,7 +73,7 @@ export function useChatbotTeams(endpoint, organizationId) {
       clearInterval(timer);
       controller.abort();
     };
-  }, [url]);
+  }, [url,presence]);
   return {
     directory: directory.scope === url ? directory : empty,
     scope: url,
@@ -104,7 +104,7 @@ function period(value, zone) {
   else date.setUTCDate(date.getUTCDate() - Number(value) + 1);
   return { from: date.toISOString().slice(0, 10), to: today };
 }
-export default function ChatbotTeamWorkspace({ tab, tools }) {
+export default function ChatbotTeamWorkspace({ tab, tools, readOnly=false }) {
   const [part, choose] = useState("Atendentes");
   const [advanced, toggle] = useState(false);
   const { role } = tools.directory;
@@ -120,10 +120,9 @@ export default function ChatbotTeamWorkspace({ tab, tools }) {
         </div>
         <p>
           Presença indica sessão recente na Central. A disponibilidade é
-          declarada pelo atendente. Para incluir membros, edite o vínculo em
-          Atendentes.
+          declarada pelo atendente. {!readOnly&&"Para incluir membros, edite o vínculo em Atendentes."}
         </p>
-        <Panel key={part} tab={part} tools={tools} />
+        <Panel readOnly={readOnly} key={part} tab={part} tools={tools} />
       </section>
     );
   if (tab === "Desempenho")
@@ -165,7 +164,7 @@ export default function ChatbotTeamWorkspace({ tab, tools }) {
     </section>
   );
 }
-function Panel({ tab, tools }) {
+function Panel({ tab, tools, readOnly=false }) {
   const [segment, select] = useState("");
   const [range, setRange] = useState("7");
   const { directory, call, refresh, error } = tools;
@@ -380,7 +379,7 @@ function Panel({ tab, tools }) {
                 <option value="inactive">Inativos ou sem vínculo</option>
               </select>
             </label>
-            {role === "admin" && tab === "Equipes" && (
+            {!readOnly && role === "admin" && tab === "Equipes" && (
               <button
                 type="button"
                 onClick={() =>
@@ -394,7 +393,7 @@ function Panel({ tab, tools }) {
               </button>
             )}
           </div>
-          {role === "admin" && tab === "Equipes" && (
+          {!readOnly && role === "admin" && tab === "Equipes" && (
             <details>
               <summary>Sugerir equipes por segmento</summary>
               <select value={segment} onChange={(e) => select(e.target.value)}>
@@ -418,7 +417,7 @@ function Panel({ tab, tools }) {
               ))}
             </details>
           )}
-          {tab === "Atendentes" && (
+          {!readOnly && tab === "Atendentes" && (
             <button
               onClick={async () => {
                 const name = prompt("Nome completo do seu perfil");
@@ -523,7 +522,7 @@ function Panel({ tab, tools }) {
                     : !row.settings
                       ? "Sem vínculo"
                       : `${row.settings.active === false ? "Inativo" : availabilityLabels[row.settings.availability] || "Offline"} · ${row.present ? "Presente" : "Sem presença recente"} · ${row.active_count}/${row.settings.capacity || 5} ativos · ${Math.max(0, (row.settings.capacity || 5) - row.active_count)} vagas`}
-                  {role === "admin" && (
+                  {!readOnly && role === "admin" && (
                     <button
                       type="button"
                       onClick={() =>
