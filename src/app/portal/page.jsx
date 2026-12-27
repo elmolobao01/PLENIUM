@@ -1,5 +1,6 @@
 "use client";
 import "../reservas/online.css";
+import Notifications1153 from "./chatbot-notifications";
 
 const Sales=dynamic(()=>import("./hotel-sales.jsx"),{loading:HotelLoading});
 function HotelLoading(){return <section role="status" className="client-panel">Carregando Hotelaria…</section>}
@@ -93,11 +94,12 @@ function ChatbotPreferences({canManageSubscription,onFinance,company,segment}) {
   const showPlan=canManageSubscription && plan===true;
   return <>
     <nav className="plenium-tabs plenium-subtabs" aria-label="Opções do chatbot">
-      <button type="button" aria-pressed={plan===false} onClick={()=>setPlan(false)}>Meu atendimento</button>
+      <button type="button" aria-pressed={plan===false} onClick={()=>setPlan(false)}>Personalização</button>
+      <button type="button" aria-pressed={plan==="notifications"} onClick={()=>setPlan("notifications")}>Notificações automáticas</button>
       <button type="button" aria-pressed={plan==="team"} onClick={()=>setPlan("team")}>Equipe e direcionamento</button>
       {canManageSubscription&&<button type="button" aria-pressed={showPlan} onClick={()=>setPlan(true)}>Plano e consumo</button>}
     </nav>
-    {plan==="team"?<ChatbotAdministration/>:showPlan ? <ChatbotWallet onFinance={onFinance} onSettings={()=>setPlan(false)}/> : <ChatbotSettings canEdit company={company} segment={segment}/>}
+    {plan==="notifications"?<Notifications1153 segment={segment}/>:plan==="team"?<ChatbotAdministration/>:showPlan ? <ChatbotWallet onFinance={onFinance} onSettings={()=>setPlan(false)}/> : <ChatbotSettings canEdit company={company} segment={segment}/>}
   </>;
 }
 
