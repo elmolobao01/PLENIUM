@@ -1,7 +1,7 @@
 import { home, INSTITUTIONAL_ORG } from "./institutional-catalog.js";
 export async function teamAction(
   request,
-  { base, headers, organizationId, actor },
+  { base, headers, organizationId, actor, operationalOnly=false },
 ) {
   const reply = (data, status = 200) =>
     Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -33,6 +33,7 @@ export async function teamAction(
     ].includes(cmd)
   )
     return reply({ error: "Operação inválida." }, 400);
+  if (operationalOnly && !["list","presence","metrics"].includes(cmd)) return reply({error:"Configuração restrita à gestão."},403);
   if (!data || typeof data !== "object" || Array.isArray(data))
     return reply({ error: "Dados inválidos." }, 400);
   if (cmd === "policy" && data.settings?.external?.phone != null) {
