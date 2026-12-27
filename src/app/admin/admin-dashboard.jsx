@@ -29,7 +29,7 @@ import {
   ultimosClientes,
 } from "./dashboard-data";
 
-export default function AdminDashboard({initialSection="Visão executiva",viewerName="Nome pendente"}={}) {
+export default function AdminDashboard({allowSimulation=false,initialSection="Visão executiva",viewerName="Nome pendente"}={}) {
   const [secao, setSectionState] = useState(initialSection);
   function setSecao(item){setSectionState(item);window.history.replaceState(null,'',item==='Sessões'?'/admin/sessoes':'/admin');}
   const [menuAberto, setMenuAberto] = useState(false);
@@ -202,7 +202,7 @@ export default function AdminDashboard({initialSection="Visão executiva",viewer
           ) : secao === "PLENIUM AI" ? (
             <AISection />
           ) : secao === "PLENIUM Chatbots" ? (
-            <ChatbotsSection key={queueRequest?.key||"default"} queueOrganization={queueRequest?.org}/>
+            <ChatbotsSection allowSimulation={allowSimulation} key={queueRequest?.key||"default"} queueOrganization={queueRequest?.org}/>
           ) : (
             <section className="root2-placeholder">
               <span>PLENIUM FOUNDATION 1.7</span>

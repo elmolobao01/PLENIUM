@@ -1,5 +1,6 @@
 "use client";
 
+import Simulator from "./whatsapp-simulator";
 import { useEffect, useState } from "react";
 import MetaSystemTokenValidation from "./meta-system-token-validation";
 import WhatsAppConversations from "./whatsapp-conversations";
@@ -11,7 +12,7 @@ const sections = ["Visão geral", "Conexões Meta", "Chatbots", "Conversas", "Cl
 const activeStatuses = new Set(["active", "connected"]);
 const formatDate = (date) => date ? new Date(date).toLocaleDateString("pt-BR") : "—";
 
-export default function ChatbotsSection({queueOrganization}={}) {
+export default function ChatbotsSection({allowSimulation=false,queueOrganization}={}) {
   const [tab, setTab] = useState(queueOrganization?"Conversas":"Visão geral");
   const [connections, setConnections] = useState([]);
   const [state, setState] = useState("loading");
@@ -144,13 +145,13 @@ export default function ChatbotsSection({queueOrganization}={}) {
         <p>Gerencie as conexões WhatsApp, os chatbots contratados e a operação dos clientes em um módulo independente.</p>
       </div></div>}
       <nav aria-label="Seções de PLENIUM Chatbots" style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: tab==="Conversas"?6:12, border: "1px solid #dce5f2", borderRadius: 12, background: "white" }}>
-        {sections.map((name) => <button key={name} type="button" onClick={() => setTab(name)} aria-current={tab === name ? "page" : undefined}
+        {(allowSimulation?[...sections,"Simulador WhatsApp"]:sections).map((name) => <button key={name} type="button" onClick={() => setTab(name)} aria-current={tab === name ? "page" : undefined}
           style={{ padding: "10px 13px", border: "1px solid #dce5f2", borderRadius: 9, background: tab === name ? "#eaf2ff" : "#fff", color: "#163a70", cursor: "pointer", fontWeight: tab === name ? 700 : 500 }}>{name}{name==="Conexões Meta"&&pending>0?" ("+pending+" pendentes)":""}</button>)}
       </nav>
       <div style={{ background: "white", border: "1px solid #dce5f2", borderRadius: 14, padding: tab==="Conversas"?10:24, minHeight: tab==="Conversas"?0:220 }}>
         {tab!=="Conversas"&&<><small style={{ color: "#416da4", fontWeight: 700 }}>PLENIUM CHATBOTS</small>
         <h3 style={{ marginTop: 8 }}>{tab}</h3></>}
-        {tab === "Conexões Meta" ? <>
+        {allowSimulation && tab==="Simulador WhatsApp" ? <Simulator/> : tab === "Conexões Meta" ? <>
           <p>Conexões WhatsApp Business vinculadas às organizações cadastradas na PLENIUM.</p>
           <div style={{display:"flex",gap:12,alignItems:"center",flexWrap:"wrap",padding:"14px 0"}}>
             <strong>{pending} solicitações pendentes</strong>
