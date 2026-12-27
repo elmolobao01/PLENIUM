@@ -6,6 +6,7 @@ import { INSTITUTIONAL_ORG, institutionalCatalogReply, commercialContinuation, h
 // Production-bound Supabase reader for the transactional chatbot.
 // Deliberately excludes claim, reserve, finalize, finish and Meta sending.
 // The executor remains locked until explicit approval for financial/send actions.
+import {menuReply} from './service-menu.mjs';
 import { selectChatbotReply } from './plan-response-router.js';
 import { operationalGate } from './automation-state.mjs';
 import { checkHumanPauseBeforeMetaSend } from './human-pause-send-guard.js';
@@ -81,7 +82,7 @@ export function createTransactionalProductionReader({
           organization_id: org, phone_number_id: `eq.${job.phone_number_id}`,
         }),
         one('nexus_chatbot_configs', {
-          select: 'active,welcome_message,closing_message,faq', organization_id: org,
+          select: 'active,welcome_message,closing_message,faq,service_menu', organization_id: org,
         }),
         one('nexus_chatbot_message_wallets', {
           select: 'plan_code,cycle_start,cycle_end,included_remaining,prepaid_remaining', organization_id: org,
@@ -119,7 +120,8 @@ export function createTransactionalProductionReader({
       const body=message.type==='text'?message.text?.body:option;
       if(typeof body!=='string')return {allow:false,reason:'unsupported_message_type'};
       const intent=body.startsWith('pl:')?body:norm(body);
-      const routing={subject:message.type==='text'?body.slice(0,200):null,intent,option};
+      const selectedMenu=!institutional&&!interactive?menuReply(config,body):null;
+      const routing={subject:selectedMenu?.subject||(message.type==='text'?body.slice(0,200):null),intent,option};
       // Opt-in routing uses a tenant-owned policy; the institutional menu keeps its original IDs.
       const policy=await read('nexus_chatbot_team_policy',{org:`eq.${job.organization_id}`,select:'settings',limit:'1'}).catch(err=>{if(production)throw err;return []});
       if(!institutional && (production||policy.length)){
@@ -129,7 +131,7 @@ export function createTransactionalProductionReader({
       const rules=policy?.[0]?.settings?.rules;
       const match=Array.isArray(rules)&&rules.filter(rule=>rule.active!==false&&typeof routing[rule.field]==='string'&&routing[rule.field].trim().toLowerCase()===rule.value?.trim().toLowerCase()).sort((a,b)=>(a.priority??100)-(b.priority??100))[0];
       const routed=match?.human===true;
-      const humanRequested=intent==="atendente"||(intent==="whatsapp externo"&&policy?.[0]?.settings?.mode==="hybrid"&&policy[0].settings.fallback?.includes("choice"))||(institutional&&humanEntry(intent))||Boolean(routed)||(!institutional&&message.type==='text'&&humanEntry(intent));
+      const humanRequested=selectedMenu?.type==="human_requested"||intent==="atendente"||(intent==="whatsapp externo"&&policy?.[0]?.settings?.mode==="hybrid"&&policy[0].settings.fallback?.includes("choice"))||(institutional&&humanEntry(intent))||Boolean(routed)||(!institutional&&message.type==='text'&&humanEntry(intent));
       if(interactive&&!humanRequested&&(!institutional||!body.startsWith('pl:')))return {allow:false,reason:'unsupported_message_type'};
       let memory=null;
       if(!humanRequested && institutional && process.env.CHATBOT_COMMERCIAL_MEMORY_ENABLED==='true'){
@@ -140,7 +142,7 @@ export function createTransactionalProductionReader({
         }
       }
       const catalog = humanRequested ? {type:'human_requested',reply:institutional?'Sua solicitação foi encaminhada à equipe de atendimento da PLENIUM. Aguarde um atendente por aqui.':'Sua solicitação de atendimento foi registrada. Aguarde um atendente por aqui.'} :
-        memory?.result || (institutional&&(resumeEntry(intent)||body==='pl:resume') ? commercialContinuation(memory?.state) : null) || await institutionalCatalogReply({ organizationId: job.organization_id, planCode: wallet.plan_code, config, message: body, base, headers, fetchImpl });
+        selectedMenu || memory?.result || (institutional&&(resumeEntry(intent)||body==='pl:resume') ? commercialContinuation(memory?.state) : null) || await institutionalCatalogReply({ organizationId: job.organization_id, planCode: wallet.plan_code, config, message: body, base, headers, fetchImpl });
       let result = catalog ? { ...catalog, allow: true, engine: 'rules' } : await selectChatbotReply({
         planCode: wallet.plan_code, config, message: body,
       });
