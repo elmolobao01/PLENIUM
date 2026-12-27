@@ -1,3 +1,4 @@
+import {cleanMenu,menuError} from "../../../../lib/chatbot/service-menu.mjs";
 import { validLease } from "@/lib/auth/portal-lease";
 import { master, OPERATION, sameOrigin } from "@/lib/auth/master-context";
 import { NextResponse } from "next/server";
@@ -62,6 +63,11 @@ export async function PUT(request) {
     const tone = ["acolhedor","profissional","descontraido"].includes(body.tone) ? body.tone : "acolhedor";
     const faq = Array.isArray(body.faq) ? body.faq.slice(0, 50).map(x => ({ question: clean(x.question, 250), answer: clean(x.answer, 1500) })).filter(x => x.question && x.answer) : [];
     const payload = { organization_id: ctx.profile.organization_id, assistant_name: clean(body.assistant_name, 120) || "Assistente PLENIUM", welcome_message: clean(body.welcome_message, 1500) || "Olá! Como posso ajudar?", closing_message: clean(body.closing_message, 1500), instructions: clean(body.instructions, 8000), tone, faq, active: body.active === true, updated_at: new Date().toISOString() };
+    if(!ctx.institutional && Object.hasOwn(body,'service_menu')){
+      const problem=menuError(body.service_menu);
+      if(problem)return response(problem,400);
+      payload.service_menu=cleanMenu(body.service_menu);
+    }
     const r = await fetch(`${URL}/rest/v1/nexus_chatbot_configs?on_conflict=organization_id`, { method: "POST", headers: { ...ctx.headers, Prefer: "resolution=merge-duplicates,return=representation" }, body: JSON.stringify(payload), cache: "no-store" });
     if (!r.ok) return response("Não foi possível salvar a configuração. Verifique permissões e migração.", 502);
     return NextResponse.json({ ok: true, plan: license.plan, config: (await r.json())?.[0] });
