@@ -1,3 +1,4 @@
+import {menuReply} from "../../../../../lib/chatbot/service-menu.mjs";
 import { validLease } from "@/lib/auth/portal-lease";
 import { geminiCommercialSandbox } from "@/lib/chatbot/gemini-commercial.js";
 import { geminiPreview } from "@/lib/chatbot/gemini-preview";
@@ -32,7 +33,7 @@ export async function POST(request) {
     const plan = await e.json();
     if (!["CHATBOT_BASIC", "CHATBOT_AI"].includes(plan)) return NextResponse.json({ message: "Chatbot não contratado." }, { status: 403 });
     if (institutional) headers = ctx.headers;
-    const c = await fetch(`${URL}/rest/v1/nexus_chatbot_configs?organization_id=eq.${encodeURIComponent(org)}&select=active,welcome_message,closing_message,faq,tone&limit=1`, { headers, cache: "no-store" });
+    const c = await fetch(`${URL}/rest/v1/nexus_chatbot_configs?organization_id=eq.${encodeURIComponent(org)}&select=active,welcome_message,closing_message,faq,tone,service_menu&limit=1`, { headers, cache: "no-store" });
     if (!c.ok) return NextResponse.json({ message: "Configuração indisponível." }, { status: 503 });
     const body = await request.json();
     if (typeof body.message !== "string" || body.message.length > 1000) return NextResponse.json({ message: "Mensagem inválida (máximo de 1.000 caracteres)." }, { status: 400 });
@@ -44,7 +45,7 @@ export async function POST(request) {
       return NextResponse.json({...fallback,...sandbox,plan,preview:true,sending_enabled:false,credits_debited:false,human_handoff_executed:false});
     }
     const catalog = institutional ? await institutionalCatalogReply({ organizationId: org, planCode: plan, config, message: body.message, base: URL, headers }) : null;
-    const rules = catalog || basicReply(config, body.message);
+    const rules = catalog || (!institutional && menuReply(config,body.message)) || basicReply(config, body.message);
     const ai = institutional && plan === "CHATBOT_AI" && config?.active && rules.type === "fallback" ? await geminiPreview({ topic: body.message, publicApproved: body.public_preview === true, tone: config.tone, base: URL, headers }) : null;
     const result = ai?.type === "ai" ? ai : institutional && rules.type === "fallback" ? {...rules, reply:"Não encontrei uma resposta confirmada. Para atendimento humano, utilize contato@pleniumgestao.com.br."} : rules;
     const diagnostic = institutional ? ai?.diagnostic : undefined;
