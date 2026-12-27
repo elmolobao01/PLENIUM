@@ -74,15 +74,30 @@ function CentralCliente({ central }) {
   </>;
 }
 
+import TeamWorkspace,{useChatbotTeams} from "../components/chatbot-team-workspace";
+function ChatbotAdministration(){
+  const tools=useChatbotTeams("/api/portal/chatbot/inbox",undefined,false);
+  const [tab,choose]=useState("Minha equipe");
+  if(tools.error)return <p role="alert">{tools.error}</p>;
+  if(!tools.directory.role)return <p role="status">Carregando equipe…</p>;
+  if(tools.directory.role!=="admin")return <p>Gestão da equipe indisponível para este perfil.</p>;
+  return <section className="client-panel">
+    <nav className="plenium-tabs plenium-subtabs" aria-label="Gestão do atendimento">
+      {["Minha equipe","Direcionamento","Configurações"].map(name=><button key={name} type="button" aria-pressed={tab===name} onClick={()=>choose(name)}>{name==="Configurações"?"Regras e auditoria":name}</button>)}
+    </nav>
+    <TeamWorkspace key={tab} tab={tab} tools={tools}/>
+  </section>
+}
 function ChatbotPreferences({canManageSubscription,onFinance,company,segment}) {
   const [plan,setPlan]=useState(false);
-  const showPlan=canManageSubscription && plan;
+  const showPlan=canManageSubscription && plan===true;
   return <>
-    {canManageSubscription && <nav className="plenium-tabs plenium-subtabs" aria-label="Opções do chatbot">
-      <button type="button" aria-pressed={!showPlan} onClick={()=>setPlan(false)}>Configuração</button>
-      <button type="button" aria-pressed={showPlan} onClick={()=>setPlan(true)}>Plano e consumo</button>
-    </nav>}
-    {showPlan ? <ChatbotWallet onFinance={onFinance} onSettings={()=>setPlan(false)}/> : <ChatbotSettings canEdit company={company} segment={segment}/>}
+    <nav className="plenium-tabs plenium-subtabs" aria-label="Opções do chatbot">
+      <button type="button" aria-pressed={plan===false} onClick={()=>setPlan(false)}>Meu atendimento</button>
+      <button type="button" aria-pressed={plan==="team"} onClick={()=>setPlan("team")}>Equipe e direcionamento</button>
+      {canManageSubscription&&<button type="button" aria-pressed={showPlan} onClick={()=>setPlan(true)}>Plano e consumo</button>}
+    </nav>
+    {plan==="team"?<ChatbotAdministration/>:showPlan ? <ChatbotWallet onFinance={onFinance} onSettings={()=>setPlan(false)}/> : <ChatbotSettings canEdit company={company} segment={segment}/>}
   </>;
 }
 
@@ -155,7 +170,7 @@ export default function PortalPage() {
   const guideLabel = item => item === "Operação" && hotel ? solo?"Reservas":"Hospedagem" : item;
   const featureProduct=selected==='Gestão'?management:current;
   const licensedChat=["CHATBOT_BASIC","CHATBOT_AI"].includes(chatPlan);
-  const options=solo&&selected==='Operação'?['Mapa de disponibilidade',...(canEdit?['Pré-reservas']:[])]:solo&&selected==='Cadastros'?['Hóspedes','Acomodações','Tarifas','Produtos e serviços']:hotel&&selected==='Relatórios'?reportGroups:selected==="Meu Chatbot"?[...guideOptions[selected],...(licensedChat&&canEdit?["Meu atendimento"]:[])]:hotel&&canEdit&&selected==='Gestão'&&management?["Receitas da Hotelaria",...(management.features||[])]:selected==='Configurações'?[...(canEdit?["Dados do negócio",...(!hotel||current.plan==="INTEGRA"?["Unidades"]:[]),"Usuários e permissões",...(licensedChat&&canUseChatbot?["Chatbot"]:[]),...(commercial?["Comercial"]:[]),...(hotel?["Política de Hospedagem",...(hasOnline?["Reservas Online"]:[]),...(solo?[]:["Tipos de limpeza","Tipos de manutenção"])]:[])]:[]),"Preferências e notificações"]:hotel&&selected==='Cadastros'?["Hóspedes","Acomodações","Tarifas","Produtos e serviços",...(canEdit?["Limpeza e Governança","Manutenção"]:[])]:hotel&&selected==='Operação'?["Mapa de Hospedagem","Mapa de disponibilidade",...(hasOnline&&canEdit?["Pré-reservas"]:[]),"Recepção",...(commercial?["Comercial"]:[]),"Fechamento financeiro","Caixa","Limpeza e Governança","Manutenção","Ocorrências"]:guideOptions[selected]||[...new Set((featureProduct?.features||[]).filter(f=>selected==='Indicadores'?isIndicator(f):selected==='Relatórios'?isReport(f):selected==='Gestão'?true:!isReport(f)&&!isIndicator(f)))];
+  const options=solo&&selected==='Operação'?['Mapa de disponibilidade',...(canEdit?['Pré-reservas']:[])]:solo&&selected==='Cadastros'?['Hóspedes','Acomodações','Tarifas','Produtos e serviços']:hotel&&selected==='Relatórios'?reportGroups:selected==="Meu Chatbot"?guideOptions[selected]:hotel&&canEdit&&selected==='Gestão'&&management?["Receitas da Hotelaria",...(management.features||[])]:selected==='Configurações'?[...(canEdit?["Dados do negócio",...(!hotel||current.plan==="INTEGRA"?["Unidades"]:[]),"Usuários e permissões",...(licensedChat&&canUseChatbot?["Chatbot"]:[]),...(commercial?["Comercial"]:[]),...(hotel?["Política de Hospedagem",...(hasOnline?["Reservas Online"]:[]),...(solo?[]:["Tipos de limpeza","Tipos de manutenção"])]:[])]:[]),"Preferências e notificações"]:hotel&&selected==='Cadastros'?["Hóspedes","Acomodações","Tarifas","Produtos e serviços",...(canEdit?["Limpeza e Governança","Manutenção"]:[])]:hotel&&selected==='Operação'?["Mapa de Hospedagem","Mapa de disponibilidade",...(hasOnline&&canEdit?["Pré-reservas"]:[]),"Recepção",...(commercial?["Comercial"]:[]),"Fechamento financeiro","Caixa","Limpeza e Governança","Manutenção","Ocorrências"]:guideOptions[selected]||[...new Set((featureProduct?.features||[]).filter(f=>selected==='Indicadores'?isIndicator(f):selected==='Relatórios'?isReport(f):selected==='Gestão'?true:!isReport(f)&&!isIndicator(f)))];
   const option=options.includes(activeOption)?activeOption:options[0];
   function invalidateHotel(kind){hotelCache.current.clear();readCache.current.invalidate(kind==='catalog'?['catalog','rooms','guests','rates']:[kind]);}
   const [reentry,restartView]=useState(0);
@@ -243,7 +258,7 @@ export default function PortalPage() {
    {item==="Meu Chatbot"&&queue?.waiting>0&&<span className="plenium-queue-count" aria-label={`${queue.waiting} aguardando atendente`}>{queue.waiting}</span>}</button>)}</nav>
   </div><div className={`plenium-work-area${hotelMapPage?' hotel-map-standard':hotelWarmPage?' hotel-warm':''}${(selected==='Dashboard'||hotel&&selected==='Indicadores')?' dashboard-only':preferences.sidebarCollapsed?' is-collapsed':''}`}>
   {selected!=='Dashboard'&&!(hotel&&selected==='Indicadores')&&<aside className="plenium-sidebar"><button className="ghost-button plenium-sidebar-toggle" aria-expanded={!preferences.sidebarCollapsed} aria-label={preferences.sidebarCollapsed?'Expandir menu lateral':'Recolher menu lateral'} onClick={()=>update({sidebarCollapsed:!preferences.sidebarCollapsed})}>{preferences.sidebarCollapsed?'☰':'‹ Recolher menu'}</button>
-  {!preferences.sidebarCollapsed&&<nav aria-label={`Opções de ${guideLabel(selected)}`}><h2>{guideLabel(selected)}</h2>{options.map(item=><button key={item} aria-current={option===item?'page':undefined} onClick={()=>{if(hotel&&option===item)restartView(n=>n+1);if(item==="Meu atendimento"){chooseGuide("Configurações");setActiveOption("Chatbot");return}setActiveOption(item)}}>{item}{item==="Pré-reservas"&&actionCount>0&&<span className="plenium-queue-count">{actionCount}</span>}{item==="Fila de atendimento"&&queue?.waiting>0&&<span className="plenium-queue-count">{queue.waiting}</span>}</button>)}{!options.length&&<p>Nenhuma opção prevista.</p>}</nav>}</aside>}
+  {!preferences.sidebarCollapsed&&<nav aria-label={`Opções de ${guideLabel(selected)}`}><h2>{guideLabel(selected)}</h2>{options.map(item=><button key={item} aria-current={option===item?'page':undefined} onClick={()=>{if(hotel&&option===item)restartView(n=>n+1);setActiveOption(item)}}>{item}{item==="Pré-reservas"&&actionCount>0&&<span className="plenium-queue-count">{actionCount}</span>}{item==="Fila de atendimento"&&queue?.waiting>0&&<span className="plenium-queue-count">{queue.waiting}</span>}</button>)}{!options.length&&<p>Nenhuma opção prevista.</p>}</nav>}</aside>}
   <section className={`client-workspace${selected==="Meu Chatbot"?" plenium-inbox-workspace":""}`}><header className="client-topbar"><div><span className="eyebrow">AMBIENTE PLENIUM</span><h1 tabIndex={hotel?-1:undefined}>{hotel&&selected==='Indicadores'?'Indicadores Gerenciais':option||guideLabel(selected)}</h1><p>{current?`PLENIUM ${current.name} · ${current.plan}`:organization.nomeFantasia}</p></div></header>
   {alert&&<div role="status" className="client-panel">{alert} <button className="ghost-button" onClick={()=>setAlert('')}>Dispensar</button></div>}
   {hotel&&alertsEnabled&&notice?.identity===identity&&notice.error&&<small role="status">Não foi possível atualizar os alertas de pré-reservas.</small>}
@@ -280,7 +295,7 @@ export default function PortalPage() {
    <HotelCash key={option} unit={hotelUnit} onUnitChange={setHotelUnit} management={selected==='Gestão'}/>:
    selected==='Central do Cliente'&&canManageSubscription?(option==='Meu Financeiro'?<Financeiro/>:option==='Meus Produtos'?<OperationalProducts products={licenses} error={licenseError}/>:option==='Suporte'?<section className="client-panel"><h3>Suporte PLENIUM</h3><p>Entre em contato com nossa equipe.</p><a href="mailto:contato@pleniumgestao.com.br">contato@pleniumgestao.com.br</a><p>Central de chamados ainda não disponível.</p></section>:<CentralCliente central={central}/>):selected==='Meu Chatbot'&&canUseChatbot&&licensedChat?
      <section className="client-panel plenium-inbox-panel">
-       <PortalConversationCenter key={JSON.stringify([identity,option])} queueOnly={option==="Fila de atendimento"} endpoint="/api/portal/chatbot/inbox"/>
+       <PortalConversationCenter operationalOnly key={JSON.stringify([identity,option])} queueOnly={option==="Fila de atendimento"} endpoint="/api/portal/chatbot/inbox"/>
      </section>
    :selected==='Configurações'?(option==="Chatbot"&&canEdit&&licensedChat&&canUseChatbot?
      <ChatbotPreferences company={organization?.nomeFantasia} segment={current?.family} key={`chatbot-settings:${identity}`} canManageSubscription={canManageSubscription} onFinance={()=>{setActiveModule("Central do Cliente");setActiveOption("Meu Financeiro")}}/>
