@@ -68,8 +68,10 @@ export function useChatbotTeams(endpoint, organizationId, presence=true) {
       running = false;
     }
     poll();
+    if(presence) document.addEventListener("visibilitychange",poll);
     const timer = setInterval(poll, 30000);
     return () => {
+      if(presence) document.removeEventListener("visibilitychange",poll);
       clearInterval(timer);
       controller.abort();
     };

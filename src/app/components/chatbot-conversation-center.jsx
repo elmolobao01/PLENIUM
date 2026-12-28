@@ -237,6 +237,10 @@ export default function ConversationCenter({operationalOnly=false,endpoint,organ
   if(!['resume','close'].includes(action))releaseId.current=null;
   else if(releaseId.current?.key!==key)releaseId.current={key,id:crypto.randomUUID()};
   try{
+   if(action==="assume"||action==="reopen"){
+    try{await teamTools.call("presence",{});}
+    catch{throw Error("Não foi possível atualizar sua presença. Confira a conexão e tente novamente.");}
+   }
    const response=await post({action,channel,contact,target,team:destination,reason,notes,text:draft,attachment:file,request_id:sendId||releaseId.current?.id});
    const result=await response.json();
    if(response.status<500)releaseId.current=null;
