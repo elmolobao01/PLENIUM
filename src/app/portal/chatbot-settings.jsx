@@ -285,7 +285,7 @@ function GuidedService({form,setForm,save,saving,company,segment,connected,statu
  </fieldset></section>
 }
 
-const actions115={text:'Mostrar mensagem',link:'Enviar link',human:'Encaminhar à equipe',group:'Abrir submenu'};
+const actions115={catalog:'Catálogo do WhatsApp',text:'Mostrar mensagem',link:'Enviar link',human:'Encaminhar à equipe',group:'Abrir submenu'};
 function MenuEditor({items,replace,segment}){
  const [parent,enter]=useState(null),[draft,edit]=useState(null),[error,fail]=useState('');
  const dialog=useRef(null);
@@ -296,14 +296,17 @@ function MenuEditor({items,replace,segment}){
  const move=(i,d)=>{const copy=[...rows];copy.splice(i+d,0,...copy.splice(i,1));apply(copy)};
  function open(index){
   fail('');
-  edit({index,...(rows[index]||{label:'',enabled:true,type:'text',value:''})});
+  const row=rows[index]||{label:'',enabled:true,type:'text',value:''};
+  edit({index,...row,type:row.catalog?'catalog':row.type,lines:(row.phrases||[]).join('\n')});
  }
  function commit(){
   const {index,label,type,value,enabled,children}=draft;
   if(rows[index]?.type==='group'&&type!=='group'&&children?.length&&!confirm('Remover as opções deste submenu?'))return;
-  const item={label:label.trim(),enabled,type,...(type==='group'?{children:children||[]}:type==='human'?{}:{value:value?.trim()})};
+  const phrases=(draft.lines||'').split('\n').map(f=>f.trim()).filter(Boolean);
+  const item={label:label.trim(),enabled,phrases,type:type==='catalog'?'link':type,...(type==='catalog'?{catalog:true,intro:draft.intro||''}:{}),...(type==='group'?{children:children||[]}:type==='human'?{}:{value:value?.trim()})};
   const next=rows.slice();next[index]=item;
-  const problem=menuError(next.map(x=>x.type==='group'?{...x,enabled:false}:x),sub);
+  const tree=sub?items.map((x,i)=>i===parent?{...x,children:next}:x):next;
+  const problem=menuError(tree.map(x=>x.type==='group'&&!x.children.length?{...x,enabled:false}:x));
   if(problem)return fail(problem);
   apply(next);edit(null);
   if(type==='group')enter(index);
@@ -317,7 +320,8 @@ function MenuEditor({items,replace,segment}){
  <p><small>O modelo encaminha solicitações à equipe. Para abrir uma página de reservas, escolha “Enviar link” e cole o endereço público.</small></p></>}
  {rows.map((x,i)=><article key={i}>
  <strong>{x.enabled?(sub?items.slice(0,parent+1).filter(v=>v.enabled).length+'.':'')+(++number)+' · ':'Desativada · '}{x.label}</strong>
- <div>{actions115[x.type]} {x.type==='group'?'('+x.children.length+')':''}</div>
+ <div>{actions115[x.catalog?'catalog':x.type]} {x.type==='group'?'('+x.children.length+')':''}</div>
+ {x.phrases?.length>0&&<p>Reconhece também · {x.phrases.join(' · ')}</p>}
  {x.value&&<small>{x.value}</small>}
  <div className="row115">
  {x.type==='group'&&<button onClick={()=>enter(i)}>Opções</button>}
@@ -327,11 +331,21 @@ function MenuEditor({items,replace,segment}){
  <button onClick={()=>apply(rows.map((v,j)=>j===i?{...v,enabled:!v.enabled}:v))}>{x.enabled?'Desativar':'Ativar'}</button>
  <button onClick={()=>{if(confirm('Excluir “'+x.label+'”'+(x.type==='group'?' e suas opções':'')+' do rascunho?'))apply(rows.filter((_,j)=>i!==j))}}>Excluir</button>
  </div></article>)}
- <div className="row115"><button disabled={rows.length>=9} onClick={()=>open(rows.length)}>+ Adicionar opção</button><small>{rows.length} de 9</small></div>
+ <div className="row115"><button disabled={rows.length>=9} onClick={()=>open(rows.length)}>+ Adicionar opção</button><button disabled={rows.length>=9} onClick={()=>{fail('');edit({index:rows.length,type:'catalog',enabled:true,label:'Catálogo do WhatsApp',value:'',intro:'Confira nosso catálogo de produtos e serviços.',lines:'Catálogo\nQuero ver os produtos'})}}>+ Catálogo do WhatsApp</button><small>{rows.length} de 9</small></div>
  {draft&&<dialog ref={dialog} aria-label="Opção de atendimento" onCancel={()=>edit(null)} style={{width:'min(440px,90vw)',maxWidth:'90vw',boxSizing:'border-box',border:0,borderRadius:16,padding:22,color:'#19334c'}}>
  <h3>{draft.index===rows.length?'Nova opção':'Editar opção'}</h3>
  <label>Título da opção<input autoFocus maxLength={60} value={draft.label} onChange={e=>edit({...draft,label:e.target.value})}/></label>
  <label>O que deve acontecer?<select value={draft.type} onChange={e=>edit({...draft,type:e.target.value})}>{Object.entries(actions115).filter(([k])=>!sub||k!=='group').map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>
+ <label>Como o cliente pode pedir?<textarea rows={4} placeholder="Uma frase ou palavra-chave por linha" value={draft.lines||''} onChange={e=>edit({...draft,lines:e.target.value})}/></label>
+ <small>Até 20 frases. A comparação ignora acentos e maiúsculas. Apague uma linha para remover a frase.</small>
+ <button type="button" disabled={!draft.label.trim()} onClick={()=>{
+ const suggestions=draft.type==='catalog'?['Catálogo','Ver produtos','Quero ver o catálogo']:/disponibilidade/i.test(draft.label)?['Tem vaga?','Qual a disponibilidade?','Tem quarto disponível?','Quero fazer uma reserva']:['Quero '+draft.label,'Gostaria de '+draft.label];
+ edit({...draft,lines:[...new Set([...(draft.lines||'').split('\n').filter(Boolean),...suggestions])].join('\n')});
+ }}>Sugerir frases</button>
+ {draft.type==='catalog'&&<>
+ <label>Link do catálogo<input type="url" placeholder="https://wa.me/c/5511999999999" value={draft.value||''} onChange={e=>edit({...draft,value:e.target.value})}/></label>
+ {/^https:\/\/(?:wa\.me|(?:www\.)?whatsapp\.com)\/c\/\d{5,15}\/?(?:[?#][^\s]*)?$/i.test(draft.value||'')&&<a href={draft.value} target="_blank" rel="noopener noreferrer">Abrir catálogo para testar</a>}
+ <label>Mensagem de apresentação<textarea maxLength={500} value={draft.intro||''} onChange={e=>edit({...draft,intro:e.target.value})}/></label></>}
  {['text','link'].includes(draft.type)&&<label>{draft.type==='link'?'Link público (https://)':'Mensagem'}<textarea maxLength={1500} rows={4} value={draft.value||''} onChange={e=>edit({...draft,value:e.target.value})}/></label>}
  {error&&<p role="alert">{error}</p>}
  <div className="row115"><button onClick={()=>edit(null)}>Cancelar</button><button className="next115" onClick={commit}>Aplicar ao rascunho</button></div>

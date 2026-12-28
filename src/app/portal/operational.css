@@ -677,3 +677,8 @@ html:has(.plenium-operational[data-hotel]){scroll-behavior:auto}
 .hotel-action-dialog:has(.shift-summary) footer button {min-height:42px;white-space:normal}
 .hotel-action-dialog:has(.shift-summary) footer button.shift-revoke {color:#922323;background:#fff;border:1px solid currentColor}
 .hotel-room-content .stay-conditions button.ghost-button {display:block;margin-top:8px}
+
+.plenium-operational .plenium-queue-count{display:inline-flex;align-items:center;justify-content:center;margin-inline-start:8px;min-width:20px;height:20px;border-radius:12px;padding:0 5px;background:#991b1b;color:white;font:700 12px system-ui;box-shadow:0 0 0 1px white;vertical-align:middle}
+.plenium-dock-bar{flex-wrap:wrap;gap:5px;padding:8px}
+.plenium-dock-popup{height:calc(100dvh - 16px)}
+.plenium-dock,.plenium-dock-popup{white-space:normal}
