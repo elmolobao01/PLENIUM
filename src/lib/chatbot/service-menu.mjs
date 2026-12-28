@@ -46,6 +46,30 @@ export function cleanMenu(items){
  if(menuError(items))return null;
  return items.map(({label,type,enabled,children,value})=>({label:label.trim(),type,enabled,...(type==='group'?{children:cleanMenu(children)}:type==='human'?{}:{value:value.trim()})}));
 }
+function titleKey(text){
+ return text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+  .replace(/[.,!?;:]+/g,' ').replace(/\s+/g,' ').trim();
+}
+function menuCode(list,input){
+ const raw=titleKey(input);
+ const request=raw.replace(/^(oi|ola|bom dia|boa tarde|boa noite) /,'')
+  .replace(/^por favor /,'').replace(/ por favor$/,'')
+  .replace(/^(eu )?(quero|gostaria de|preciso de|preciso|poderia|desejo) /,'');
+ const options=[];
+ list.forEach((parent,i)=>{
+  options.push([titleKey(parent.label),String(i+1)]);
+  parent.children?.filter(c=>c.enabled).forEach((child,j)=>{
+   options.push([titleKey(child.label),(i+1)+'.'+(j+1)]);
+  });
+ });
+ for(const phrase of [raw,request,request==='disponibilidade'?'consultar disponibilidade':'']){
+  if(!phrase||!/[a-z]/.test(phrase))continue;
+  const matches=options.filter(([label])=>label===phrase);
+  if(matches.length)return matches.length===1?matches[0][1]:null;
+ }
+ return null;
+}
+
 export function menuReply(config,input){
  if(!config?.active||!config.service_menu)return null;
  const list=cleanMenu(config.service_menu)?.filter(x=>x.enabled);
@@ -55,13 +79,14 @@ export function menuReply(config,input){
  const home='Digite o número da opção.\n'+show(list);
  if(/^(oi|ola|bom dia|boa tarde|boa noite|menu|inicio|0)[!.? ]*$/.test(key))
   return {type:'welcome',reply:(config.welcome_message||'Olá! Como posso ajudar?')+'\n\n'+home};
- const code=/^([1-9])(?:\.([1-9]))?$/.exec(key);
+ const choice=/^[1-9](?:\.[1-9])?$/.test(key)?key:menuCode(list,key);
+ const code=/^([1-9])(?:\.([1-9]))?$/.exec(choice);
  if(!code)return null;
  const parent=list[Number(code[1])-1];
  const item=code[2]?parent?.children?.filter(c=>c.enabled)[Number(code[2])-1]:parent;
  if(!item)return {type:'menu',reply:'Opção indisponível. '+home};
  const back='\n\n0 · Menu principal';
- if(item.type==='group')return {type:'menu',reply:item.label+'\n'+show(item.children.filter(x=>x.enabled),key+'.')+back};
+ if(item.type==='group')return {type:'menu',reply:item.label+'\n'+show(item.children.filter(x=>x.enabled),choice+'.')+back};
  if(item.type==='human')return {type:'human_requested',subject:parent===item?item.label:parent.label+' · '+item.label,reply:'Vou encaminhar sua solicitação à equipe de atendimento.'};
  return {type:'menu',reply:item.value+back};
 }
