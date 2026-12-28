@@ -17,9 +17,14 @@ export function operational(org,phone,data,env=process.env){
   if(!/^\d{5,30}$/.test(phone))return 'channel_disabled';
   return channelState(org,phone,{...env,CHATBOT_PRODUCTION_AUTO_ENABLED:env.CHATBOT_PRODUCTION_AUTO_ENABLED??'false',CHATBOT_INBOUND_ADMISSION_ALLOWED_PHONE_IDS:phone});
 }
-export async function diagnosis(org,phone,env=process.env){
+export async function diagnosis(org,phone,env=process.env,reviewOnly=false){
   try{
     const d=await db('rpc/nexus_meta_readiness',{p_org:org,p_phone:phone},'POST',env);
+    if(!reviewOnly&&d?.id&&org!=="11de735a-4dfb-4b8d-b817-bda83d6df03a"){
+      const [entry]=await db("nexus_meta_whatsapp_connections?select=portal_mode&organization_id=eq."+encodeURIComponent(org)+"&id=eq."+encodeURIComponent(d.id),undefined,"GET",env);
+      if(!entry?.portal_mode)throw Error('connection');
+      if(entry.portal_mode!=="normal")return {...d,block:entry.portal_mode,state:entry.portal_mode,sending_enabled:false};
+    }
     const state=operational(org,phone,d,env);
     return {...d,state,sending_enabled:state==='ready'};
   }catch{return {state:'configuration',sending_enabled:false}}
@@ -27,6 +32,7 @@ export async function diagnosis(org,phone,env=process.env){
 export async function dispatchState(org,phone,env=process.env){
   if(env.CHATBOT_COMMERCIAL_CHANNELS_ENABLED!=='true'||org==='11de735a-4dfb-4b8d-b817-bda83d6df03a')return channelState(org,phone,env);
   const d=await diagnosis(org,phone,env);
+  if(["paused","detached"].includes(d.state))return d.state;
   return d.mode ? d.state : d.id ? channelState(org,phone,env) : 'channel_disabled';
 }
 export async function graph(path,token,body){

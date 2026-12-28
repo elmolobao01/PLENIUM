@@ -17,7 +17,7 @@ export function productionBlocks(env = process.env) {
 }
 
 export async function reviewDiagnostics(
-  org, phone, read = db, inspect = diagnosis
+  org, phone, read = db, inspect = (o,p)=>diagnosis(o,p,process.env,true)
 ) {
   const d = await inspect(org, phone);
 

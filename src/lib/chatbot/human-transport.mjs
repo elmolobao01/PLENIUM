@@ -16,11 +16,11 @@ export async function resolveWhatsAppToken(organizationId, phoneNumberId, expect
     return rows[0];
   };
   const c = await lookup('nexus_meta_whatsapp_connections', {
-    select:'id,organization_id,phone_number_id,waba_id,connection_status,credential_reference',
+    select:'id,organization_id,phone_number_id,waba_id,portal_mode,connection_status,credential_reference',
     organization_id:`eq.${organizationId}`, phone_number_id:`eq.${phoneNumberId}`,
     connection_status:'eq.active', limit:'2',
   });
-  if ((expected && (c.id !== expected.id || c.waba_id !== expected.waba)) || c.organization_id !== organizationId ||
+  if (c.portal_mode==="detached" || (expected && (c.id !== expected.id || c.waba_id !== expected.waba)) || c.organization_id !== organizationId ||
       c.phone_number_id !== phoneNumberId ||
       c.connection_status !== 'active' || !/^[a-f0-9-]{36}$/i.test(c.credential_reference || '')) throw new Error('connection');
   const cred = await lookup('nexus_meta_oauth_credentials', {

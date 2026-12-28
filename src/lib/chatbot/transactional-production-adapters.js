@@ -78,7 +78,7 @@ export function createTransactionalProductionReader({
           select: 'id,organization_id,phone_number_id,event_payload', id: `eq.${job.source_event_id}`,
         }),
         one('nexus_meta_whatsapp_connections', {
-          select: 'organization_id,phone_number_id,connection_status,credential_reference',
+          select: 'organization_id,phone_number_id,portal_mode,connection_status,credential_reference',
           organization_id: org, phone_number_id: `eq.${job.phone_number_id}`,
         }),
         one('nexus_chatbot_configs', {
@@ -100,7 +100,7 @@ export function createTransactionalProductionReader({
         .flatMap(c => c.value?.messages || [])
         .filter(m => m?.id === job.message_id && m?.from === job.contact_phone);
       if (messages.length !== 1) return { allow: false, reason: 'source_message_ambiguous' };
-      if (!connection || connection.connection_status !== 'active' || !connection.credential_reference)
+      if (!connection || ['paused','detached'].includes(connection.portal_mode) || connection.connection_status !== 'active' || !connection.credential_reference)
         return { allow: false, reason: 'connection_inactive' };
       if (!config?.active) return { allow: false, reason: 'chatbot_inactive' };
       if (!wallet || !['CHATBOT_BASIC', 'CHATBOT_AI'].includes(wallet.plan_code))
