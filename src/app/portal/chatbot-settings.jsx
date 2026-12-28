@@ -3,7 +3,7 @@ import { useEffect, useState, useRef } from "react";
 import {menuReply,menuError,recommendedMenu} from "../../lib/chatbot/service-menu.mjs";
 import { basicReply } from "../api/portal/chatbot/basic-engine";
 import { metaOnboardingError } from "@/core/comercial/meta-onboarding-errors.mjs";
-const labels={ready:"Operacional",inactive:"Organização inativa",pending:"Autorização recebida. Aguardando validação administrativa",contract:"Contrato inativo",wallet:"Franquia ou ciclo pendente de regularização",empty:"Franquia esgotada. Solicite uma recarga",invalid:"Credencial inválida. Autorize o número novamente",suspended:"Temporariamente suspenso",rejected:"Solicitação recusada. Consulte a PLENIUM",reconnect:"Reconexão necessária. Autorize o número novamente",configuration:"Erro de configuração. Consulte a PLENIUM",production_disabled:"Conectado. Operação desabilitada",channel_disabled:"Conectado. Canal desabilitado",admission_disabled:"Conectado. Recebimento automático desabilitado"};
+const labels={paused:"Automação pausada pelo cliente",detached:"Desvinculado do PLENIUM",ready:"Operacional",inactive:"Organização inativa",pending:"Autorização recebida. Aguardando validação administrativa",contract:"Contrato inativo",wallet:"Franquia ou ciclo pendente de regularização",empty:"Franquia esgotada. Solicite uma recarga",invalid:"Credencial inválida. Autorize o número novamente",suspended:"Temporariamente suspenso",rejected:"Solicitação recusada. Consulte a PLENIUM",reconnect:"Reconexão necessária. Autorize o número novamente",configuration:"Erro de configuração. Consulte a PLENIUM",production_disabled:"Conectado. Operação desabilitada",channel_disabled:"Conectado. Canal desabilitado",admission_disabled:"Conectado. Recebimento automático desabilitado"};
 const initial = { assistant_name: "Assistente PLENIUM", welcome_message: "Olá! Como posso ajudar?", closing_message: "Obrigado pelo contato!", tone: "acolhedor", instructions: "", faq: [], active: false };
 export default function ChatbotSettings({ canEdit, company, segment, institutional = false, onCloseWhatsApp, connectionVersion=0 }) {
   const contextHeaders = institutional ? { "X-Plenium-Context": "operation" } : {};
@@ -160,7 +160,7 @@ export default function ChatbotSettings({ canEdit, company, segment, institution
   useEffect(()=>{
     if(registration&&dialog.current&&!dialog.current.open)dialog.current.showModal();
   },[registration]);
-  const connectionPanel=(<div style={{margin:"20px 0",padding:20,border:"1px solid #cbd5e1",borderRadius:12}}><h4>Conexão WhatsApp Business</h4><p>Consulte o vínculo desta organização. A autorização Meta não ativa automaticamente o número nem o envio de mensagens.</p><p role="status">{whatsappStatus}</p>{whatsapp?.connections?.length > 0 ? <ul>{whatsapp.connections.map((c,i)=><li key={i}><strong>{c.display_phone_number || "Número não informado"}</strong> — {labels[c.state] || "Situação indisponível"}</li>)}</ul> : whatsapp ? <p>Nenhuma conexão registrada para esta organização.</p> : null}
+  const connectionPanel=(<div style={{margin:"20px 0",padding:20,border:"1px solid #cbd5e1",borderRadius:12}}><h4>Conexão WhatsApp Business</h4><p>Consulte o vínculo desta organização. A autorização Meta não ativa automaticamente o número nem o envio de mensagens.</p><p role="status">{whatsappStatus}</p>{registration&&whatsapp?.manage?<ChannelManager data={whatsapp} reload={loadWhatsapp} disabled={checking||connecting}/>:whatsapp?.connections?.length > 0 ? <ul>{whatsapp.connections.map((c,i)=><li key={i}><strong>{c.display_phone_number || "Número não informado"}</strong> — {labels[c.state] || "Situação indisponível"}</li>)}</ul> : whatsapp ? <p>Nenhuma conexão registrada para esta organização.</p> : null}
   <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
     <button type="button" className="ghost-button" disabled={checking||connecting} onClick={loadWhatsapp}>{checking?"Consultando…":"Atualizar status"}</button>
     {checkedAt&&<small>Última consulta às {checkedAt}</small>}
@@ -337,4 +337,45 @@ function MenuEditor({items,replace,segment}){
  <div className="row115"><button onClick={()=>edit(null)}>Cancelar</button><button className="next115" onClick={commit}>Aplicar ao rascunho</button></div>
  </dialog>}
  </>
+}
+
+const channelActions={pause:'Pausar automação',resume:'Retomar automação',detach:'Desvincular do PLENIUM',restore:'Restaurar vínculo local',replace:'Substituir número'};
+const channelHistory={pause:'Automação pausada',resume:'Pausa local removida',detach:'Desvinculado do PLENIUM',restore:'Vínculo local restaurado',replace:'Número substituído',registered:'Cadastro',approved:'Aprovado',suspended:'Suspensão administrativa',pending:'Em análise',rejected:'Recusado',invalid:'Credencial inválida',reconnect:'Reconexão solicitada',active:'Ativado',updated:'Atualizado'};
+function ChannelManager({data,reload,disabled}){
+ const [choice,choose]=useState(null),[busy,lock]=useState(false),[feedback,say]=useState('');
+ const row=data.connections.find(c=>c.id===choice?.id&&c.version===choice.version);
+ const targets=data.connections.filter(c=>c.id!==row?.id&&c.local==='normal'&&c.sending_enabled);
+ const selected=targets.find(c=>c.id===choice?.target);
+ const name=c=>c.display_phone_number||('Canal …'+c.id.slice(-6));
+ async function apply(){
+  if(!row||busy||disabled)return;
+  lock(true);say('');
+  try{
+   const r=await fetch('/api/portal/chatbot/whatsapp-connection',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...choice,targetVersion:selected?.version}),signal:AbortSignal.timeout(15000)});
+   const result=await r.json();
+   if(!r.ok||!result.ok)throw Error(result.message||'Ação indisponível.');
+   choose(null);say('Alteração registrada no PLENIUM.');await reload();
+  }catch(e){say(e.name==='TimeoutError'?'Atualize o status antes de repetir a ação.':e.message)}
+  finally{lock(false)}
+ }
+ return <div>
+ <p>Pausar mantém o atendimento manual. Desvincular interrompe o uso deste canal no PLENIUM e mantém a autorização na Meta. O histórico, os menus e a franquia da empresa são preservados.</p>
+ {data.connections.map(c=><article key={c.id} style={{borderTop:'1px solid #dce5eb',padding:'14px 0'}}>
+ <strong>{name(c)}</strong> · {labels[c.state]||'Consulte a situação do canal'}
+ <div style={{display:'flex',flexWrap:'wrap',gap:8,marginTop:10}}>
+ {(c.local==='detached'?['restore']:[c.local==='paused'?'resume':'pause','replace','detach']).map(action=>
+ <button type="button" key={action} className="ghost-button" disabled={busy||disabled} onClick={()=>{say('');choose({id:c.id,version:c.version,action})}}>{channelActions[action]}</button>)}</div>
+ {row===c&&<section style={{background:'#f1f5f9',borderRadius:10,padding:14,marginTop:10}}>
+ <b>{channelActions[choice.action]} · {name(c)}</b>
+ {choice.action==='replace'?<>
+ <p>Conecte primeiro o novo número nas opções abaixo. Após a aprovação, selecione-o aqui. O número anterior será desvinculado apenas no PLENIUM.</p>
+ <select aria-label="Número substituto" style={{maxWidth:'100%',padding:10}} value={choice.target||''} onChange={e=>choose({...choice,target:e.target.value})}><option value="">{targets.length?'Selecione o novo número':'Nenhum outro número operacional'}</option>{targets.map(t=><option key={t.id} value={t.id}>{name(t)}</option>)}</select>
+ </>:<p>{choice.action==='detach'?'Este número deixará de receber novas conversas e enviar mensagens pelo PLENIUM.':choice.action==='pause'?'O robô deixará de responder neste número.':'A retomada depende da autorização, do contrato, do saldo e da liberação administrativa.'}</p>}
+ <div style={{display:'flex',gap:10,marginTop:12}}><button type="button" disabled={busy} onClick={()=>choose(null)}>Cancelar</button><button type="button" className="primary-button" disabled={busy||disabled||(choice.action==='replace'&&!selected)} onClick={apply}>{busy?'Aguarde…':'Confirmar'}</button></div></section>}
+ </article>)}
+ <p role="status">{feedback}</p>
+ <details><summary>Histórico de conexões</summary>
+ {!data.history?.length&&<p>Sem alterações registradas desde a atualização.</p>}
+ {data.history?.map((h,i)=><p key={i}>{new Date(h.created_at).toLocaleString('pt-BR')} · {channelHistory[h.operation]||'Situação alterada'} · {h.number_label||'Canal'} {h.replacement&&' → '+h.replacement}</p>)}</details>
+ </div>
 }
