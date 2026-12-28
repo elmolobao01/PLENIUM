@@ -26,6 +26,11 @@ export function menuError(items,sub=false){
   const key=item.label.trim().toLowerCase();
   if(names.has(key))return 'Há títulos repetidos no mesmo menu.';
   names.add(key);
+  if(item.phrases!==undefined&&(!Array.isArray(item.phrases)||item.phrases.length>20||item.phrases.some(f=>typeof f!=='string'||!titleKey(f)||f.length>120||/[\r\n]/.test(f))))return 'Use até 20 frases de até 120 caracteres por opção.';
+  if(item.catalog){
+   if(item.type!=='link'||typeof item.value!=='string'||!/^https:\/\/(?:wa\.me|(?:www\.)?whatsapp\.com)\/c\/\d{5,15}\/?(?:[?#][^\s]*)?$/i.test(item.value.trim()))return 'Cole o link do catálogo no formato https://wa.me/c/5511999999999.';
+   if(typeof item.intro!=='string'||item.intro.length>500)return 'Use até 500 caracteres na apresentação do catálogo.';
+  }
   if(item.type==='group'&&!sub){
    const error=menuError(item.children,true);
    if(error)return error;
@@ -40,11 +45,24 @@ export function menuError(items,sub=false){
    }
   }else if(item.type!=='human')return 'Tipo de opção inválido.';
  }
+ if(!sub){
+  const used=new Map();
+  const all=items.filter(x=>x.enabled).flatMap(x=>[x,...(x.type==='group'?x.children.filter(c=>c.enabled):[])]);
+  for(const x of all)for(const f of [x.label,...(x.phrases||[])]){
+   const k=titleKey(f),alias=f!==x.label;
+   if(alias&&/^(?:[0-9 ]+|menu|inicio|ola|oi|bom dia|boa tarde|boa noite|atendente)$/.test(k))return 'Frase reservada: '+f;
+   const other=used.get(k);
+   if(other&&other.x!==x&&(alias||other.alias))return '“'+f+'” aparece em '+other.x.label+' e '+x.label+'. Use frases diferentes.';
+   used.set(k,{x,alias:alias||other?.alias});
+  }
+ }
  return '';
 }
 export function cleanMenu(items){
  if(menuError(items))return null;
- return items.map(({label,type,enabled,children,value})=>({label:label.trim(),type,enabled,...(type==='group'?{children:cleanMenu(children)}:type==='human'?{}:{value:value.trim()})}));
+ return items.map(({label,type,enabled,children,value,phrases,catalog,intro})=>({
+  ...(phrases?.length?{phrases:[...new Set(phrases.map(f=>f.trim()))]}:{}),
+  ...(catalog?{catalog:true,intro:intro.trim()}:{}),label:label.trim(),type,enabled,...(type==='group'?{children:cleanMenu(children)}:type==='human'?{}:{value:value.trim()})}));
 }
 function titleKey(text){
  return text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
@@ -57,14 +75,14 @@ function menuCode(list,input){
   .replace(/^(eu )?(quero|gostaria de|preciso de|preciso|poderia|desejo) /,'');
  const options=[];
  list.forEach((parent,i)=>{
-  options.push([titleKey(parent.label),String(i+1)]);
+  for(const f of [parent.label,...(parent.phrases||[])])options.push([titleKey(f),String(i+1)]);
   parent.children?.filter(c=>c.enabled).forEach((child,j)=>{
-   options.push([titleKey(child.label),(i+1)+'.'+(j+1)]);
+   for(const f of [child.label,...(child.phrases||[])])options.push([titleKey(f),(i+1)+'.'+(j+1)]);
   });
  });
  for(const phrase of [raw,request,request==='disponibilidade'?'consultar disponibilidade':'']){
   if(!phrase||!/[a-z]/.test(phrase))continue;
-  const matches=options.filter(([label])=>label===phrase);
+  const matches=[...new Map(options.filter(([label])=>label===phrase).map(pair=>[pair[1],pair])).values()];
   if(matches.length)return matches.length===1?matches[0][1]:null;
  }
  return null;
@@ -88,5 +106,5 @@ export function menuReply(config,input){
  const back='\n\n0 · Menu principal';
  if(item.type==='group')return {type:'menu',reply:item.label+'\n'+show(item.children.filter(x=>x.enabled),choice+'.')+back};
  if(item.type==='human')return {type:'human_requested',subject:parent===item?item.label:parent.label+' · '+item.label,reply:'Vou encaminhar sua solicitação à equipe de atendimento.'};
- return {type:'menu',reply:item.value+back};
+ return {type:'menu',reply:(item.catalog&&item.intro?item.intro+'\n':'')+item.value+back};
 }
