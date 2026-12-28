@@ -59,7 +59,7 @@ function MessageMedia({url,kind}){
  </div>;
 }
 
-export default function ConversationCenter({operationalOnly=false,endpoint,organizationId,initialFilter="",queueOnly=false,organizationSelector,diagnostics}) {
+export default function ConversationCenter({compact=false,operationalOnly=false,endpoint,organizationId,initialFilter="",queueOnly=false,organizationSelector,diagnostics}) {
  const [input,setInput]=useState("");
  const [search,setSearch]=useState("");
  const [offset,setOffset]=useState(0);
@@ -73,10 +73,12 @@ export default function ConversationCenter({operationalOnly=false,endpoint,organ
  const [agents,setAgents]=useState(empty);
  const [events,setEvents]=useState(empty);
  const [target,setTarget]=useState("");
- const teamTools=useChatbotTeams(endpoint,organizationId);
+ const workspace=useRef(null);
+ const teamTools=useChatbotTeams(endpoint,organizationId,true,workspace);
  const {teams,agents:roster,role,actor}=teamTools.directory;
  const me=roster.find(a=>a.id===actor);
  const allowed=action=>me?.settings?.active!==false&&me?.settings?.[action]!==false;
+ const [showFilters,setShowFilters]=useState(false);
  const [tab,setTab]=useState("");
  const [teamFilter,setTeamFilter]=useState("");
  const [agentFilter,setAgentFilter]=useState("");
@@ -104,6 +106,8 @@ export default function ConversationCenter({operationalOnly=false,endpoint,organ
  const releaseId=useRef(null);
  const actionInFlight=useRef(false);
  const followLatest=useRef(true);
+ const [pending,setPending]=useState(0);
+ const owner=()=>workspace.current?.ownerDocument||document;
  const seen=useRef("");
  const [moreOlder,setMoreOlder]=useState(true);
  const [loadingOlder,setLoadingOlder]=useState(false);
@@ -112,7 +116,7 @@ export default function ConversationCenter({operationalOnly=false,endpoint,organ
  const [historyError,setHistoryError]=useState("");
  const [reload,setReload]=useState(0);
  const history=useRef(null);
- const workspace=useRef(null);
+
  useEffect(()=>{
   const element=workspace.current;
   if(!element)return;
@@ -146,7 +150,7 @@ export default function ConversationCenter({operationalOnly=false,endpoint,organ
   const controller=new AbortController();
   let busy=false;
   async function refresh(){
-   if(busy||document.hidden)return;
+   if(busy||owner().hidden)return;
    busy=true;
    try{
     const data=await load(endpoint,{...(organizationId?{organization_id:organizationId}:{}),search,offset,filter,team:teamFilter,agent:agentFilter},controller.signal);
@@ -156,9 +160,20 @@ export default function ConversationCenter({operationalOnly=false,endpoint,organ
   }
   refresh();
   const timer=setInterval(refresh,30000);
-  document.addEventListener("visibilitychange",refresh);
-  return()=>{controller.abort();clearInterval(timer);document.removeEventListener("visibilitychange",refresh);};
+  const doc=owner();
+  doc.addEventListener("visibilitychange",refresh);
+  window.addEventListener("plenium:inbox-update",refresh);
+  return()=>{controller.abort();clearInterval(timer);doc.removeEventListener("visibilitychange",refresh);window.removeEventListener("plenium:inbox-update",refresh);};
  },[endpoint,organizationId,search,offset,filter,teamFilter,agentFilter,reload]);
+ useEffect(()=>{
+  if(!operationalOnly)return;
+  const sync=({detail})=>{
+   if(!detail)return;
+   setThreads(rows=>rows.map(row=>row.channel===detail.channel&&row.contact===detail.contact&&row.sent_at<=detail.before?{...row,unseen:0}:row));
+  };
+  window.addEventListener("plenium:inbox-read",sync);
+  return()=>window.removeEventListener("plenium:inbox-read",sync);
+ },[operationalOnly]);
  const channel=selection?.channel;
  const contact=selection?.contact;
  useEffect(()=>{
@@ -167,7 +182,7 @@ export default function ConversationCenter({operationalOnly=false,endpoint,organ
   previousPage.current=controller;
   let busy=false;
   async function refresh(){
-   if(busy||document.hidden)return;
+   if(busy||owner().hidden)return;
    busy=true;
    try{
     const data=await load(endpoint,{...(organizationId?{organization_id:organizationId}:{}),channel,contact},controller.signal);
@@ -176,13 +191,10 @@ export default function ConversationCenter({operationalOnly=false,endpoint,organ
     setThread(data.thread||null);
     setAgents(data.agents||empty);
     setEvents(data.events||empty);
-    const latest=data.messages?.[0];
-    if(latest&&seen.current!==latest.meta_id){
-     const result=await post({action:"seen",channel,contact,before:latest.sent_at,meta_id:latest.meta_id},controller.signal);
-     if(result.ok&&!controller.signal.aborted){
-      seen.current=latest.meta_id;
-      setThreads(rows=>rows.map(row=>row.channel===channel&&row.contact===contact&&row.sent_at<=latest.sent_at?{...row,unseen:0}:row));
-     }
+    if(!followLatest.current){
+     const rows=data.messages||[];
+     const at=rows.findIndex(m=>m.meta_id===seen.current);
+     setPending(rows.slice(0,at<0?rows.length:at).filter(m=>m.direction==="inbound").length);
     }
     setHistoryError("");
    }catch(e){if(!controller.signal.aborted){if(e.status===403){setMessages(empty);setOlder(empty);setThread(null);setEvents(empty);setAgents(empty);}setThread(t=>t?{...t,automation:null}:t);setHistoryError(e.message);}}
@@ -190,14 +202,53 @@ export default function ConversationCenter({operationalOnly=false,endpoint,organ
   }
   refresh();
   const timer=setInterval(refresh,30000);
-  document.addEventListener("visibilitychange",refresh);
-  return()=>{controller.abort();clearInterval(timer);document.removeEventListener("visibilitychange",refresh);};
+  const doc=owner();
+  doc.addEventListener("visibilitychange",refresh);
+  window.addEventListener("plenium:inbox-update",refresh);
+  return()=>{controller.abort();clearInterval(timer);doc.removeEventListener("visibilitychange",refresh);window.removeEventListener("plenium:inbox-update",refresh);};
  },[endpoint,organizationId,channel,contact,reload]);
  useEffect(()=>{
   if((firstLoad.current||followLatest.current)&&messages.length&&history.current){
    history.current.scrollTop=history.current.scrollHeight;firstLoad.current=false;
   }
  },[messages]);
+ useEffect(()=>{
+  const pane=history.current, latest=messages[0];
+  if(!pane||!latest||tab||!contact||seen.current===latest.meta_id)return;
+  const doc=pane.ownerDocument,controller=new AbortController();
+  const last=pane.querySelector("article:last-of-type");
+  if(!last)return;
+  let busy=false;
+  async function read(){
+   if(busy||doc.hidden||!followLatest.current||seen.current===latest.meta_id||controller.signal.aborted)return;
+   const bottom=last.getBoundingClientRect().bottom;
+   if(bottom>Math.min(doc.documentElement.clientHeight,pane.getBoundingClientRect().bottom)+1||bottom<=0)return;
+   busy=true;
+   try{
+    const r=await post({action:"seen",channel,contact,before:latest.sent_at,meta_id:latest.meta_id},controller.signal);
+    if(!r.ok||controller.signal.aborted)return;
+    seen.current=latest.meta_id;
+    setPending(0);
+    setThreads(rows=>rows.map(row=>row.channel===channel&&row.contact===contact&&row.sent_at<=latest.sent_at?{...row,unseen:0}:row));
+    if(operationalOnly)window.dispatchEvent(new CustomEvent("plenium:inbox-read",{detail:{channel,contact,before:latest.sent_at}}));
+   }catch{}finally{busy=false;}
+  }
+  const observer=new IntersectionObserver(read);
+  observer.observe(last);
+  pane.addEventListener("scroll",read);
+  doc.addEventListener("visibilitychange",read);
+  doc.addEventListener("scroll",read,true);
+  read();
+  return()=>{controller.abort();observer.disconnect();pane.removeEventListener("scroll",read);doc.removeEventListener("visibilitychange",read);doc.removeEventListener("scroll",read,true);};
+ },[messages,channel,contact,tab,operationalOnly]);
+ useEffect(()=>{
+  const pane=history.current;
+  if(!pane)return;
+  const resize=new ResizeObserver(()=>{if(followLatest.current)pane.scrollTop=pane.scrollHeight;});
+  resize.observe(pane);
+  pane.querySelectorAll('article').forEach(el=>resize.observe(el));
+  return()=>resize.disconnect();
+ },[messages,tab]);
  const unique = Array.from(new Map([...older,...messages.slice(0,30)].map(item=>[item.meta_id,item])).values())
    .sort((a,b)=>a.sent_at.localeCompare(b.sent_at)||a.meta_id.localeCompare(b.meta_id));
  async function loadOlder(){
@@ -222,9 +273,9 @@ export default function ConversationCenter({operationalOnly=false,endpoint,organ
    setMessages(empty);setOlder(empty);setMoreOlder(true);setHistoryError("");setLoadingOlder(false);
    setThread(null);setEvents(empty);setTarget("");setDestination("");setReason("");setNotes("");setActionError("");setDraft("");setFile(null);setRequestId("");
    if(fileInput.current)fileInput.current.value="";
-   seen.current="";firstLoad.current=true;followLatest.current=true;
+   setPending(0);seen.current="";firstLoad.current=true;followLatest.current=true;
   }
-  setSelection(item);
+  setShowFilters(false);setSelection(item);
  }
  async function act(action){
   if(actionInFlight.current||!selection||thread?.busy||!allowed(action))return;
@@ -248,7 +299,9 @@ export default function ConversationCenter({operationalOnly=false,endpoint,organ
    window.dispatchEvent(new Event("plenium:chatbot-queue"));
    if(action==="assume"&&filter==="waiting"){if(!queueOnly)setFilter("human");setOffset(0);}
    if(action==="transfer"){setTarget("");setDestination("");setReason("");setNotes("");}
+   if(operationalOnly)window.dispatchEvent(new Event("plenium:inbox-update"));
    if(action==="send"){
+    followLatest.current=true;setPending(0);
     setDraft("");setFile(null);setRequestId("");
     if(fileInput.current)fileInput.current.value="";
    }
@@ -257,10 +310,15 @@ export default function ConversationCenter({operationalOnly=false,endpoint,organ
  }
  const modeLabel=t=>(t?.mode==="closed"?"Encerrado · ":"")+(t?.automation?.label||"Estado não confirmado");
  const auditLabel=action=>({queue_human:"Solicitou atendimento",auto_assign:"Distribuição automática",assume:"Assumiu",reopen:"Reabriu",transfer:"Transferiu",close:"Encerrou",pause:"Pausou",resume:"Retomou",send:"Reservou envio",accepted:"Envio aceito",rejected:"Envio rejeitado",uncertain:"Envio incerto"}[action]||action);
- return <section className={styles.center} aria-label="Central de conversas">
-  <div className={styles.filters}>
+ return <section className={styles.center} data-compact={compact||undefined} data-selected={!!selection} aria-label="Central de conversas">
+  {compact&&<div className={styles.controls}>
+    {selection&&<button disabled={busyAction} onClick={()=>setSelection(null)}>← Conversas</button>}
+    <button aria-expanded={showFilters} onClick={()=>setShowFilters(!showFilters)}>Busca e filtros</button>
+    <button onClick={()=>setReload(n=>n+1)}>Atualizar</button>
+  </div>}
+  <div className={styles.filters} style={compact&&!showFilters?{display:"none"}:undefined}>
    {organizationSelector}
-   {role&&!queueOnly&&<nav aria-label="Gestão de atendimento" className={styles.controls}>
+   {!compact&&role&&!queueOnly&&<nav aria-label="Gestão de atendimento" className={styles.controls}>
     {["Conversas","Minha equipe",...(!operationalOnly&&role==="admin"?["Direcionamento","Configurações"]:[]),...(role!=="agent"?["Desempenho"]:[])].map(name=><button type="button" key={name} aria-pressed={(tab||"Conversas")===name} onClick={()=>setTab(name==="Conversas"?"":name)}>{name}</button>)}
    </nav>}
    {me?.settings&&<label>Disponibilidade<select value={me.settings.availability||"offline"} onChange={async e=>{
@@ -341,6 +399,7 @@ export default function ConversationCenter({operationalOnly=false,endpoint,organ
       {item.status&&<small>{statuses[item.status]}</small>}
      </article>)}
      </div>
+     {pending>0&&<button className={styles.jump} onClick={()=>{followLatest.current=true;history.current.scrollTop=history.current.scrollHeight;}}>↓ Novas mensagens ({pending})</button>}
      {actionError&&<p role="alert" className={styles.notice}>{actionError}</p>}
      {thread?.busy&&<p role="status" className={styles.notice}>Envio em andamento ou aguardando conciliação.</p>}
      {thread?.mine&&thread?.mode==="human"&&allowed("send")&&<form className={styles.composer} onSubmit={event=>{event.preventDefault();act("send");}}>

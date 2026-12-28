@@ -17,7 +17,7 @@ const methods = {
 };
 const empty = { teams: [], agents: [] };
 
-export function useChatbotTeams(endpoint, organizationId, presence=true) {
+export function useChatbotTeams(endpoint, organizationId, presence=true, workspace) {
   const [directory, setDirectory] = useState(empty);
   const [error, setError] = useState("");
   const url =
@@ -57,9 +57,10 @@ export function useChatbotTeams(endpoint, organizationId, presence=true) {
   }
   useEffect(() => {
     const controller = new AbortController();
+    const doc=workspace?.current?.ownerDocument||document;
     let running = false;
     async function poll() {
-      if (document.hidden || running) return;
+      if (doc.hidden || running) return;
       running = true;
       try {
         if(presence)await call("presence", {}, controller.signal);
@@ -68,10 +69,10 @@ export function useChatbotTeams(endpoint, organizationId, presence=true) {
       running = false;
     }
     poll();
-    if(presence) document.addEventListener("visibilitychange",poll);
+    if(presence) doc.addEventListener("visibilitychange",poll);
     const timer = setInterval(poll, 30000);
     return () => {
-      if(presence) document.removeEventListener("visibilitychange",poll);
+      if(presence) doc.removeEventListener("visibilitychange",poll);
       clearInterval(timer);
       controller.abort();
     };
