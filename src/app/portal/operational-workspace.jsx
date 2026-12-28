@@ -26,5 +26,26 @@ export function ChatDock({accent,preferences,update,open,setOpen,onAlert}){
  const groups=new Map();for(const m of messages){const k=JSON.stringify([m.channel,m.contact]);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(m);}
  function mark(key){setSelected(key);const ids=(groups.get(key)||[]).map(m=>m.id);update({readIds:[...new Set([...read,...ids])].slice(-3000)});}
  const content=<><div className="plenium-dock-bar"><strong>Atendimento</strong><button onClick={target?attach:detach}>{target?'Acoplar':'Desacoplar'}</button><button onClick={()=>{attach();setOpen(false);}}>Minimizar</button><button onClick={()=>{attach();setOpen(false);setSelected(null);}}>Fechar</button></div><div className="plenium-dock-body plenium-inbox"><p role="status">{notice||(!available?'Carregando conversas…':`${unread} não lida(s) · mensagens recebidas`)}</p>{limited&&<small>Exibindo amostra dos 100 eventos mais recentes.</small>}{available&&<><div className="plenium-inbox-filters"><input aria-label="Buscar contato" placeholder="Buscar contato" value={search} onChange={e=>setSearch(e.target.value)}/><label><input type="checkbox" checked={onlyUnread} onChange={e=>setOnlyUnread(e.target.checked)}/> Não lidas</label></div><div className="plenium-conversations">{[...groups].filter(([key,list])=>(!onlyUnread||list.some(m=>!read.has(m.id)))&&`${list[0].name} ${list[0].contact}`.toLowerCase().includes(search.trim().toLowerCase())).map(([key,list])=><button key={key} aria-pressed={selected===key} onClick={()=>mark(key)}>{list[0].name} · {list[0].contact} · {list.filter(m=>!read.has(m.id)).length} nova(s)</button>)}</div>{!groups.size&&<p>Nenhuma mensagem recebida disponível.</p>}{selected&&groups.has(selected)&&<section><h3>{groups.get(selected)[0].name}</h3><button onClick={()=>mark(selected)}>Marcar como lidas</button>{[...groups.get(selected)].reverse().map(m=><article key={m.id}><small>{new Date(m.at).toLocaleString('pt-BR')}</small><p>{m.text}</p></article>)}</section>}<p><small>Consulta de mensagens recebidas. Respostas manuais e transferência para atendimento humano ainda não habilitadas.</small></p></>}</div></>;
- return <><button className="primary-button plenium-chat-launch" onClick={()=>{setOpen(true);popup.current?.focus();}}>Atendimento{unread?` (${unread})`:''}</button>{open&&(target?createPortal(content,target):<section ref={panel} className="plenium-dock" style={{width:Math.max(320,Number(preferences.width)||480),height:Math.max(260,Number(preferences.height)||600)}}>{content}</section>)}</>;
+ const [launcherHost,setLauncherHost]=useState(null);
+ useEffect(()=>{
+   const syncHost=()=>setLauncherHost(document.fullscreenElement||document.body);
+   syncHost();
+   document.addEventListener('fullscreenchange',syncHost);
+   return ()=>document.removeEventListener('fullscreenchange',syncHost);
+ },[]);
+ const action=target?'Focar':open?'Minimizar':'Abrir';
+ const label=action+' atendimento pelo WhatsApp'+(unread?' ('+unread+' não lidas)':'');
+ const launcher=<button type="button" aria-label={label} title={label} aria-expanded={open}
+   onClick={()=>{
+     if(target&&popup.current&&!popup.current.closed){popup.current.focus();return;}
+     setOpen(!open);
+   }}
+   style={{position:'fixed',bottom:'max(12px, env(safe-area-inset-bottom))',right:18,width:52,height:52,padding:0,borderRadius:'50%',display:'grid',placeItems:'center',background:'#25D366',color:'white',border:'2px solid white',boxShadow:'0 3px 12px #0003',zIndex:101,cursor:'pointer'}}>
+   <svg aria-hidden="true" viewBox="0 0 32 32" width="34" height="34">
+     <path d="M16 3a13 13 0 0 0-11.3 19.4L3 29l6.8-1.8A13 13 0 1 0 16 3Z" stroke="currentColor" strokeWidth="2" fill="none"/>
+     <path fill="currentColor" d="M11 9c-1 0-2 2-2 3.5 0 4 6.5 10.5 11 10.5 1.7 0 3-1.4 3-3l-4-2-1.7 1.7q-3.5-1.5-5-5L14 13l-2-4Z"/>
+   </svg>
+   {unread>0&&<span style={{position:'absolute',right:-6,top:-5,background:'#b91c1c',color:'white',borderRadius:14,padding:'2px 6px',font:'bold 12px/16px sans-serif'}}>{unread>99?'99+':unread}</span>}
+ </button>;
+ return <><button className="primary-button plenium-chat-launch" onClick={()=>{setOpen(true);popup.current?.focus();}}>Atendimento{unread?` (${unread})`:''}</button>{launcherHost&&createPortal(launcher,launcherHost)}{open&&(target?createPortal(content,target):<section ref={panel} className="plenium-dock" style={{width:Math.max(320,Number(preferences.width)||480),height:Math.max(260,Number(preferences.height)||600)}}>{content}</section>)}</>;
 }
