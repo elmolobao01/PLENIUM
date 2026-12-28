@@ -76,7 +76,7 @@ export async function POST(request) {
     const ids = [...new Set(events.map((event) => event.phoneId))];
     const owners = new Map();
     for (const phoneId of ids) {
-      const lookup = await fetch(`${base}/rest/v1/nexus_meta_whatsapp_connections?select=organization_id,phone_number_id,waba_id,commercial_mode,review_state&phone_number_id=eq.${encodeURIComponent(phoneId)}&limit=2`, { headers, cache: "no-store" });
+      const lookup = await fetch(`${base}/rest/v1/nexus_meta_whatsapp_connections?select=organization_id,phone_number_id,waba_id,commercial_mode,review_state,portal_mode&phone_number_id=eq.${encodeURIComponent(phoneId)}&limit=2`, { headers, cache: "no-store" });
       if (!lookup.ok) { console.error("whatsapp_owner_lookup_failed", lookup.status); return response({ error: "Tenant lookup failed" }, 503); }
       const rows = await lookup.json();
       if (!Array.isArray(rows) || rows.length !== 1 || !rows[0]?.organization_id) {
@@ -103,7 +103,7 @@ export async function POST(request) {
       }
       change.value.message_echoes=echoes.filter(m=>!own.has(m.id));
     }
-    const records = events.filter(({change})=>change.field!=="smb_message_echoes"||change.value.message_echoes.length).map(({ entry, change, phoneId }) => ({
+    const records = events.filter(({phoneId})=>owners.get(phoneId).portal_mode!=="detached").filter(({change})=>change.field!=="smb_message_echoes"||change.value.message_echoes.length).map(({ entry, change, phoneId }) => ({
       organization_id: owners.get(phoneId).organization_id,
       phone_number_id: phoneId,
       waba_id: String(entry.id || ""),
@@ -164,7 +164,7 @@ export async function POST(request) {
       } else {
         const allowlist = new Set(allowlistValid?allowedIds:[]);
         const eligible = live.filter((r) =>
-          (owners.get(r.phone_number_id).commercial_mode?approved.has(r.phone_number_id):allowlist.has(r.phone_number_id)) &&
+          owners.get(r.phone_number_id).portal_mode!=="paused" && (owners.get(r.phone_number_id).commercial_mode?approved.has(r.phone_number_id):allowlist.has(r.phone_number_id)) &&
           r.event_payload.entry.some((e) => e.changes.some((c) =>
             c.field === "messages" && Array.isArray(c.value?.messages) &&
             c.value.messages.length > 0
