@@ -46,6 +46,13 @@ export async function GET(request) {
     if (license.error) return response("Não foi possível verificar a contratação do chatbot.", 503);
     if (license.plan === "NONE") return NextResponse.json({ plan: "NONE", config: null });
     const org = encodeURIComponent(ctx.profile.organization_id);
+    if(request.nextUrl?.searchParams.get("deliveries")==="1"){
+      if(ctx.institutional||ctx.profile.organization_id===OPERATION)return response("Área exclusiva dos clientes.",403);
+      const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+      const h=await fetch(URL+"/rest/v1/plenium_booking_jobs?org=eq."+org+"&select=event_key,state,reason,due_at&order=created_at.desc&limit=40",{headers:{apikey:key,Authorization:"Bearer "+key},cache:"no-store"});
+      if(!h.ok)return response("Confira o SQL 11.6.1.",503);
+      return NextResponse.json({history:await h.json()},{headers:{"Cache-Control":"private, no-store"}});
+    }
     if(request.nextUrl?.searchParams.get("simulations")==="1"){
       if(ctx.institutional||ctx.profile.organization_id===OPERATION)return response("Área exclusiva dos clientes.",403);
       const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
