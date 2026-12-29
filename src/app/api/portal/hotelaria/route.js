@@ -579,6 +579,15 @@ async function execute(request, mark) {
       if(!reading&&['save_type','delete_type','save_schedule','generate_cleaning','generate_preventive'].includes(action)&&!manageCatalog)return reply({message:'Configuração restrita à gestão.'},403);
       if(!reading&&['assign','approve','reject','cancel','reopen','release'].includes(action)&&!['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role))
         return reply({message:'Perfil sem autorização para esta ação.'},403);
+      if(!reading&&action==='open_cleaning'){
+        if(!['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role))return reply({message:'Perfil sem autorização para abrir limpeza.'},403);
+        if(b.area!=='cleaning'||!uuid(b.room)||!uuid(b.type)||(b.assignee&&!uuid(b.assignee))||!['1','2','3','4'].includes(b.priority)||typeof b.description!=='string'||b.description.length>500)
+          return reply({message:'Confira acomodação, tipo, prioridade e responsável.'},400);
+        const res=await fetch(base+'/rest/v1/rpc/plenium_open_cleaning',{method:'POST',headers:{...headers,'Content-Type':'application/json'},cache:'no-store',
+          body:JSON.stringify({p_org:context.organization_id,p_unit:unit,p_actor:user.id,p_data:b})});
+        const out=await res.json();
+        return res.ok&&out?.ok?reply(out):reply({message:out.code==='P0001'?out.message:out.code==='PGRST202'?'Aplique o SQL 11.5.8 de limpeza.':'Não foi possível abrir a limpeza. Atualize a fila.'},409);
+      }
       if(!reading&&!['create','start','pause','finish','progress','approve','reject','cancel','assign','release','reopen','materials','provider','preview','save_type','delete_type','save_schedule','generate_cleaning','generate_preventive'].includes(action))
         return reply({message:'Operação de ordem não autorizada.'},403);
       if(!reading&&['start','pause','finish','progress','approve','reject','cancel','assign','release','reopen','materials','provider'].includes(action)){
@@ -765,7 +774,7 @@ async function execute(request, mark) {
         // Falha de consulta de nomes não deve converter uma gravação confirmada em erro.
         await resolveScheduleOperators(d.reservations,ids=>directory(ids).catch(()=>new Map()));
       }
-      return reply({...d,units,writable,unit,rateOverride:manageCatalog,canReverseService:['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role)});
+      return reply({...d,units,writable,unit,rateOverride:manageCatalog,canOpenWork:!!hotel&&['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role),canReverseService:['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role)});
     }
     if(kind==='guests'&&request.method==='GET'&&q.get('formOnly')==='1'){
       if(!writable)return reply({message:'Perfil sem permissão de cadastro.'},403);
