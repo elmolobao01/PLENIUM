@@ -1,6 +1,7 @@
 'use client';
-import {useState,useEffect} from 'react';
+import {useState,useEffect,useRef} from 'react';
 
+import BookingWhatsApp from './booking-whatsapp';
 import {cleanConfig,onlineExtras} from '../reservas/extras.mjs';
 import {Code} from '../reservas/flow';
 import {pix} from '../../lib/direct-payment.mjs';
@@ -8,7 +9,9 @@ const defaults={slug:'',enabled:false,published:false,auto:false,manualHold:true
 const states={pending:'Para análise',confirmed:'Confirmada',expired:'Expirada',cancelled:'Cancelada',rejected:'Recusada'};
 const brDate=value=>value.split('-').reverse().join('/');
 const brMoney=value=>Number(value).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-export default function Online({queue,unit,onUnitChange,onSaved}){
+export default function Online({allowNotices,queue,unit,onUnitChange,onSaved}){
+ const working=useRef(false);
+ const [decision,feedback]=useState(null);
  const [offset,paginate]=useState(0);
  const [data,set]=useState({}),[c,edit]=useState(defaults),[busy,wait]=useState(false),[msg,say]=useState(''),[reason,note]=useState({});
  const [links,link]=useState({}),[invalid,flag]=useState('');
@@ -39,15 +42,34 @@ export default function Online({queue,unit,onUnitChange,onSaved}){
  }catch(e){say(e.message)}finally{wait(false)}
  }
  async function run(body,start=0){
+ if(working.current)return;
+ working.current=true;
+ const deciding=['approve','reject'].includes(body?.op);
+ const expected=body?.op==='approve'?'confirmed':'rejected';
+ let accepted=false;
+ if(deciding){start=offset;feedback({id:body.id,text:'Conferindo solicitação…'});}
+ else feedback(null);
  wait(true);say('');
  const get=async payload=>{
  const r=await fetch('/api/portal/hotelaria?kind=online&unit='+(unit||'')+'&offset='+start,payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}:{cache:'no-store'});
  const d=await r.json();if(!r.ok)throw Error(d.message);return d};
  try{
- if(body){await get(body);onSaved?.()}
+ if(body){
+  const result=await get(body);
+  if(deciding&&result.state!==expected)throw Error(result.state==='expired'?'O prazo da pré-reserva terminou. Confira a situação no caixa antes de qualquer lançamento.':'A decisão não foi confirmada. Atualize as solicitações e confira o caixa.');
+  accepted=true;onSaved?.();
+ }
  const x=await get();set(x);paginate(start);if(!unit&&x.units?.length===1)onUnitChange(x.units[0].id);
- edit({...defaults,name:x.name,contacts:x.contact||"",cancel:x.cancel||"",slug:(x.name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,63),...cleanConfig(x.config,x.catalog)});if(body)say('Alteração registrada.');
- }catch(e){say(e.message)}finally{wait(false)}
+ edit({...defaults,name:x.name,contacts:x.contact||"",cancel:x.cancel||"",slug:(x.name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,63),...cleanConfig(x.config,x.catalog)});if(deciding){
+  const item=x.history?.find(r=>r.id===body.id);
+  const text=item?.state!==expected?'Decisão registrada. Confira a situação atual na lista e no caixa.':expected==='rejected'?'Pré-reserva recusada.':item.due?'Reserva confirmada e recebimento de '+brMoney(item.due)+' registrado.':'Reserva confirmada.';
+  feedback({id:body.id,text});say(text);
+ }else if(body)say('Alteração registrada.');
+ }catch(e){
+  const text=accepted?'Alteração aceita, mas a lista não foi atualizada. Atualize as solicitações antes de continuar.':e.message;
+  if(deciding)feedback({id:body.id,text});
+  say(text);
+ }finally{working.current=false;wait(false)}
  }
  useEffect(()=>{run()},[unit]);
  const field=(k,l,type='text')=><label key={k}>{l}{['name','slug','contacts','keyValue','city','beneficiary'].includes(k)?' *':''}<input id={'online-'+k} aria-invalid={invalid===k} type={type} value={c[k]??''} onChange={e=>patch({[k]:type==='number'?e.target.valueAsNumber:e.target.value})}/></label>;
@@ -80,12 +102,14 @@ export default function Online({queue,unit,onUnitChange,onSaved}){
  {x.rate.adults!=null&&<p>Adultos · {x.rate.adults} — Crianças · {x.rate.children??0}</p>}
  {x.rate.nights.map((n,i)=><div key={i}>{n.date&&brDate(n.date)} · {n.name} · {brMoney(n.amount)}</div>)}</div>}
  <p>{x.person.email} · {x.person.phone} · {x.person.passport?'Passaporte':'CPF'} {x.person.passport||x.person.cpf}</p>
+ {allowNotices&&<BookingWhatsApp key={[unit,x.id,x.state,offset].join(':')} row={x} unit={unit} offset={offset}/> }
  {x.prep&&<p>Preparação prioritária · modalidade {x.prep}</p>}
  {x.due&&<div className="direct114"><b>{x.method==='pix'?'Pix':'Cartão'} · {brMoney(x.due)} · {x.state==='confirmed'?'Recebimento confirmado':x.state!=='pending'?'Se houve pagamento, providencie o reembolso integral.':x.reported?'Pagamento informado · confira o extrato':'Recebimento não confirmado · confira o extrato'}</b>
  {x.method==='card'&&x.state==='pending'&&!x.link&&<><label>Link individual da operadora para o valor acima<input type="url" value={links[x.id]||''} onChange={e=>link({...links,[x.id]:e.target.value})}/></label><button onClick={()=>run({op:'link',id:x.id,link:links[x.id]})}>Disponibilizar link</button></>}
  {x.link&&<p>Link disponibilizado</p>}{x.has_proof&&<button onClick={async()=>{const r=await fetch('/api/portal/hotelaria?kind=online&unit='+unit,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'proof',id:x.id})});if(!r.ok)return say('Comprovante indisponível.');const a=document.createElement('a');a.href=(await r.json()).proof;const ext={'data:application/pdf':'pdf','data:image/jpeg':'jpg','data:image/png':'png'}[a.href.split(';')[0]];if(!ext)return say('Formato de comprovante inválido.');a.download='comprovante-'+x.id+'.'+ext;a.click()}}>Baixar comprovante</button>}</div>}
  {x.note}{x.state==='pending'&&<><label>Justificativa {x.prep==='C'&&'obrigatória para autorizar a preparação'}<input value={reason[x.id]||''} onChange={e=>note({...reason,[x.id]:e.target.value})}/></label>
  {['approve','reject'].map((op,i)=><button key={op} disabled={!i&&!!x.due&&x.method==='card'&&!x.link} onClick={()=>{if(confirm(i?'Recusar solicitação? Se houve pagamento, a pousada deverá reembolsar integralmente o valor pago.':x.due?'Conferiu o recebimento de R$ '+x.due+' no extrato? Confirmar reserva e lançar recebimento?':'Autorizar e efetivar esta reserva?'))run({op,id:x.id,verified:x.due,creditChecked:op==='approve'&&!!x.due,reason:reason[x.id]})}}>{i?'Recusar':'Aprovar e reservar'}</button>)}</>}
+ {decision?.id===x.id&&<p role="alert" style={{padding:12,background:'#fff4da',color:'#603b08'}}>{decision.text}</p>}
  </details>)}
  {offset>0&&<button onClick={()=>run(null,offset-50)}>Anteriores</button>}{data.history?.length===50&&<button onClick={()=>run(null,offset+50)}>Próximas</button>}
  {data.stats&&<details><summary>Histórico por canal</summary>{data.stats.map(x=><div key={x.unit_id+x.channel}>{data.units.find(y=>y.id===x.unit_id)?.name} · {x.channel} · {x.qty}</div>)}</details>}</div>}
