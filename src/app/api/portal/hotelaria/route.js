@@ -156,9 +156,10 @@ async function execute(request, mark) {
     if(kind==='precheckin'){
       if(!hotel||!['ECO','INTEGRA'].includes(hotel.plan)||!writable)return reply({message:'Pré-check-in indisponível.'},403);
       const b=request.method==='GET'?{op:'status',reservation:q.get('reservation')}:await request.json();
-      if(!uuid(b.reservation)||!['status','issue','review','revoke'].includes(b.op))return reply({message:'Ação inválida.'},400);
+      if(!uuid(b.reservation)||!['status','issue','review','revoke','apply_guest'].includes(b.op))return reply({message:'Ação inválida.'},400);
+      if(b.op==='apply_guest'&&!manageCatalog)return reply({message:'Atualização cadastral restrita à gestão.'},403);
       const secret=b.op==='issue'?newToken():null;
-      const r=await fetch(base+'/rest/v1/rpc/plenium_precheckin_action',{method:'POST',cache:'no-store',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_actor:user.id,p_unit:unit,p_reservation:b.reservation,p_hash:tokenHash(secret),p_op:b.op,p_data:{}})});
+      const r=await fetch(base+'/rest/v1/rpc/plenium_precheckin_action',{method:'POST',cache:'no-store',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_actor:user.id,p_unit:unit,p_reservation:b.reservation,p_hash:tokenHash(secret),p_op:b.op,p_data:b.op==='apply_guest'?{expected:b.expected}:{}})});
       const d=await r.json();return r.ok?reply({...d,...(secret?{link:new URL('/pre-checkin#'+secret,request.url).href}:{})}):reply({message:d.code==='P0001'?d.message:'Pré-check-in indisponível. Confira a migração.'},409);
     }
     async function directory(values){
@@ -794,6 +795,16 @@ async function execute(request, mark) {
       if(Array.isArray(d.reservations)){
         // Falha de consulta de nomes não deve converter uma gravação confirmada em erro.
         await resolveScheduleOperators(d.reservations,ids=>directory(ids).catch(()=>new Map()));
+        if(hotel&&writable&&['ECO','INTEGRA'].includes(hotel.plan)){
+          try{
+            const ids=[...new Set(d.reservations.filter(r=>r.status==='reserved'&&uuid(r.id)).map(r=>r.id))], states=new Map();
+            for(let i=0;i<ids.length;i+=40){
+              const entries=await rows('plenium_precheckin_map?org=eq.'+org+'&unit=eq.'+unit+'&reservation=in.('+ids.slice(i,i+40).join(',')+')&select=reservation,state');
+              for(const entry of entries)states.set(entry.reservation,entry.state);
+            }
+            for(const r of d.reservations)if(r.status==='reserved')r.precheckin_state=states.get(r.id)||'none';
+          }catch{/* Não interromper a operação caso a migração ainda não esteja instalada. */}
+        }
       }
       return reply({...d,units,writable,unit,rateOverride:manageCatalog,canPrecheckin:!!hotel&&writable&&['ECO','INTEGRA'].includes(hotel.plan),canOpenWork:!!hotel&&['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role),canReverseService:['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role)});
     }
