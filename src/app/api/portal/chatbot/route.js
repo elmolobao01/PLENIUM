@@ -26,7 +26,7 @@ async function authorize(request) {
   const profiles = await r.json();
   const profile = Array.isArray(profiles) && profiles.length === 1 ? profiles[0] : null;
   if (!profile?.organization_id) return null;
-  return { headers, profile };
+  return { headers, profile, userId:user.id };
 }
 async function entitlement(ctx) {
   const r = await fetch(`${URL}/rest/v1/rpc/nexus_chatbot_entitlement`, {
@@ -36,6 +36,15 @@ async function entitlement(ctx) {
   if (!r.ok) return { error: true, plan: "NONE" };
   const plan = await r.json();
   return { error: false, plan: ["CHATBOT_BASIC", "CHATBOT_AI"].includes(plan) ? plan : "NONE" };
+}
+async function hasDigital(ctx){
+  try {
+    const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const r=await fetch(URL+'/rest/v1/rpc/nexus_hotel_access_context',{method:'POST',cache:'no-store',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({p_user:ctx.userId})});
+    if(!r.ok)return false;
+    const c=await r.json();
+    return c.organization_id===ctx.profile.organization_id&&c.products.some(p=>['HOTELARIA_ECO','HOTELARIA_INTEGRA'].includes(p.code));
+  } catch{return false}
 }
 export async function GET(request) {
   try {
@@ -65,7 +74,7 @@ export async function GET(request) {
     }
     const r = await fetch(`${URL}/rest/v1/nexus_chatbot_configs?organization_id=eq.${org}&select=*&limit=1`, { headers: ctx.headers, cache: "no-store" });
     if (!r.ok) return response("Não foi possível consultar a configuração. Verifique a migração do banco.", 502);
-    return NextResponse.json({ plan: license.plan, config: (await r.json())?.[0] || null });
+    return NextResponse.json({ digital:await hasDigital(ctx), plan: license.plan, config: (await r.json())?.[0] || null });
   } catch { return response("Falha ao consultar chatbot.", 500); }
 }
 export async function PUT(request) {
@@ -78,11 +87,18 @@ export async function PUT(request) {
     if (license.error) return response("Não foi possível verificar a contratação do chatbot.", 503);
     if (license.plan === "NONE") return response("Chatbot não contratado ou contrato inativo.", 403);
     const body = await request.json();
+    if(body?.noticeTest){
+      if(ctx.institutional||ctx.profile.organization_id===OPERATION||!['CLIENT_ADMIN','MANAGER'].includes(ctx.profile.profile)||!/^\d{11,15}$/.test(body.phone)||body.confirm!==true)return response('Confira o número com DDI e a autorização.',400);
+      const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+      const test=await fetch(URL+'/rest/v1/rpc/plenium_booking_test',{method:'POST',cache:'no-store',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({a:ctx.userId,o:ctx.profile.organization_id,k:body.noticeTest,phone:body.phone})});
+      return test.ok&&await test.json()===true?NextResponse.json({ok:true}):response('Confira plano, modelo salvo e intervalo de um minuto.',409);
+    }
     if(Object.hasOwn(body,"notificationsOnly")){
       const org=ctx.profile.organization_id;
       if(ctx.institutional||org===OPERATION)return response("Área exclusiva dos clientes.",403);
       let notifications;
       try{notifications=validateNotifications(body.notificationsOnly)}catch(e){return response(e.message,400)}
+      if(Object.entries(notifications.items).some(([k,v])=>k.startsWith('pre_')&&v.enabled)&&!await hasDigital(ctx))return response('Pré-check-in exclusivo dos planos ECO e INTEGRA.',403);
       const result=await fetch(URL+"/rest/v1/nexus_chatbot_configs?organization_id=eq."+encodeURIComponent(org)+"&select=notifications",{
         method:"PATCH",headers:{...ctx.headers,Prefer:"return=representation"},
         body:JSON.stringify({notifications,updated_at:new Date().toISOString()}),cache:"no-store"
