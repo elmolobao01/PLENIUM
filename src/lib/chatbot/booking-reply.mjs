@@ -29,7 +29,8 @@ export function bookingReply(row,config,event,now=Date.now()){
  const label=events.find(([key])=>key===event)[1];
  if(!template?.enabled||!template.text?.trim())throw Error('Ative “'+label+'” em Notificações automáticas.');
  const date=v=>String(v).slice(0,10).split('-').reverse().join('/');
- const fields={entrada:date(row.arrival),saida:date(row.departure)};
- if(event==='payment')fields.prazo=new Date(row.expires).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'})+' (Brasília)';
+ const money=v=>v==null?'Não informado':Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+ const fields={entrada:date(row.arrival),saida:date(row.departure),total:money(row.amount),sinal:money(row.due),link:row.link||'Consulte a página da pré-reserva'};
+ if(['received','payment'].includes(event))fields.prazo=new Date(row.expires).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'})+' (Brasília)';
  return {label,text:render(template.text,fields),fingerprint:JSON.stringify([row.id,row.state,row.person.name,contactKey(row.person.phone),row.arrival,row.departure,row.amount,row.due,row.method,row.expires,row.reported,!!row.link,event,template.text])};
 }
