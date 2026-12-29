@@ -102,6 +102,11 @@ async function execute(request, mark) {
         return reply({counts});
       }
       const data=request.method==='GET'?{op:'admin',offset:Math.max(0,Number(q.get('offset'))||0)}:await request.json();
+      if(data.op==='stop_notices'){
+        if(!/^[a-f0-9-]{36}$/i.test(data.id))return reply({message:'Solicitação inválida.'},400);
+        const stopped=await fetch(base+'/rest/v1/rpc/plenium_booking_stop',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({o:context.organization_id,u:unit,ref:data.id,actor_id:user.id}),cache:'no-store'});
+        return stopped.ok&&await stopped.json()===true?reply({ok:true}):reply({message:'Confira o consentimento e a instalação 11.6.1.'},409);
+      }
       if(data.op==='link'&&!validLink(data.link))return reply({message:'Use um link HTTPS individual de operadora permitida.'},400);
       if(data.op==='save'&&data.config?.direct){
        try{pix(data.config,1,'TESTE')}catch(e){return reply({message:e.message},400)}
@@ -769,6 +774,13 @@ async function execute(request, mark) {
           const match=active.find(a=>a.room===room.id&&a.arrival===h.arrival&&a.departure===h.departure&&Date.parse(a.expires)===Date.parse(h.until_at));
           if(match)h.online={guest:match.guest,variant:match.variant};
         }
+      }
+      if(b.action==='room_detail'&&hotel&&writable&&uuid(b.room)&&d.room?.id===b.room&&Array.isArray(d.reservations)){
+        try{
+          const pending=await rows('nexus_hotel_reservations?'+filter+'&room_id=eq.'+b.room+'&status=eq.reserved&actual_checkin_at=is.null&order=departure.asc&select=id,room_id,guest_id,arrival,departure,status,tariff_total,occupancy_snapshot');
+          const known=new Set(d.reservations.map(x=>x.id));
+          d.room.unresolvedBookings=pending.filter(x=>!known.has(x.id));
+        }catch{d.room.unresolvedBookings=null;}
       }
       if(Array.isArray(d.reservations)){
         // Falha de consulta de nomes não deve converter uma gravação confirmada em erro.
