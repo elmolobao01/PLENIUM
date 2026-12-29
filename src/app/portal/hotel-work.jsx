@@ -94,7 +94,59 @@ function paperResults(checks){
  return checks.map(value=>value==='na'?'na':'done');
 }
 
-function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
+function CleaningDialog({data,roomId='',busy,error,onSave,onClose}){
+ const [selected,select]=useState(roomId);
+ const types=data.types.filter(t=>t.active&&(!t.config?.room_id||t.config.room_id===selected));
+ return <HotelActionDialog title="Abrir limpeza" busy={busy} onClose={onClose}>
+  <form className="hotel-guest-fields" onSubmit={e=>{
+   e.preventDefault();if(!busy)onSave('open_cleaning',Object.fromEntries(new FormData(e.currentTarget)));
+  }}>
+   <label>Acomodação<select name="room" required value={selected} onChange={e=>select(e.target.value)}>
+    <option value="">Selecione</option>{data.rooms.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}
+   </select></label>
+   <label>Tipo de limpeza<select name="type" key={selected} required defaultValue="">
+    <option value="">Selecione</option>{types.map(t=><option key={t.id} value={t.id}>{t.name}{t.config?.inspection?' · Com inspeção':''}</option>)}
+   </select></label>
+   {selected&&!types.length&&<p role="alert">Cadastre ou ative um tipo de limpeza para esta acomodação.</p>}
+   <label>Prioridade<select name="priority" defaultValue="2">{priorities.map((p,i)=><option key={p} value={i+1}>{p}</option>)}</select></label>
+   <label>Responsável<select name="assignee"><option value="">Sem responsável</option>{data.people.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+   <label>Observações<textarea name="description" maxLength={500}/></label>
+   <p>A atividade entra na fila de Limpeza e Governança. A disponibilidade do quarto permanece igual.</p>
+   {error&&<p role="alert">{error}</p>}
+   <div className="hotel-action-footer"><button type="button" disabled={busy} onClick={onClose}>Cancelar</button>
+    <button className="primary-button" disabled={busy||!selected||!types.length}>{busy?'Abrindo…':'Abrir limpeza'}</button></div>
+  </form>
+ </HotelActionDialog>
+}
+
+export function RoomWork({area,unit,roomId,onClose,onSaved}){
+ const [data,setData]=useState(null),[error,fail]=useState(''),[busy,setBusy]=useState(false);
+ useEffect(()=>{
+  const c=new AbortController();
+  (async()=>{
+   const result=await request(new URLSearchParams({area,unit,status:'',page:0}),null,c.signal);
+   if(result.unit!==unit||!result.supervisor||!result.writable)throw Error('Verifique a unidade e a permissão para abrir atividades.');
+   if(!result.rooms.some(r=>r.id===roomId))throw Error('Acomodação indisponível nesta unidade.');
+   const list=area==='maintenance'?await workRequest(unit,{catalog:true,signal:c.signal}):null;
+   if(!c.signal.aborted)setData({...result,catalogItems:list?.items});
+  })().catch(e=>{if(!c.signal.aborted)fail(e.message)});
+  return()=>c.abort();
+ },[area,unit,roomId]);
+ async function save(action,payload){
+  if(busy)return;
+  setBusy(true);fail('');
+  try{await request(new URLSearchParams({unit}),{...payload,action,area});onSaved();}
+  catch(e){fail(e.message);setBusy(false);}
+ }
+ if(!data)return <HotelActionDialog title={area==='cleaning'?'Limpeza':'Manutenção'} onClose={onClose}><p role="status">{error||'Carregando…'}</p></HotelActionDialog>;
+ return <WorkForm dialog={{action:area==='cleaning'?'open_cleaning':'create',roomId}} area={area} data={data} busy={busy} error={error} onSave={save} onClose={onClose}/>;
+}
+
+function WorkForm(props){
+ if(props.dialog.action==='open_cleaning')return <CleaningDialog {...props} roomId={props.dialog.roomId}/>;
+ return <OrderForm {...props}/>;
+}
+function OrderForm({dialog,data,area,busy,error,onClose,onSave}){
  const {action:initialAction,order,type,copy}=dialog;
  const unified=initialAction==='detail';
  const [history,setHistory]=useState({entries:[],page:0,more:false});
@@ -102,7 +154,7 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
  const [loadingHistory,setLoadingHistory]=useState(false);
  const [tab,setTab]=useState(dialog.readOnly?'details':'execution');
  const [operation,setOperation]=useState('');
- const [roomId,setRoomId]=useState('');
+ const [roomId,setRoomId]=useState(dialog.roomId||'');
  const [category,setCategory]=useState('');
  const [manage,setManage]=useState('');
  const [catalog,setCatalog]=useState(data.catalogItems||[]);
@@ -390,6 +442,7 @@ export default function HotelWork({area,unit,onUnitChange,onSaved,settings=false
   setBusy(true);setFormError('');
   try{
    const result=await request(new URLSearchParams({unit:data.unit}),{...payload,action,area});
+   if(action==='open_cleaning'){setSearch('');filter('');setNotice('Limpeza aberta e encaminhada para a fila.');}
    if(action==='generate_cleaning')setNotice(`${result.generated} atividade(s) gerada(s).`);
    if(action==='generate_preventive')setNotice(`${result.generated} ordem(ns) gerada(s). ${result.blocked} programação(ões) com impedimento.`);
    setDialog(null);onSaved?.();refresh(value=>value+1);
@@ -414,6 +467,7 @@ export default function HotelWork({area,unit,onUnitChange,onSaved,settings=false
     {Object.entries(labels).filter(([k])=>area==='maintenance'||!['materials','provider'].includes(k)).map(([k,label])=>
      <option key={k} value={k}>{label}</option>)}
    </select></label>}
+   {resolved&&!settings&&area==='cleaning'&&data.writable&&data.supervisor&&<button className="primary-button" disabled={loading||busy} onClick={()=>open('open_cleaning')}>Abrir limpeza</button>}
    {roomPanel&&<button className="ghost-button" onClick={()=>setRoomView(true)}>Consultar situação dos quartos</button>}
    {resolved&&(settings?data.manageCatalog:area==='maintenance'&&data.supervisor)&&<button className="primary-button" disabled={loading}
     onClick={()=>open(settings?'save_type':'create')}>{settings?'Novo tipo':'Nova ordem'}</button>}
@@ -444,6 +498,7 @@ export default function HotelWork({area,unit,onUnitChange,onSaved,settings=false
     <button type="button" onClick={()=>open('save_schedule',schedule)}>Editar programação</button>{data.copyTier&&<Duplicate label={schedule.title} disabled={busy||loading} onClick={()=>duplicateWork(schedule,true)}/>}
    </article>)}
   </section>}
+   {!settings&&notice&&<p role="status">{notice}</p>}
   {resolved&&!settings&&<>
    <nav className="hotel-inner-tabs" aria-label="Indicadores por situação">
     {['waiting','running','inspection','rework','scheduled'].map(key=><button key={key} aria-pressed={status===key}

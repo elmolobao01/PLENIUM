@@ -1,4 +1,5 @@
 "use client";
+import {RoomWork} from './hotel-work';
 import {usePreparation} from './hotel-preparation';
 import {bookingForm,nextStay,shiftState,windowsForRoom,roomPeriod} from './hotel-booking-context.mjs';
 import Hotelaria from './hotelaria';
@@ -80,6 +81,7 @@ function BlockedRoomPanel({room,unit,day,zone,events}){
  </section>;
 }
 export default function HotelMap({reservationsOnly=false,dashboard=false,onOpen,mode='Mapa de Hospedagem',unit='',onUnitChange,cache,onGuestSaved}){
+ const [quickWork,setQuickWork]=useState(null);
  const [sendPreparation,preparationDialog]=usePreparation(unit);
  const [units,U]=useState([]),[data,D]=useState(null),[selected,R]=useState(''),[error,E]=useState(''),[busy,B]=useState(false),[version,V]=useState(0),[extensions,X]=useState({}),[form,F]=useState({guest:'',arrival:'',departure:'',nightly:'',adults:1,children:0});
  useEffect(()=>{
@@ -393,6 +395,11 @@ export default function HotelMap({reservationsOnly=false,dashboard=false,onOpen,
  {selectedBlocked?<BlockedRoomPanel key={`${room.id}-${calendarDay||today}`} room={room} unit={unit} day={periodMode&&calendarDay?calendarDay:today} zone={zone} events={events}/>:<>
  <section className="hotel-room-content"><p className="hotel-room-meta">{[room.category,room.occupancy_type,room.accommodation_type,room.floor].filter(Boolean).join(' · ')} · capacidade {room.capacity}</p>
  <RoomFeatureIcons items={room.room_features} details/>
+ {!reservationsOnly&&!workMode&&data.writable&&data.canOpenWork&&<div className="hotel-actions">
+  <button type="button" disabled={busy||!!room.work?.cleaning||!!room.work?.inspection} onClick={()=>setQuickWork({area:'cleaning',unit,roomId:room.id})}>Limpeza</button>
+  <button type="button" disabled={busy} onClick={()=>setQuickWork({area:'maintenance',unit,roomId:room.id})}>Manutenção</button>
+ </div>}
+ {quickWork&&quickWork.unit===unit&&quickWork.roomId===room.id&&<RoomWork {...quickWork} onClose={()=>setQuickWork(null)} onSaved={()=>{setQuickWork(null);cache?.clear();R('');V(n=>n+1)}}/>}
  {periodMode&&calendarDay&&<p>Dia selecionado · {localDate(calendarDay)}</p>}
  {newButton&&<div className="hotel-actions"><button type="button" className="primary-button" disabled={busy||serviceBusy} onClick={()=>openReservation(null,periodMode?calendarDay:null)}>{windows.some(h=>h.online)?'Nova reserva em período livre':mapMode&&hasAgenda?'Nova reserva':'Reserva'}</button></div>}
  {!!windows.length&&<aside className="stay-conditions"><strong>Agenda da acomodação</strong>
@@ -421,14 +428,12 @@ export default function HotelMap({reservationsOnly=false,dashboard=false,onOpen,
    {room.operations?.blocked&&<button type="button" onClick={()=>NI({action:'resolve_incident',reason:''})}>Resolver ocorrência</button>}
    {room.operations?.completed_at&&!room.operations?.blocked&&!room.work?.cleaning&&!room.work?.inspection&&!room.work?.maintenance&&button('Liberar acomodação','release')}
   </>}
-  {room.state==='available'&&!selectedBlocked&&<p>Para bloquear a acomodação, abra uma ordem no menu Manutenção.</p>}
  </div>}
  {incident&&<form className="hotel-guest-fields" onSubmit={e=>{e.preventDefault();act(incident.action,incident)}}>
   <label>Detalhes<input required maxLength={500} value={incident.reason} onChange={e=>NI({...incident,reason:e.target.value})}/></label>
   {incident.action!=='resolve_incident'&&<label className="hotel-inline-check"><input type="checkbox" checked={incident.blocking} onChange={e=>NI({...incident,blocking:e.target.checked})}/> Impede liberação</label>}
   <button className="primary-button" disabled={busy}>Registrar</button>
  </form>}
- <details onToggle={e=>{if(e.currentTarget.open)e.currentTarget.dataset.opened='true';}}><summary>Histórico operacional</summary><RoomHistory key={room.id} events={events} room={room.id} unit={unit} zone={zone}/></details>
  {workMode?<p>Gerencie as atividades e ordens na fila do respectivo setor.</p>:<>{!!roomRows.length&&<h4>{agenda?"Reserva agendada":"Hospedagem e reservas da acomodação"}</h4>}
 {roomRows.map(b=>{
  const total=b.tariff_total??(Number(b.nightly)*(Date.parse(b.departure)-Date.parse(b.arrival))/86400000);
