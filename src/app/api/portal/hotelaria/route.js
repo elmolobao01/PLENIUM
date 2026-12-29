@@ -118,6 +118,14 @@ async function execute(request, mark) {
           if(saved)item.rate={variant:saved.variant,adults:saved.occupancy?.adults,children:saved.occupancy?.children,nights:(saved.nights||[]).map(n=>({date:n.date,name:n.tariff_name||n.daily_name,amount:n.amount}))};
         }
       }
+      if(['approve','reject'].includes(data.op)&&(!res.ok||x.error)){
+        const code=/^[A-Z0-9]{5}$/.test(x.code||'')?x.code:'';
+        const message=x.error==='changed'?'A oferta mudou ou o prazo terminou. Atualize a solicitação e confira a disponibilidade.':
+         x.error==='missing'?'Solicitação não encontrada nesta unidade.':
+         code==='P0001'?x.message:code==='23505'?'Conflito com um registro existente. Confira a reserva e o caixa antes de continuar.':
+         'Não foi possível confirmar. Confira o cadastro, a disponibilidade e o caixa.';
+        return reply({message:message+(code?' ('+code+')':'')},409);
+      }
       return res.ok&&!x.error?reply({...x,units,unit}):reply({message:x.code==='23505'?'Endereço em uso.':x.code==='P0001'?x.message:'Confira disponibilidade, configuração e prazo da solicitação.'},409);
     }
     if(q.get('duplicate')==='1'){
