@@ -1,4 +1,5 @@
 "use client";
+import {precheckinLabel} from '../../lib/precheckin-status.mjs';
 import {conflict} from './hotel-stay-policy.mjs';
 import {floorOrder} from './hotel-floor.mjs';
 import {RoomFeatureIcons} from './hotel-room-features';
@@ -145,6 +146,7 @@ export default function HotelMapBoard({data,states,selected,onRoom,filter,onFilt
   {floors.map(floor=><section className="hotel-map-floor" key={floor}><h3>{floor}</h3>
    <div className={`hotel-map-card-grid${informative?' hotel-map-compact-grid':''}`}>{view.filter(r=>(r.room.floor||'Sem pavimento')===floor).map(({room,active,labels,stays})=>{
     const guestStay=checkin?stays.filter(dueArrival).sort((a,b)=>a.arrival.localeCompare(b.arrival))[0]:active;
+    const preStay=guestStay?.status==='reserved'?guestStay:stays.filter(b=>b.status==='reserved'&&b.departure>today).sort((a,b)=>a.arrival.localeCompare(b.arrival))[0];
     const displayState=room.work?.blocked&&room.display_state==='available'?'maintenance':room.display_state;
     const status=states[displayState]||states.unverified;
     const Card=informative?'div':'button';
@@ -157,7 +159,7 @@ export default function HotelMapBoard({data,states,selected,onRoom,filter,onFilt
      {!reference&&<span className="hotel-map-room-description">{[room.category,room.occupancy_type,room.accommodation_type].filter(Boolean).join(' · ')}</span>}
      <RoomFeatureIcons items={room.room_features}/>
      {!reference&&guestStay&&<span className="hotel-map-guest">{guestStay.guest_name||guestNames.get(guestStay.guest_id)||'Hóspede titular'}</span>}
-     {!reference&&guestStay?.precheckin_state&&guestStay.precheckin_state!=='none'&&<small>Pré-check-in: {({pending:"Aguardando",submitted:"Recebido — conferir",reviewed:"Conferido",invalid:"Inválido",expired:"Expirado"})[guestStay.precheckin_state]}</small>}
+     {data.canPrecheckin&&preStay&&<small>Pré-check-in · {precheckinLabel(preStay.precheckin_state||"none")}</small>}
      {labels.length>0&&<span className="hotel-map-alerts">{labels.map(([kind,label])=><small key={label} data-kind={kind}>{label}</small>)}</span>}
     </Card>;
    })}</div>

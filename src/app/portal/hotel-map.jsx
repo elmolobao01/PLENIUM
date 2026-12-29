@@ -472,7 +472,7 @@ export default function HotelMap({reservationsOnly=false,dashboard=false,onOpen,
  {b.status!=='occupied'&&b.status!=='reserved'&&stayAccount(b)}
  {data.writable&&['early','late'].map(kind=>shiftState(b,kind)).filter(Boolean).map(a=>
  <button key={a.kind} type="button" className="ghost-button" disabled={busy||serviceBusy} onClick={()=>{E('');J({reservation:b.id,kind:a.kind,time:'',reason:'',mode:a.active||!a.editable?'inspect':'change'})}}>{a.title}</button>)}
- {b.status==='reserved'&&data.canPrecheckin&&<HotelPrecheckin unit={unit} reservation={b.id}/>} {b.status==='reserved'&&<div className="hotel-reservation-actions">{!reservationsOnly&&stayAccount(b)}{data.writable&&<><button type="button" disabled={busy||serviceBusy} onClick={()=>openReservation(b)}>Editar reserva</button>{cancellation?.reservation===b.id?<form className="hotel-cancellation-panel" onSubmit={e=>{
+ {b.status==='reserved'&&data.canPrecheckin&&<HotelPrecheckin key={unit+b.id} unit={unit} reservation={b.id} refresh={state=>{cache?.clear();D(prev=>prev&&({...prev,reservations:prev.reservations.map(row=>row.id===b.id?{...row,precheckin_state:state}:row)}))}}/>} {b.status==='reserved'&&<div className="hotel-reservation-actions">{!reservationsOnly&&stayAccount(b)}{data.writable&&<><button type="button" disabled={busy||serviceBusy} onClick={()=>openReservation(b)}>Editar reserva</button>{cancellation?.reservation===b.id?<form className="hotel-cancellation-panel" onSubmit={e=>{
   e.preventDefault();
   if(cancellation.reason.trim())act('cancel',{reservation:b.id,confirmed:true,reason:cancellation.reason.trim()});
  }}>
