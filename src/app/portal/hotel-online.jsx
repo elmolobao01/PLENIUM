@@ -102,6 +102,7 @@ export default function Online({allowNotices,queue,unit,onUnitChange,onSaved}){
  {x.rate.adults!=null&&<p>Adultos · {x.rate.adults} — Crianças · {x.rate.children??0}</p>}
  {x.rate.nights.map((n,i)=><div key={i}>{n.date&&brDate(n.date)} · {n.name} · {brMoney(n.amount)}</div>)}</div>}
  <p>{x.person.email} · {x.person.phone} · {x.person.passport?'Passaporte':'CPF'} {x.person.passport||x.person.cpf}</p>
+ {x.person.notifyWhatsApp===true&&<button type="button" disabled={busy} onClick={()=>{if(confirm('Interromper os próximos avisos automáticos deste pedido?'))run({op:'stop_notices',id:x.id},offset)}}>Interromper avisos automáticos</button>}
  {allowNotices&&<BookingWhatsApp key={[unit,x.id,x.state,offset].join(':')} row={x} unit={unit} offset={offset}/> }
  {x.prep&&<p>Preparação prioritária · modalidade {x.prep}</p>}
  {x.due&&<div className="direct114"><b>{x.method==='pix'?'Pix':'Cartão'} · {brMoney(x.due)} · {x.state==='confirmed'?'Recebimento confirmado':x.state!=='pending'?'Se houve pagamento, providencie o reembolso integral.':x.reported?'Pagamento informado · confira o extrato':'Recebimento não confirmado · confira o extrato'}</b>

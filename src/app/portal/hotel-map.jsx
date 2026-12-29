@@ -1,7 +1,7 @@
 "use client";
 import {RoomWork} from './hotel-work';
 import {usePreparation} from './hotel-preparation';
-import {bookingForm,nextStay,shiftState,windowsForRoom,roomPeriod} from './hotel-booking-context.mjs';
+import {missedArrivals,bookingForm,nextStay,shiftState,windowsForRoom,roomPeriod} from './hotel-booking-context.mjs';
 import Hotelaria from './hotelaria';
 import HotelActionDialog from './hotel-action-dialog';
 import {RoomFeatureIcons} from './hotel-room-features';
@@ -153,6 +153,11 @@ export default function HotelMap({reservationsOnly=false,dashboard=false,onOpen,
  const agenda=mapMode&&period.free&&agendaId&&reservations.find(b=>b.room_id===selected&&b.status==='reserved'&&b.id===agendaId);
  const focused=agenda||period.booking;
  const roomRows=reservations.filter(b=>b.room_id===selected&&(!mapMode||b.id===focused?.id));
+ if(referenceMap&&!reservationsOnly&&!workMode){
+  for(const past of missedArrivals(room,reservations,today)){
+   if(!roomRows.some(row=>row.id===past.id))roomRows.push(past);
+  }
+ }
  const activeStay=roomRows.find(b=>b.status==="occupied");
  const rangeBlocked=!!room&&!!form.arrival&&form.departure>form.arrival&&(
   blocksPeriod(room,form.arrival,form.departure,today,zone)||(!room.work?.blocks?.length&&room.state==='maintenance'));
@@ -435,13 +440,17 @@ export default function HotelMap({reservationsOnly=false,dashboard=false,onOpen,
   <button className="primary-button" disabled={busy}>Registrar</button>
  </form>}
  {workMode?<p>Gerencie as atividades e ordens na fila do respectivo setor.</p>:<>{!!roomRows.length&&<h4>{agenda?"Reserva agendada":"Hospedagem e reservas da acomodação"}</h4>}
+ {referenceMap&&room.unresolvedBookings===null&&<p role="alert">Não foi possível consultar todas as entradas pendentes. Atualize o mapa.</p>}
 {roomRows.map(b=>{
+ const missed=b.status==='reserved'&&!!today&&b.departure<=today;
  const total=b.tariff_total??(Number(b.nightly)*(Date.parse(b.departure)-Date.parse(b.arrival))/86400000);
  const guestName=b.guest_name||data.guests.find(g=>g.id===b.guest_id)?.name||'Hóspede titular';
  return <article className="hotel-stay-card" key={b.id}>
+  {missed&&<aside className="stay-conditions"><strong>Período encerrado sem check-in</strong>
+   <p>Se a estadia foi adiada, edite as datas. Em caso de não comparecimento, confira a conta antes de cancelar e informe o motivo. Se houve hospedagem, solicite a conferência da recepção.</p></aside>}
   <header className="hotel-stay-header">
    <div><h5>{guestName}</h5><span>{stayStatus[b.status]||'Situação não informada'}</span></div>
-   <div><small>Total da hospedagem</small><strong>{money(total)}</strong></div>
+   <div><small>Total da hospedagem</small><strong>{Number.isFinite(Number(total))?money(total):'—'}</strong></div>
   </header>
   <dl className="hotel-stay-dates">
    <div><dt>Entrada</dt><dd>{localDate(b.arrival)} às {localTime(b.planned_checkin_at,b.lodging_policy?.timezone||zone,data?.policy?.checkin)}</dd></div>
@@ -473,7 +482,7 @@ export default function HotelMap({reservationsOnly=false,dashboard=false,onOpen,
    <button type="button" disabled={busy} onClick={()=>setCancellation(null)}>Manter reserva</button>
    <button type="submit" className="primary-button" disabled={busy||!cancellation.reason.trim()}>Confirmar cancelamento</button>
   </div>
- </form>:<button type="button" disabled={busy} onClick={()=>setCancellation({reservation:b.id,reason:''})}>Cancelar reserva</button>}{!reservationsOnly&&(!mapMode||pendingCheckin(b))&&(!reception||receptionAction!=='checkin'||pendingCheckin(b))&&<div className="hotel-reservation-primary">{!activeStay&&!room.operations?.blocked&&!room.work?.cleaning&&!room.work?.inspection&&!room.work?.blocked&&!['maintenance','cleaning','unverified','occupied','checkout'].includes(calendarCell(room,[],today,today,zone).state)?<button type="button" className="primary-button" disabled={busy||serviceBusy} onClick={()=>act('checkin',{reservation:b.id})}>Realizar check-in</button>:<span>Check-in indisponível: pendência operacional.</span>}</div>}</>}</div>}</article>})}{activeStay&&<div className="hotel-occupied-actions" key={activeStay.id}>
+ </form>:<button type="button" disabled={busy} onClick={()=>setCancellation({reservation:b.id,reason:''})}>Cancelar reserva</button>}{!missed&&!reservationsOnly&&(!mapMode||pendingCheckin(b))&&(!reception||receptionAction!=='checkin'||pendingCheckin(b))&&<div className="hotel-reservation-primary">{!activeStay&&!room.operations?.blocked&&!room.work?.cleaning&&!room.work?.inspection&&!room.work?.blocked&&!['maintenance','cleaning','unverified','occupied','checkout'].includes(calendarCell(room,[],today,today,zone).state)?<button type="button" className="primary-button" disabled={busy||serviceBusy} onClick={()=>act('checkin',{reservation:b.id})}>Realizar check-in</button>:<span>Check-in indisponível: pendência operacional.</span>}</div>}</>}</div>}</article>})}{activeStay&&<div className="hotel-occupied-actions" key={activeStay.id}>
   {data.writable&&roomAction==='transfer'&&<HotelActionDialog title="Mudar quarto" busy={busy||serviceBusy} onClose={()=>setRoomAction(null)}>
    {error&&<p role="alert">{error}</p>}
    <form className="hotel-stay-disclosure-body hotel-guest-fields" onSubmit={e=>{

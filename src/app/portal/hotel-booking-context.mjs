@@ -46,3 +46,14 @@ export function roomPeriod(room,rows,day,today,zone,calendar){
  const free=!booking&&['available','checkout','cleaning'].includes(state);
  return {booking,state,free};
 }
+
+export function missedArrivals(room,rows,today){
+ if(!room||!today)return [];
+ const pending=new Map();
+ for(const b of [...(room.unresolvedBookings||[]),...rows]){
+  if(b.room_id!==room.id)continue;
+  if(b.status==='reserved'&&!b.actual_checkin_at&&b.departure&&b.departure<=today)pending.set(b.id,b);
+  else pending.delete(b.id);
+ }
+ return [...pending.values()].sort((a,b)=>b.departure.localeCompare(a.departure));
+}
