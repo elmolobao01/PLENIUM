@@ -156,10 +156,10 @@ async function execute(request, mark) {
     if(kind==='precheckin'){
       if(!hotel||!['ECO','INTEGRA'].includes(hotel.plan)||!writable)return reply({message:'Pré-check-in indisponível.'},403);
       const b=request.method==='GET'?{op:'status',reservation:q.get('reservation')}:await request.json();
-      if(!uuid(b.reservation)||!['status','issue','review','revoke','apply_guest'].includes(b.op))return reply({message:'Ação inválida.'},400);
+      if(!uuid(b.reservation)||!['status','issue','review','revoke','apply_guest','link_people','consent','withdraw'].includes(b.op))return reply({message:'Ação inválida.'},400);
       if(b.op==='apply_guest'&&!manageCatalog)return reply({message:'Atualização cadastral restrita à gestão.'},403);
       const secret=b.op==='issue'?newToken():null;
-      const r=await fetch(base+'/rest/v1/rpc/plenium_precheckin_action',{method:'POST',cache:'no-store',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_actor:user.id,p_unit:unit,p_reservation:b.reservation,p_hash:tokenHash(secret),p_op:b.op,p_data:b.op==='apply_guest'?{expected:b.expected}:{}})});
+      const r=await fetch(base+'/rest/v1/rpc/plenium_precheckin_action',{method:'POST',cache:'no-store',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_actor:user.id,p_unit:unit,p_reservation:b.reservation,p_hash:tokenHash(secret),p_op:b.op,p_data:b.op==='link_people'?{ids:b.ids,stamp:b.stamp}:['apply_guest','consent'].includes(b.op)?{expected:b.expected}:{}})});
       const d=await r.json();return r.ok?reply({...d,...(secret?{link:new URL('/pre-checkin#'+secret,request.url).href}:{})}):reply({message:d.code==='P0001'?d.message:'Pré-check-in indisponível. Confira a migração.'},409);
     }
     async function directory(values){
