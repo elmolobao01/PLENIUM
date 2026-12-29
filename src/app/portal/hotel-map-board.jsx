@@ -157,6 +157,7 @@ export default function HotelMapBoard({data,states,selected,onRoom,filter,onFilt
      {!reference&&<span className="hotel-map-room-description">{[room.category,room.occupancy_type,room.accommodation_type].filter(Boolean).join(' · ')}</span>}
      <RoomFeatureIcons items={room.room_features}/>
      {!reference&&guestStay&&<span className="hotel-map-guest">{guestStay.guest_name||guestNames.get(guestStay.guest_id)||'Hóspede titular'}</span>}
+     {!reference&&guestStay?.precheckin_state&&guestStay.precheckin_state!=='none'&&<small>Pré-check-in: {({pending:"Aguardando",submitted:"Recebido — conferir",reviewed:"Conferido",invalid:"Inválido",expired:"Expirado"})[guestStay.precheckin_state]}</small>}
      {labels.length>0&&<span className="hotel-map-alerts">{labels.map(([kind,label])=><small key={label} data-kind={kind}>{label}</small>)}</span>}
     </Card>;
    })}</div>
