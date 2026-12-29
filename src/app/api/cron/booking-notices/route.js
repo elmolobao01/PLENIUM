@@ -13,7 +13,14 @@ export async function POST(req){
  const jobs=await get('plenium_booking_jobs?state=eq.pending&due_at=lte.'+encodeURIComponent(new Date().toISOString())+'&select=id&order=due_at.asc,id.asc&limit=8');
  const results=await Promise.all(jobs.map(({id})=>deliver(id,{
   rpc:(name,data)=>db('rpc/'+name,data),
-  ready:async j=>(await diagnosis(j.org,j.channel)).sending_enabled===true,
+  ready:async j=>{
+   const [basic,ai,configs]=await Promise.all([
+    db('rpc/nexus_chatbot_has_active_contract',{p_organization_id:j.org,p_plan_code:'CHATBOT_BASIC'}),
+    db('rpc/nexus_chatbot_has_active_contract',{p_organization_id:j.org,p_plan_code:'CHATBOT_AI'}),
+    get('nexus_chatbot_configs?organization_id=eq.'+encodeURIComponent(j.org)+'&select=active&limit=2')
+   ]);
+   return (basic===true||ai===true)&&configs.length===1&&configs[0].active===true&&(await diagnosis(j.org,j.channel)).sending_enabled===true;
+  },
   credentials:j=>resolveWhatsAppToken(j.org,j.channel),
   models:async(j,token)=>{
    const [row]=await get('nexus_meta_whatsapp_connections?organization_id=eq.'+j.org+'&phone_number_id=eq.'+j.channel+'&connection_status=eq.active&select=waba_id');
