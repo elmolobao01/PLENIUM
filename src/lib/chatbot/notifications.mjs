@@ -15,9 +15,12 @@ export const events = [
  ['late','Check-in pendente','Sua chegada estava prevista para {entrada}. Pode nos informar sua previsão de chegada?',false],
  ['arrival','Check-in realizado','Boas-vindas! Seu check-in foi registrado. Fale com a recepção se precisar de ajuda.',false],
  ['departure','Véspera do check-out','Sua saída está prevista para {saida}. Fale com a recepção para conferir a conta.',false],
- ['review','Pós-hospedagem','Como foi sua hospedagem de {entrada} a {saida}? Agradecemos sua avaliação.',false]
+ ['review','Pós-hospedagem','Como foi sua hospedagem de {entrada} a {saida}? Agradecemos sua avaliação.',false],
+ ['pre_invite','Convite ao pré-check-in','Olá, {hospede}. Antecipe os dados da sua chegada em {entrada} pelo link {precheckin} e confirme a entrada na recepção.',false],
+ ['pre_remind','Lembrete de pré-check-in','Seu pré-check-in para {entrada} está pendente. Acesse {precheckin} antes da chegada.',false],
+ ['pre_received','Pré-check-in recebido','Recebemos os dados da reserva {reserva}. A recepção confirmará seu check-in presencialmente.',false]
 ];
-export const timingDefaults={checkin:840,departure:360,review:1440};
+export const timingDefaults={pre_invite:1440,pre_remind:180,checkin:840,departure:360,review:1440};
 export function defaults(){
  return {enabled:false,live:false,lead:15,delay:60,items:Object.fromEntries(events.map(([key,,text,enabled=true])=>[key,{text,enabled}]))};
 }
@@ -35,7 +38,8 @@ export function validate(input){
   const item=input.items?.[key]??out.items[key];
   const text=typeof item?.text==='string'?item.text.trim():'';
   if(!text||text.length>900||typeof item.enabled!=='boolean')throw Error('Confira o texto de “'+title+'”. Use de 1 a 900 caracteres.');
-  if(/[{}]/.test(text.replace(/\{(entrada|saida|prazo|total|sinal|link)\}/g,'')))throw Error('Confira os campos entre chaves em “'+title+'”.');
+  if(/[{}]/.test(text.replace(/\{(entrada|saida|prazo|total|sinal|link|hospede|hotel|reserva|chegada|partida|precheckin)\}/g,'')))throw Error('Confira os campos entre chaves em “'+title+'”.');
+  if(text.includes('{precheckin}')!==['pre_invite','pre_remind'].includes(key))throw Error('Use o link {precheckin} apenas no convite e no lembrete, obrigatório em ambos.');
   const template=String(item.template??'').trim();
   if(template&&!/^[a-z0-9_]{1,128}$/.test(template))throw Error('Confira o nome do modelo de '+title);
   if(out.enabled&&out.live&&item.enabled&&!template)throw Error('Informe o modelo aprovado de '+title+' ou desative o evento.');
@@ -45,8 +49,9 @@ export function validate(input){
   if(timing!==undefined&&(!Number.isInteger(minutes)||minutes<1||minutes>10080))throw Error("Informe um intervalo de 1 a 10080 minutos em "+title);
   out.items[key]={enabled:item.enabled,text,template,...(timing!==undefined?{minutes}:{})};
  }
+ if(out.items.pre_remind.enabled&&out.items.pre_invite.enabled&&out.items.pre_remind.minutes>=out.items.pre_invite.minutes)throw Error('O convite deve anteceder o lembrete.');
  return out;
 }
 export function render(text,data){
- return text.replace(/\{(entrada|saida|prazo|total|sinal|link)\}/g,(_,k)=>data[k]??'—');
+ return text.replace(/\{(entrada|saida|prazo|total|sinal|link|hospede|hotel|reserva|chegada|partida|precheckin)\}/g,(_,k)=>data[k]??'—');
 }
