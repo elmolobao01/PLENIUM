@@ -17,6 +17,7 @@ export const events = [
  ['departure','Véspera do check-out','Sua saída está prevista para {saida}. Fale com a recepção para conferir a conta.',false],
  ['review','Pós-hospedagem','Como foi sua hospedagem de {entrada} a {saida}? Agradecemos sua avaliação.',false]
 ];
+export const timingDefaults={checkin:840,departure:360,review:1440};
 export function defaults(){
  return {enabled:false,live:false,lead:15,delay:60,items:Object.fromEntries(events.map(([key,,text,enabled=true])=>[key,{text,enabled}]))};
 }
@@ -39,7 +40,10 @@ export function validate(input){
   if(template&&!/^[a-z0-9_]{1,128}$/.test(template))throw Error('Confira o nome do modelo de '+title);
   if(out.enabled&&out.live&&item.enabled&&!template)throw Error('Informe o modelo aprovado de '+title+' ou desative o evento.');
   if((text.includes('{link}')||text.includes('{prazo}'))&&!['received','payment','reminder'].includes(key))throw Error('Prazo e link são exclusivos de pré-reservas.');
-  out.items[key]={enabled:item.enabled,text,template};
+  const timing=timingDefaults[key];
+  const minutes=item.minutes??timing;
+  if(timing!==undefined&&(!Number.isInteger(minutes)||minutes<1||minutes>10080))throw Error("Informe um intervalo de 1 a 10080 minutos em "+title);
+  out.items[key]={enabled:item.enabled,text,template,...(timing!==undefined?{minutes}:{})};
  }
  return out;
 }
