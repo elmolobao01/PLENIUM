@@ -55,6 +55,45 @@ function allowed(order,supervisor){
  return buttons;
 }
 
+function printCleaning(order,data){
+ const win=window.open('','_blank','width=460,height=760');
+ if(!win){window.alert('Permita a abertura de janelas para imprimir a comanda.');return;}
+ win.opener=null;
+ const doc=win.document;
+ doc.documentElement.lang='pt-BR';
+ doc.title='Comanda de limpeza '+(order.room_name||'');
+ function add(tag,text){
+  const el=doc.createElement(tag);el.textContent=text;doc.body.appendChild(el);return el;
+ }
+ add('style',`
+ @page{margin:4mm}
+ body{max-width:70mm;margin:0 auto;color:#111;font:10pt/1.35 Arial,sans-serif;overflow-wrap:anywhere}
+ header{font-weight:bold;letter-spacing:.5px;border-bottom:2px solid;padding:3mm 0}
+ h1{font-size:17pt;margin:2mm 0}p{margin:1mm 0}section,footer{border-top:1px dashed;padding:2mm 0;break-inside:avoid}
+ section{padding-left:6mm;position:relative}section:before{content:"";position:absolute;left:0;top:2.2mm;border:1px solid;width:3.5mm;height:3.5mm}
+ footer{white-space:pre-line;line-height:2}button{padding:10px;margin:12px 0}@media print{button{display:none}}`);
+ add('button','Imprimir comanda').onclick=()=>win.print();
+ add('header','COMANDA DE LIMPEZA');
+ add('p',data.units?.find(u=>u.id===data.unit)?.name||'');
+ add('h1',order.room_name?'Acomodação '+order.room_name:order.location||'Limpeza');
+ add('strong',order.title);
+ add('p','Ordem '+(order.order_number||String(order.id).slice(0,8))+' · '+priorities[(order.effective_priority||order.priority||2)-1]);
+ add('p','Previsão: '+formatDate(order.planned_at,data.timezone));
+ add('p','Próxima entrada: '+formatDate(order.next_entry,data.timezone));
+ add('p','Responsável: '+(order.responsible||'________________'));
+ add('p','Emissão: '+formatDate(new Date().toISOString(),data.timezone));
+ for(const item of order.checklist||[]){
+  if(item.result==='na')add('p','N/A · '+item.label);
+  else add('section',item.label+(item.result==='done'?' (já registrado)':''));
+ }
+ add('footer','Observações: ____________________\n_______________________________\nInício: ____:____    Fim: ____:____\nAssinatura: _____________________');
+ win.focus();win.print();
+}
+
+function paperResults(checks){
+ return checks.map(value=>value==='na'?'na':'done');
+}
+
 function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
  const {action:initialAction,order,type,copy}=dialog;
  const unified=initialAction==='detail';
@@ -92,6 +131,7 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
  const incomplete=(order?.checklist||[]).some((item,i)=>item.required&&checks[i]!=='done'&&!(item.allow_na&&checks[i]==='na'));
 
  const action=unified?(operation||'detail'):initialAction;
+ const paper=area==='cleaning'&&action==='finish';
  const schedule=action==='save_schedule';
  const maintenance=area==='maintenance';
  const creating=action==='create';
@@ -144,7 +184,12 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
     if(preview.conflict)return;
    }
   }
-  if(['finish','progress'].includes(action))payload.checks=checks;
+  if(['finish','progress'].includes(action))payload.checks=paper?paperResults(checks):checks;
+  if(paper){
+   if(!event.currentTarget.elements.paperCheck.checked)return;
+   delete payload.paperCheck;
+   payload.reason=['Comanda de limpeza conferida.',payload.reason].filter(Boolean).join(' ');
+  }
   if(['approve','reject'].includes(action))payload.inspection_results=inspectionResults;
   onSave(action,payload);
  }
@@ -156,9 +201,12 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
   <nav className="hotel-inner-tabs">{[['details','Detalhes'],['execution','Execução'],['history','Histórico']].map(([key,label])=><button key={key} disabled={busy} aria-pressed={tab===key} onClick={()=>{setTab(key);setOperation('');if(key==='history'&&!history.entries.length&&!loadingHistory)loadHistory(0)}}>{label}</button>)}</nav></>}
   {unified&&action==='detail'?<>
    {tab==='details'&&<>{order.order_number&&<p>Ordem nº {order.order_number}</p>}{order.block_from&&<p><MaintenanceState order={order}/>Bloqueio previsto · {formatDate(order.block_from,data.timezone)} a {formatDate(order.block_until,data.timezone)}</p>}<p>{order.details?.description||'Sem descrição'}</p>{order.details?.executed_by&&<p>Executado por {order.executor||'Operador histórico não identificado'}</p>}{order.details?.inspected_by&&<p>Inspecionado por {order.inspector||'Operador histórico não identificado'}</p>}<p>Início efetivo: {formatDate(order.started_at,data.timezone)} · Conclusão: {formatDate(order.finished_at,data.timezone)} · Tempo decorrido: {durationLabel(elapsed(order.started_at,order.finished_at))}</p></>}
-   {tab==='execution'&&<><ChecklistProgress checks={checks}/>{(order.checklist||[]).map((item,i)=><p key={i}>{item.label} · {checks[i]==='done'?'Concluído':checks[i]==='na'?'Não aplicável':'Pendente'}</p>)}</>}
+   {tab==='execution'&&<>{area==='cleaning'&&<div>
+    <button type="button" disabled={busy} onClick={()=>printCleaning(order,data)}>Imprimir comanda</button>
+    {order.status==='running'&&data.writable&&<p>Marque os itens no papel. Ao receber a comanda, clique em Concluído. Para registrar exceções, use Registrar andamento.</p>}
+   </div>}<ChecklistProgress checks={checks}/>{(order.checklist||[]).map((item,i)=><p key={i}>{item.label} · {checks[i]==='done'?'Concluído':checks[i]==='na'?'Não aplicável':'Pendente'}</p>)}</>}
    {tab==='history'&&<><ul>{history.entries.map(entry=><li key={entry.id}>{formatDate(entry.created_at,data.timezone)} · {actions[entry.action]||entry.action}{entry.actor_name&&` · ${entry.actor_name}`}{entry.detail?.reason&&` · ${entry.detail.reason}`}{entry.detail?.materials&&<p>Materiais · {entry.detail.materials}</p>}{entry.detail?.solution&&<p>Serviço · {entry.detail.solution}</p>}{entry.detail?.cost&&<p>Custo registrado · {Number.isFinite(Number(String(entry.detail.cost).replace(',','.')))?Number(String(entry.detail.cost).replace(',','.')).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):entry.detail.cost}</p>}</li>)}</ul>{historyError&&<p role="alert">{historyError}</p>}{(!history.entries.length||history.more)&&<button disabled={loadingHistory} onClick={()=>loadHistory(history.entries.length?history.page+1:0)}>{loadingHistory?'Carregando…':'Consultar histórico'}</button>}</>}
-   {data.writable&&<div className="hotel-action-footer">{allowed(order,data.supervisor).map(key=><button key={key} disabled={busy} className={['start','finish'].includes(key)?'primary-button':''} data-work-action={key} onClick={()=>{setTab('execution');setOperation(key)}}>{key==='start'?(order.status==='waiting'||order.status==='scheduled'?'Iniciar':'Retomar'):actions[key]}</button>)}</div>}
+   {data.writable&&<div className="hotel-action-footer">{allowed(order,data.supervisor).map(key=><button key={key} disabled={busy} className={['start','finish'].includes(key)?'primary-button':''} data-work-action={key} onClick={()=>{setTab('execution');setOperation(key)}}>{key==='start'?(order.status==='waiting'||order.status==='scheduled'?'Iniciar':'Retomar'):key==='finish'&&area==='cleaning'?'Concluído':actions[key]}</button>)}</div>}
   </>:<form onSubmit={submit} onInvalidCapture={e=>{if(action==='save_type'){const section=e.target.closest('section');if(section?.hidden){e.preventDefault();setTypeTab(section.classList.contains('hotel-type-checklist')?'procedures':'general');}}}}>
    {(creating||assigning)&&<div className="hotel-work-form-grid">
     {creating&&<>
@@ -252,8 +300,14 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
    </>}
    {action==='delete_type'&&<p>Confirma a exclusão de {type.name}?</p>}
    {unified&&<h4>{actions[action]}</h4>}
-   {['finish','progress'].includes(action)&&<><ChecklistProgress checks={checks}/></>}
-   {['finish','progress'].includes(action)&&(order.checklist||[]).map((item,index)=>
+   {paper&&<div>
+    <h4>Concluir limpeza</h4>
+    <p>Os itens pendentes serão registrados como concluídos. Os marcados como não aplicáveis serão mantidos.</p>
+    {order.inspection_required&&<p>A acomodação ainda deverá passar pela inspeção.</p>}
+    <label><input name="paperCheck" type="checkbox" required/> Conferi a comanda e confirmo que todos os itens aplicáveis foram executados.</label>
+   </div>}
+   {!paper&&['finish','progress'].includes(action)&&<><ChecklistProgress checks={checks}/></>}
+   {!paper&&['finish','progress'].includes(action)&&(order.checklist||[]).map((item,index)=>
     <label key={index}>{item.label}{item.required?' · Obrigatório':''}<select value={checks[index]} onChange={e=>
      setChecks(current=>current.map((result,i)=>i===index?e.target.value:result))}>
      <option value="pending">Pendente</option><option value="done">Concluído</option>
@@ -266,7 +320,7 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
    </div>}
    {!['create','save_type','delete_type','assign','release','save_schedule'].includes(action)&&<label>
     {['pause','reject','cancel','reopen'].includes(action)?'Justificativa':'Observações'}
-    <textarea name="reason" maxLength={500} required={['pause','reject','cancel','reopen'].includes(action)}/>
+    <textarea name="reason" maxLength={paper?460:500} required={['pause','reject','cancel','reopen'].includes(action)}/>
    </label>}
    {action==='release'&&<p>Confirma a liberação desta acomodação?</p>}
    {['approve','reject'].includes(action)&&(order.details?.criteria||[]).map((item,i)=><label key={item.id}>
@@ -277,7 +331,7 @@ function WorkForm({dialog,data,area,busy,error,onClose,onSave}){
    {preview&&<p role={preview.conflict?'alert':'status'}>{preview.message||`Duração de ${durationLabel(preview.minutes)}. Período sem conflitos identificados. A disponibilidade será validada novamente ao abrir a ordem.`}</p>}
    {error&&<p role="alert">{error}</p>}
    <div className="hotel-action-footer">{!copy&&action!=='save_type'&&<button type="button" disabled={busy} onClick={()=>unified?setOperation(''):onClose()}>Voltar</button>}
-    <button className="primary-button" disabled={busy||checking||preview?.conflict||(action==='finish'&&incomplete)}>{copy?confirmLabel(busy):busy?'Salvando…':checking?'Consultando…':creating?(roomId&&!preview?'Verificar conflitos':'Abrir ordem de serviço'):'Confirmar'}</button></div>
+    <button className="primary-button" disabled={busy||checking||preview?.conflict||(action==='finish'&&!paper&&incomplete)}>{copy?confirmLabel(busy):busy?'Salvando…':checking?'Consultando…':paper?'Confirmar conclusão':creating?(roomId&&!preview?'Verificar conflitos':'Abrir ordem de serviço'):'Confirmar'}</button></div>
   </form>}
   </div>
  {manage&&<HotelActionDialog title="Gerenciar catálogo de manutenção" onClose={()=>setManage('')}>
