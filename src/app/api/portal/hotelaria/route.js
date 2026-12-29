@@ -1,3 +1,4 @@
+import {newToken,tokenHash} from '../../../../lib/precheckin.mjs';
 import {pix,validLink} from '../../../../lib/direct-payment.mjs';
 import {businessInput} from './business.mjs';
 import {withFloors} from '../../../portal/hotel-floor.mjs';
@@ -45,7 +46,7 @@ async function execute(request, mark) {
     if(kind==='online'&&!online)return reply({message:'Reservas não contratado.'},403);
     if(!hotel&&(!['online','business','guests','rooms','catalog','policy','rates','operations'].includes(kind)||q.has('copy')||q.has('duplicate')||q.has('incidents')||q.has('roomHistory')))return reply({message:'Disponível na Hotelaria.'},403);
     const table={guests:'nexus_hotel_guests',rooms:'nexus_hotel_rooms'}[kind];
-    if(!['online','guests','rooms','operations','business','sales','rates','catalog','finance','policy','work','indicators','reports'].includes(kind)) return reply({message:'Cadastro inválido.'},400);
+    if(!['online','guests','rooms','operations','business','sales','rates','catalog','finance','policy','work','indicators','reports','precheckin'].includes(kind)) return reply({message:'Cadastro inválido.'},400);
     const writable=['CLIENT_ADMIN','MANAGER','SUPERVISOR','OPERATOR'].includes(role);
     const manageCatalog=['CLIENT_ADMIN','MANAGER'].includes(role);
     const copyTier=hotel&&manageCatalog&&['ECO','INTEGRA'].includes(license.plan)?license.plan:null;
@@ -152,6 +153,14 @@ async function execute(request, mark) {
     }
     const filter=`organization_id=eq.${org}&unit_id=eq.${encodeURIComponent(unit)}`;
     const uuid=id=>typeof id==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id);
+    if(kind==='precheckin'){
+      if(!hotel||!['ECO','INTEGRA'].includes(hotel.plan)||!writable)return reply({message:'Pré-check-in indisponível.'},403);
+      const b=request.method==='GET'?{op:'status',reservation:q.get('reservation')}:await request.json();
+      if(!uuid(b.reservation)||!['status','issue','review','revoke'].includes(b.op))return reply({message:'Ação inválida.'},400);
+      const secret=b.op==='issue'?newToken():null;
+      const r=await fetch(base+'/rest/v1/rpc/plenium_precheckin_action',{method:'POST',cache:'no-store',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_actor:user.id,p_unit:unit,p_reservation:b.reservation,p_hash:tokenHash(secret),p_op:b.op,p_data:{}})});
+      const d=await r.json();return r.ok?reply({...d,...(secret?{link:new URL('/pre-checkin#'+secret,request.url).href}:{})}):reply({message:d.code==='P0001'?d.message:'Pré-check-in indisponível. Confira a migração.'},409);
+    }
     async function directory(values){
       const ids=[...new Set(values.filter(uuid))],people=[];
       for(let i=0;i<ids.length;i+=40)
@@ -786,7 +795,7 @@ async function execute(request, mark) {
         // Falha de consulta de nomes não deve converter uma gravação confirmada em erro.
         await resolveScheduleOperators(d.reservations,ids=>directory(ids).catch(()=>new Map()));
       }
-      return reply({...d,units,writable,unit,rateOverride:manageCatalog,canOpenWork:!!hotel&&['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role),canReverseService:['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role)});
+      return reply({...d,units,writable,unit,rateOverride:manageCatalog,canPrecheckin:!!hotel&&writable&&['ECO','INTEGRA'].includes(hotel.plan),canOpenWork:!!hotel&&['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role),canReverseService:['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role)});
     }
     if(kind==='guests'&&request.method==='GET'&&q.get('formOnly')==='1'){
       if(!writable)return reply({message:'Perfil sem permissão de cadastro.'},403);
