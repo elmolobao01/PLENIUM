@@ -1,3 +1,4 @@
+import {automaticLink} from '../../../../lib/precheckin.mjs';
 import {deliver} from '../../../../lib/chatbot/booking-delivery.mjs';
 import {db,diagnosis} from '../../../../lib/chatbot/meta-commercial.mjs';
 import {resolveWhatsAppToken} from '../../../../lib/chatbot/human-transport.mjs';
@@ -12,6 +13,7 @@ export async function POST(req){
  const graph=(path,token,body)=>fetch('https://graph.facebook.com/'+version+'/'+path,{headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},method:body?'POST':'GET',body:JSON.stringify(body),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
  const jobs=await get('plenium_booking_jobs?state=eq.pending&due_at=lte.'+encodeURIComponent(new Date().toISOString())+'&select=id&order=due_at.asc,id.asc&limit=8');
  const results=await Promise.all(jobs.map(({id})=>deliver(id,{
+  linkFor:automaticLink,
   rpc:(name,data)=>db('rpc/'+name,data),
   ready:async j=>{
    const [basic,ai,configs]=await Promise.all([
