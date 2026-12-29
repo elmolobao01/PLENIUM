@@ -7,7 +7,7 @@ function guest(input){
  const passport=text(input?.passport).toUpperCase();
  const name=text(input?.name),email=text(input?.email),phone=text(input?.phone).replace(/\D/g,''),cpf=text(input?.cpf).replace(/\D/g,'');
  if(!/^\S+\s+\S/.test(name)||name.length>140||!/^\S+@[^@\s]+\.\S+$/.test(email)||email.length>254||!/^\d{10,15}$/.test(phone)|| (passport?!!cpf||!/^[A-Z0-9-]{5,25}$/.test(passport):!/^\d{11}$/.test(cpf)||/^(\d)\1+$/.test(cpf)||[9,10].some(n=>{let sum=0;for(let i=0;i<n;i++)sum+=Number(cpf[i])*(n+1-i);return ((sum*10)%11)%10!==Number(cpf[n])})))return null;
- return {name,email,phone,cpf,passport};
+ return {name,email,phone,cpf,passport,notifyWhatsApp:input?.notifyWhatsApp===true};
 }
 function summary(q){
  return {arrival:q.arrival,departure:q.departure,entry:q.planned_checkin_at,exit:q.planned_checkout_at,zone:q.lodging_policy?.timezone,
