@@ -1,7 +1,6 @@
 'use client';
 import {useState,useEffect} from 'react';
 
-import BookingWhatsApp from './booking-whatsapp';
 import {cleanConfig,onlineExtras} from '../reservas/extras.mjs';
 import {Code} from '../reservas/flow';
 import {pix} from '../../lib/direct-payment.mjs';
@@ -9,7 +8,7 @@ const defaults={slug:'',enabled:false,published:false,auto:false,manualHold:true
 const states={pending:'Para análise',confirmed:'Confirmada',expired:'Expirada',cancelled:'Cancelada',rejected:'Recusada'};
 const brDate=value=>value.split('-').reverse().join('/');
 const brMoney=value=>Number(value).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-export default function Online({allowNotices,queue,unit,onUnitChange,onSaved}){
+export default function Online({queue,unit,onUnitChange,onSaved}){
  const [offset,paginate]=useState(0);
  const [data,set]=useState({}),[c,edit]=useState(defaults),[busy,wait]=useState(false),[msg,say]=useState(''),[reason,note]=useState({});
  const [links,link]=useState({}),[invalid,flag]=useState('');
@@ -81,7 +80,6 @@ export default function Online({allowNotices,queue,unit,onUnitChange,onSaved}){
  {x.rate.adults!=null&&<p>Adultos · {x.rate.adults} — Crianças · {x.rate.children??0}</p>}
  {x.rate.nights.map((n,i)=><div key={i}>{n.date&&brDate(n.date)} · {n.name} · {brMoney(n.amount)}</div>)}</div>}
  <p>{x.person.email} · {x.person.phone} · {x.person.passport?'Passaporte':'CPF'} {x.person.passport||x.person.cpf}</p>
- {allowNotices&&<BookingWhatsApp key={[unit,x.id,x.state,offset].join(':')} row={x} unit={unit} offset={offset}/> }
  {x.prep&&<p>Preparação prioritária · modalidade {x.prep}</p>}
  {x.due&&<div className="direct114"><b>{x.method==='pix'?'Pix':'Cartão'} · {brMoney(x.due)} · {x.state==='confirmed'?'Recebimento confirmado':x.state!=='pending'?'Se houve pagamento, providencie o reembolso integral.':x.reported?'Pagamento informado · confira o extrato':'Recebimento não confirmado · confira o extrato'}</b>
  {x.method==='card'&&x.state==='pending'&&!x.link&&<><label>Link individual da operadora para o valor acima<input type="url" value={links[x.id]||''} onChange={e=>link({...links,[x.id]:e.target.value})}/></label><button onClick={()=>run({op:'link',id:x.id,link:links[x.id]})}>Disponibilizar link</button></>}

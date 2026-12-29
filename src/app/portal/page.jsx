@@ -282,7 +282,7 @@ export default function PortalPage() {
   })}
   {commercial&&selected==='Configurações'&&pendingOffer?.org===organization.id&&<button className="ghost-button" onClick={()=>{setHotelUnit(pendingOffer.unit);chooseGuide('Operação');setActiveOption('Comercial')}}>Voltar ao rascunho</button>}
   {hotel&&hasOnline&&canEdit&&(selected==='Configurações'&&option==='Reservas Online'||selected==='Operação'&&option==='Pré-reservas')?
-   <HotelOnline allowNotices={licensedChat&&canUseChatbot&&canEdit} queue={selected==='Operação'} key={selected+hotelUnit+reloadList} unit={hotelUnit} onUnitChange={setHotelUnit} onSaved={()=>{invalidateHotel('rates');refreshQueue(n=>n+1)}}/>:
+   <HotelOnline queue={selected==='Operação'} key={selected+hotelUnit+reloadList} unit={hotelUnit} onUnitChange={setHotelUnit} onSaved={()=>{invalidateHotel('rates');refreshQueue(n=>n+1)}}/>:
    hotel&&canEdit&&selected==='Configurações'&&option==='Política de Hospedagem'?
    <HotelPolicy unit={hotelUnit} onUnitChange={setHotelUnit} onSaved={()=>invalidateHotel('rates')}/>:
    hotel&&selected==='Operação'&&option==='Fechamento financeiro'?

@@ -38,16 +38,16 @@ export default function Notifications({segment}){
  return <section className="client-panel n1153">
  <style>{'.n1153 summary{cursor:pointer;color:#155e62;font-weight:600}.n1153 .line{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}.n1153 label{display:flex;align-items:center;gap:10px;font-weight:600}.n1153 input[role=switch]{appearance:none;cursor:pointer;width:42px;height:24px;border-radius:20px;background:#64748b;padding:3px;border:none;flex:none}.n1153 input[role=switch]:checked{background:#11675b}.n1153 input[role=switch]:before{content:"";display:block;background:white;width:18px;height:18px;border-radius:100%}.n1153 input[role=switch]:checked:before{transform:translateX(18px)}.n1153 article{border-top:1px solid #dae3e7;padding:16px 0}.n1153 textarea{width:100%;padding:12px;border-radius:8px;font:inherit}.n1153 .box{background:#ecf6f3;padding:16px;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}.n1153 details{margin:8px 0 0 0}.n1153 button{cursor:pointer;padding:10px 16px;border-radius:9px}'}</style>
  <h3>Notificações automáticas</h3>
- <p>Em Hospedagem → Pré-reservas, use Preparar aviso pelo WhatsApp para revisar e enviar uma mensagem em uma conversa existente. O envio é manual. Os eventos automáticos continuam em simulação, sem consumir mensagens.</p>
+ <p>Estas escolhas valem para toda a empresa. Esta versão registra eventos para teste. Não envia WhatsApp nem consome mensagens.</p>
  <fieldset disabled={busy} style={{border:0,padding:0,minWidth:0}}>
- <div className="box line"><label><input type="checkbox" role="switch" checked={form.enabled} onChange={e=>change({...form,enabled:e.target.checked})}/>Habilitar modelos e simulações</label>
+ <div className="box line"><label><input type="checkbox" role="switch" checked={form.enabled} onChange={e=>change({...form,enabled:e.target.checked})}/>Ativar notificações automáticas</label>
  <strong>{form.enabled?count+' selecionadas':'Pausadas · escolhas preservadas'}</strong></div>
  <h4>Hotelaria</h4>
  <p>O chatbot precisa estar habilitado em Personalização para registrar os eventos. O lembrete de chegada é previsto para a véspera às 10h, no horário de Brasília, ou na confirmação se for posterior.</p>
  {events.map(([k,title,original])=>{
  const item=form.items[k];
  return <article key={k}><div className="line"><label><input type="checkbox" role="switch" checked={item.enabled} onChange={e=>update(k,{enabled:e.target.checked})}/>{title}</label>
- <small>{item.enabled?(form.enabled?(k==='checkin'||k==='checkout'?'Somente simulação':'Disponível para envio manual'):'Pausada pelo controle geral'):'Desativada'}</small></div>
+ <small>{item.enabled?(form.enabled?'Ativa para teste':'Pausada pelo controle geral'):'Desativada'}</small></div>
  <details><summary>Editar e visualizar mensagem</summary>
  <p>Campos disponíveis · {'{entrada} · {saida}'}{k==='payment'?' · {prazo}':''}</p>
  <textarea aria-label={title} rows={4} maxLength={900} value={item.text} onChange={e=>update(k,{text:e.target.value})}/>
