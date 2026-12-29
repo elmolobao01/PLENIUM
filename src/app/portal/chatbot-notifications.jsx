@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useState} from 'react';
-import {events,defaults,validate,render} from '../../lib/chatbot/notifications.mjs';
+import {events,defaults,validate,render,timingDefaults} from '../../lib/chatbot/notifications.mjs';
 
 const endpoint='/api/portal/chatbot';
 const sample={total:'R$ 1.300,00',sinal:'R$ 650,00',link:'https://exemplo.com',entrada:'12/03/2027',saida:'14/03/2027',prazo:'10/03/2027 às 16h'};
@@ -46,13 +46,14 @@ export default function Notifications({segment}){
  <div className="line">{[['lead','Avisar antes do vencimento'],['delay','Tolerância após a entrada']].map(([key,title])=><label key={key}>{title} (min)<input type="number" min="1" max="1440" value={form[key]||''} onChange={e=>change({...form,[key]:Number(e.target.value)})}/></label>)}</div>
  <h4>Pré-reservas e hospedagem</h4>
  <p>As mensagens reais usam o texto do modelo de utilidade em português (Brasil). Cadastre na Meta o corpo numerado mostrado em cada prévia, sem cabeçalho ou botões.</p>
- <p>O chatbot precisa estar habilitado em Personalização para registrar os eventos. O lembrete de chegada é previsto para a véspera às 10h, no horário de Brasília, e é omitido se a confirmação ocorrer depois desse horário.</p>
+ <p>O chatbot precisa estar habilitado em Personalização para registrar os eventos. Os horários personalizados valem para novos eventos ou eventos reagendados por alterações na reserva. Eventos vencidos não são enviados retroativamente.</p>
  {['Pré-reservas','Reservas e pagamentos','Hospedagem'].map((group,index)=><section key={group}><h4>{group}</h4>
  {events.filter(([k])=>[['received','payment','reminder','proof','expired','rejected','cancelled'],['paid','confirmed','changed','cancel_stay'],['checkin','late','arrival','departure','checkout','review']][index].includes(k)).map(([k,title,original])=>{
  const item=form.items[k];
  return <article key={k}><div className="line"><label><input type="checkbox" role="switch" checked={item.enabled} onChange={e=>update(k,{enabled:e.target.checked})}/>{title}</label>
  <small>{item.enabled?(form.enabled?(form.live?'Automática':'Simulação'):'Pausada pelo controle geral'):'Desativada'}</small></div>
  <details><summary>Editar e visualizar mensagem</summary>
+ {Object.hasOwn(timingDefaults,k)&&<label>{k==='review'?'Minutos após o check-out':'Minutos antes da meia-noite da data prevista (horário local)'}<input type="number" min="1" max="10080" value={item.minutes??timingDefaults[k]} onChange={e=>update(k,{minutes:Number(e.target.value)})}/></label>}
  <label>Modelo aprovado na Meta<input value={item.template||''} onChange={e=>update(k,{template:e.target.value})}/></label>
  <p>Campos disponíveis · {'{entrada} · {saida} · {total} · {sinal}'}{['payment','received','reminder'].includes(k)?' · {prazo} · {link}':''}</p>
  <textarea aria-label={title} rows={4} maxLength={900} value={item.text} onChange={e=>update(k,{text:e.target.value})}/>
