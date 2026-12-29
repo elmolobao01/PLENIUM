@@ -59,11 +59,11 @@ function MessageMedia({url,kind}){
  </div>;
 }
 
-export default function ConversationCenter({booking,verifyBooking,compact=false,operationalOnly=false,endpoint,organizationId,initialFilter="",queueOnly=false,organizationSelector,diagnostics}) {
+export default function ConversationCenter({compact=false,operationalOnly=false,endpoint,organizationId,initialFilter="",queueOnly=false,organizationSelector,diagnostics}) {
  const [input,setInput]=useState("");
  const [search,setSearch]=useState("");
  const [offset,setOffset]=useState(0);
- const [selection,setSelection]=useState(booking?.selection||null);
+ const [selection,setSelection]=useState(null);
  const [threads,setThreads]=useState(empty);
  const [wallet,setWallet]=useState(null);
  const [counts,setCounts]=useState(null);
@@ -99,7 +99,7 @@ export default function ConversationCenter({booking,verifyBooking,compact=false,
 
  const [busyAction,setBusyAction]=useState(false);
  const [actionError,setActionError]=useState("");
- const [draft,setDraft]=useState(booking?.text||"");
+ const [draft,setDraft]=useState("");
  const [file,setFile]=useState(null);
  const [requestId,setRequestId]=useState("");
  const fileInput=useRef(null);
@@ -147,7 +147,6 @@ export default function ConversationCenter({booking,verifyBooking,compact=false,
   return()=>clearTimeout(id);
  },[input]);
  useEffect(()=>{
-  if(booking)return;
   const controller=new AbortController();
   let busy=false;
   async function refresh(){
@@ -293,10 +292,6 @@ export default function ConversationCenter({booking,verifyBooking,compact=false,
     try{await teamTools.call("presence",{});}
     catch{throw Error("Não foi possível atualizar sua presença. Confira a conexão e tente novamente.");}
    }
-   if(booking&&action==="send"){
-    if(messages.some(m=>m.direction!=="inbound"&&m.status!=="failed"&&m.body?.trim()===draft.trim())&&!window.confirm("Este texto já aparece no histórico recente. Deseja enviá-lo novamente?"))return;
-    await verifyBooking(channel,contact);
-   }
    const response=await post({action,channel,contact,target,team:destination,reason,notes,text:draft,attachment:file,request_id:sendId||releaseId.current?.id});
    const result=await response.json();
    if(response.status<500)releaseId.current=null;
@@ -316,7 +311,7 @@ export default function ConversationCenter({booking,verifyBooking,compact=false,
  const modeLabel=t=>(t?.mode==="closed"?"Encerrado · ":"")+(t?.automation?.label||"Estado não confirmado");
  const auditLabel=action=>({queue_human:"Solicitou atendimento",auto_assign:"Distribuição automática",assume:"Assumiu",reopen:"Reabriu",transfer:"Transferiu",close:"Encerrou",pause:"Pausou",resume:"Retomou",send:"Reservou envio",accepted:"Envio aceito",rejected:"Envio rejeitado",uncertain:"Envio incerto"}[action]||action);
  return <section className={styles.center} data-compact={compact||undefined} data-selected={!!selection} aria-label="Central de conversas">
-  {compact&&!booking&&<div className={styles.controls}>
+  {compact&&<div className={styles.controls}>
     {selection&&<button disabled={busyAction} onClick={()=>setSelection(null)}>← Conversas</button>}
     <button aria-expanded={showFilters} onClick={()=>setShowFilters(!showFilters)}>Busca e filtros</button>
     <button onClick={()=>setReload(n=>n+1)}>Atualizar</button>
@@ -408,14 +403,14 @@ export default function ConversationCenter({booking,verifyBooking,compact=false,
      {actionError&&<p role="alert" className={styles.notice}>{actionError}</p>}
      {thread?.busy&&<p role="status" className={styles.notice}>Envio em andamento ou aguardando conciliação.</p>}
      {thread?.mine&&thread?.mode==="human"&&allowed("send")&&<form className={styles.composer} onSubmit={event=>{event.preventDefault();act("send");}}>
-      <textarea rows={Math.min(6,Math.max(booking?3:1,draft.split("\n").length))} aria-label="Mensagem" onKeyDown={e=>{
-       if(!booking&&e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing&&window.matchMedia("(pointer: fine)").matches){e.preventDefault();if(!busyAction&&!thread.busy&&(draft.trim()||file))e.currentTarget.form.requestSubmit();}
+      <textarea rows={Math.min(6,Math.max(1,draft.split("\n").length))} aria-label="Mensagem" onKeyDown={e=>{
+       if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing&&window.matchMedia("(pointer: fine)").matches){e.preventDefault();if(!busyAction&&!thread.busy&&(draft.trim()||file))e.currentTarget.form.requestSubmit();}
       }} value={draft} maxLength={file?1024:4096} placeholder="Digite uma mensagem"
        onChange={event=>{setDraft(event.target.value);setRequestId("");}} disabled={busyAction}/>
       <label className={styles.attach} title="Anexar arquivo"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.4 11.6l-8.8 8.8a5 5 0 01-7.1-7.1l9.2-9.2a3.5 3.5 0 015 5l-9.2 9.2a2 2 0 01-2.8-2.8l8.4-8.4"/></svg><input aria-label="Anexar arquivo" ref={fileInput} type="file" accept="image/jpeg,image/png,application/pdf,audio/mpeg,audio/aac,audio/mp4,audio/ogg"
        disabled={busyAction} onChange={event=>{setFile(event.target.files?.[0]||null);setRequestId("");}}/></label>
       {file&&<span className={styles.attachment}>{file.name} <button type="button" disabled={busyAction} aria-label="Remover anexo" onClick={()=>{setFile(null);setRequestId("");if(fileInput.current)fileInput.current.value="";}}>×</button></span>}
-      <button aria-label="Enviar" disabled={busyAction||thread.busy||(!draft.trim()&&!file)}>{busyAction?"Enviando…":booking?"Enviar":<span aria-hidden="true">➤</span>}</button>
+      <button aria-label="Enviar" disabled={busyAction||thread.busy||(!draft.trim()&&!file)}>{busyAction?"Enviando…":<span aria-hidden="true">➤</span>}</button>
      </form>}
     </>:<p className={styles.notice}>Selecione uma conversa para consultar o histórico.</p>}
    </div>
