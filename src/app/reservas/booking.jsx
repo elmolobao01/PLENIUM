@@ -129,6 +129,7 @@ export default function Booking({slug}){
  {current.state==='pending'&&<p>{terms.manualHold?'Vaga retida até a decisão ou expiração.':'Sem retenção de vaga durante a análise.'}</p>}
  {current.state==='holding'&&minutes>0&&<form onSubmit={e=>{e.preventDefault();run(()=>resume('submit',{person,fraction,mode,accepted:true,ack:q.prep==='B'}))}}>
  <h3>Seus dados</h3><label><input type="checkbox" checked={!!person.foreign} onChange={e=>fill({...person,foreign:e.target.checked,cpf:'',passport:''})}/>Usar passaporte estrangeiro</label><div className="grid113">{['name',person.foreign?'passport':'cpf','email','phone'].map((k,i)=><label key={k}>{['Nome completo',person.foreign?'Passaporte':'CPF','E-mail','WhatsApp com DDD'][i]}<input required type={['text','text','email','tel'][i]} value={person[k]||''} onChange={e=>fill({...person,[k]:e.target.value})}/></label>)}</div>
+ <label><input type="checkbox" checked={!!person.notifyWhatsApp} onChange={e=>fill({...person,notifyWhatsApp:e.target.checked})}/>Quero receber pelo WhatsApp avisos desta pré-reserva, pagamentos, hospedagem e pedido de avaliação. Posso pedir à recepção para interromper os avisos.</label>
  <p>Usaremos os dados para identificar você, processar a hospedagem e entrar em contato. O estabelecimento é responsável pelo atendimento.</p>
  {q.prep==='B'&&<label><input type="checkbox" required/>Estou ciente do intervalo curto de preparação.</label>}
  {terms.direct&&<div className="direct114"><h3>Pagamento direto ao estabelecimento</h3>
