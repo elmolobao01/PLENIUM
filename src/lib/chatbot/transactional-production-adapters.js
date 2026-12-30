@@ -1,3 +1,4 @@
+import {tenantText} from './tenant-context.mjs';
 import {tenantMedia} from './tenant-multimodal.mjs';
 import {resolveWhatsAppToken} from './human-transport.mjs';
 import {mediaReply} from './media-messages.mjs';
@@ -85,7 +86,7 @@ export function createTransactionalProductionReader({
           organization_id: org, phone_number_id: `eq.${job.phone_number_id}`,
         }),
         one('nexus_chatbot_configs', {
-          select: 'active,welcome_message,closing_message,faq,service_menu,media_messages', organization_id: org,
+          select: 'active,assistant_name,welcome_message,closing_message,faq,service_menu,media_messages', organization_id: org,
         }),
         one('nexus_chatbot_message_wallets', {
           select: 'plan_code,cycle_start,cycle_end,included_remaining,prepaid_remaining', organization_id: org,
@@ -174,7 +175,10 @@ export function createTransactionalProductionReader({
         result = { ...commercialContinuation(memory?.state,true), allow:true, engine:'rules' };
       }
       if(production&&!institutional&&result?.reason==='ai_not_authorized_or_budget_exhausted'){
-        result=await selectChatbotReply({planCode:'CHATBOT_BASIC',config,message:body});
+        const prePause=await pauseCheck({organizationId:job.organization_id,phoneNumberId:job.phone_number_id,contactPhone:job.contact_phone,fetchImpl,supabaseUrl:base,serviceRoleKey});
+        if(!prePause?.allow)return {allow:false,reason:prePause?.reason||'human_pause_unavailable'};
+        const reply=wallet.plan_code==='CHATBOT_AI'&&message.type==='text'&&!humanRequested?await tenantText({job,config,message:body,base,headers,fetchImpl}):null;
+        result=reply?{allow:true,engine:'ai',type:'ai',reply}:await selectChatbotReply({planCode:'CHATBOT_BASIC',config,message:body});
       }
       if (result?.allow !== true) {
         return { allow: false, reason: result?.reason || 'response_unavailable' };
