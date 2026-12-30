@@ -1,3 +1,4 @@
+import {cleanMediaMessages} from "../../../../lib/chatbot/media-messages.mjs";
 import {validate as validateNotifications} from "../../../../lib/chatbot/notifications.mjs";
 import {cleanMenu,menuError} from "../../../../lib/chatbot/service-menu.mjs";
 import { validLease } from "@/lib/auth/portal-lease";
@@ -112,6 +113,9 @@ export async function PUT(request) {
     const tone = ["acolhedor","profissional","descontraido"].includes(body.tone) ? body.tone : "acolhedor";
     const faq = Array.isArray(body.faq) ? body.faq.slice(0, 50).map(x => ({ question: clean(x.question, 250), answer: clean(x.answer, 1500) })).filter(x => x.question && x.answer) : [];
     const payload = { organization_id: ctx.profile.organization_id, assistant_name: clean(body.assistant_name, 120) || "Assistente PLENIUM", welcome_message: clean(body.welcome_message, 1500) || "Olá! Como posso ajudar?", closing_message: clean(body.closing_message, 1500), instructions: clean(body.instructions, 8000), tone, faq, active: body.active === true, updated_at: new Date().toISOString() };
+    if(!ctx.institutional && Object.hasOwn(body,'media_messages')) {
+      try { payload.media_messages=cleanMediaMessages(body.media_messages); } catch(e) { return response(e.message,400); }
+    }
     if(!ctx.institutional && Object.hasOwn(body,'service_menu')){
       const problem=menuError(body.service_menu);
       if(problem)return response(problem,400);
