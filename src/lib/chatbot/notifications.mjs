@@ -21,6 +21,20 @@ export const events = [
  ['pre_received','Pré-check-in recebido','Recebemos os dados da reserva {reserva}. A recepção confirmará seu check-in presencialmente.',false]
 ];
 export const timingDefaults={pre_invite:1440,pre_remind:180,checkin:840,departure:360,review:1440};
+export const timeUnits={minutes:1,hours:60,days:1440};
+export function displayUnit(minutes,preferred){
+ if(Object.hasOwn(timeUnits,preferred))return preferred;
+ return minutes%1440===0?'days':minutes%60===0?'hours':'minutes';
+}
+export function parseTime(raw,unit,max=10080){
+ const n=Number(raw)*timeUnits[unit];
+ if(!String(raw).trim()||!Number.isFinite(n)||n<1||n>max||Math.abs(n-Math.round(n))>1e-7)throw Error('Informe um intervalo válido de 1 a '+max+' minutos, sem frações de minuto.');
+ return Math.round(n);
+}
+export function formatTime(minutes,unit){
+ const u=displayUnit(minutes,unit),n=minutes/timeUnits[u];
+ return new Intl.NumberFormat('pt-BR',{maximumFractionDigits:8}).format(n)+' '+({minutes:n===1?'minuto':'minutos',hours:n===1?'hora':'horas',days:n===1?'dia':'dias'}[u]);
+}
 export function defaults(){
  return {enabled:false,live:false,lead:15,delay:60,items:Object.fromEntries(events.map(([key,,text,enabled=true])=>[key,{text,enabled}]))};
 }
@@ -47,7 +61,7 @@ export function validate(input){
   const timing=timingDefaults[key];
   const minutes=item.minutes??timing;
   if(timing!==undefined&&(!Number.isInteger(minutes)||minutes<1||minutes>10080))throw Error("Informe um intervalo de 1 a 10080 minutos em "+title);
-  out.items[key]={enabled:item.enabled,text,template,...(timing!==undefined?{minutes}:{})};
+  out.items[key]={enabled:item.enabled,text,template,...(timing!==undefined?{minutes,timeUnit:displayUnit(minutes,item.timeUnit)}:{})};
  }
  if(out.items.pre_remind.enabled&&out.items.pre_invite.enabled&&out.items.pre_remind.minutes>=out.items.pre_invite.minutes)throw Error('O convite deve anteceder o lembrete.');
  return out;
