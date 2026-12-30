@@ -1,4 +1,5 @@
 "use client";
+import {mediaLabels,mediaReply} from "../../lib/chatbot/media-messages.mjs";
 import { useEffect, useState, useRef } from "react";
 import {menuReply,menuError,recommendedMenu} from "../../lib/chatbot/service-menu.mjs";
 import { basicReply } from "../api/portal/chatbot/basic-engine";
@@ -254,6 +255,9 @@ function GuidedService({form,setForm,save,saving,company,segment,connected,statu
  {undo&&<button onClick={()=>{setForm({...form,...undo});remember(null)}}>Desfazer sugestão</button>}
  {input('welcome_message','Boas-vindas',1500,4)}
  {input('closing_message','Despedida',1500,2)}
+ <details><summary>Respostas para mídias recebidas</summary><p>Personalize as orientações automáticas. Campo vazio utiliza o texto padrão. Salve na última etapa.</p>
+ {Object.entries(mediaLabels).map(([key,label])=><label key={key}>Mensagem de {label}<textarea rows={3} maxLength={1500} placeholder={mediaReply(key)} value={form.media_messages?.[key]||''} onChange={e=>setForm(old=>({...old,media_messages:{...old.media_messages,[key]:e.target.value}}))}/></label>)}
+ </details>
  <details><summary>Perguntas frequentes ({faq.length}/50)</summary>
  {faq.map((x,i)=><div key={i}><label>Pergunta {i+1}<input value={x.question} maxLength={250} onChange={e=>editFAQ(i,'question',e.target.value)}/></label>
  <label>Resposta<textarea value={x.answer} maxLength={1500} onChange={e=>editFAQ(i,'answer',e.target.value)}/></label>
