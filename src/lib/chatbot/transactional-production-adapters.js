@@ -118,7 +118,13 @@ export function createTransactionalProductionReader({
       const interactive=message.type === 'interactive';
       const option=interactive?(message.interactive?.list_reply?.id||message.interactive?.button_reply?.id):null;
       const body=message.type==='text'?message.text?.body:option;
-      if(typeof body!=='string')return {allow:false,reason:'unsupported_message_type'};
+      if(typeof body!=='string') {
+        const media = {audio:'áudio',image:'imagem',document:'documento',video:'vídeo',sticker:'figurinha'};
+        if (!Object.hasOwn(media,message.type)) return {allow:false,reason:'unsupported_message_type'};
+        const pause = await pauseCheck({organizationId:job.organization_id,phoneNumberId:job.phone_number_id,contactPhone:job.contact_phone,fetchImpl,supabaseUrl:base,serviceRoleKey});
+        if (!pause?.allow) return {allow:false,reason:pause?.reason || 'human_pause_unavailable'};
+        return {allow:true,expiresAt,reply:`Recebemos sua mensagem de ${media[message.type]}. Para agilizar seu atendimento, envie sua solicitação em texto. Se preferir, digite atendente.`,response_type:'media_fallback',response_engine:'rules',humanRequested:false,routing:{subject:null,intent:'media_fallback',option:null}};
+      }
       const intent=body.startsWith('pl:')?body:norm(body);
       const selectedMenu=!institutional&&!interactive?menuReply(config,body):null;
       const routing={subject:selectedMenu?.subject||(message.type==='text'?body.slice(0,200):null),intent,option};
