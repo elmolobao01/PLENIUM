@@ -1,3 +1,5 @@
+import {tenantMedia} from './tenant-multimodal.mjs';
+import {resolveWhatsAppToken} from './human-transport.mjs';
 import {mediaReply} from './media-messages.mjs';
 import { commercialGuidance, guidanceKind } from './gemini-guidance.js';
 import { operationalGemini } from './gemini-operational.js';
@@ -129,6 +131,8 @@ export function createTransactionalProductionReader({
           if(!res.ok) return {allow:false,reason:'media_gate_unavailable'};
           if(await res.json()!==true) return {allow:false,reason:'media_cooldown'};
         }
+        const aiReply=production&&!institutional&&wallet.plan_code==='CHATBOT_AI'?await tenantMedia({job,message,config,base,headers,fetchImpl,resolveToken:resolveWhatsAppToken}):null;
+        if(aiReply) return {allow:true,expiresAt,reply:aiReply,response_type:'ai',response_engine:'ai',humanRequested:false,routing:{subject:null,intent:'media_ai',option:null}};
         return {allow:true,expiresAt,reply,response_type:'media_fallback',response_engine:'rules',humanRequested:false,routing:{subject:null,intent:'media_fallback',option:null}};
       }
       const intent=body.startsWith('pl:')?body:norm(body);
