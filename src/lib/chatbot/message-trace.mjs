@@ -7,6 +7,8 @@ const reasons = {
   wallet_missing: "Carteira não localizada.",
   wallet_unavailable: "Confira o saldo e a vigência do ciclo.",
   chatbot_inactive: "Chatbot desativado.",
+  media_cooldown: "Orientação de mídia recente; resposta repetida evitada.",
+  media_gate_unavailable: "Controle de repetição de mídia indisponível.",
   unsupported_message_type: "Formato não atendido pela automação.",
   human_pause_blocked: "Atendimento humano ou pausa manual.",
   human_pause_30m: "Intervenção humana recente.",

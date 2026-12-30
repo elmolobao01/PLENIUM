@@ -1,3 +1,4 @@
+import {mediaReply} from './media-messages.mjs';
 import { commercialGuidance, guidanceKind } from './gemini-guidance.js';
 import { operationalGemini } from './gemini-operational.js';
 import { commercialMemory } from './commercial-memory.js';
@@ -82,7 +83,7 @@ export function createTransactionalProductionReader({
           organization_id: org, phone_number_id: `eq.${job.phone_number_id}`,
         }),
         one('nexus_chatbot_configs', {
-          select: 'active,welcome_message,closing_message,faq,service_menu', organization_id: org,
+          select: 'active,welcome_message,closing_message,faq,service_menu,media_messages', organization_id: org,
         }),
         one('nexus_chatbot_message_wallets', {
           select: 'plan_code,cycle_start,cycle_end,included_remaining,prepaid_remaining', organization_id: org,
@@ -119,11 +120,16 @@ export function createTransactionalProductionReader({
       const option=interactive?(message.interactive?.list_reply?.id||message.interactive?.button_reply?.id):null;
       const body=message.type==='text'?message.text?.body:option;
       if(typeof body!=='string') {
-        const media = {audio:'áudio',image:'imagem',document:'documento',video:'vídeo',sticker:'figurinha'};
-        if (!Object.hasOwn(media,message.type)) return {allow:false,reason:'unsupported_message_type'};
+        const reply=mediaReply(message.type,config.media_messages);
+        if (!reply) return {allow:false,reason:'unsupported_message_type'};
         const pause = await pauseCheck({organizationId:job.organization_id,phoneNumberId:job.phone_number_id,contactPhone:job.contact_phone,fetchImpl,supabaseUrl:base,serviceRoleKey});
         if (!pause?.allow) return {allow:false,reason:pause?.reason || 'human_pause_unavailable'};
-        return {allow:true,expiresAt,reply:`Recebemos sua mensagem de ${media[message.type]}. Para agilizar seu atendimento, envie sua solicitação em texto. Se preferir, digite atendente.`,response_type:'media_fallback',response_engine:'rules',humanRequested:false,routing:{subject:null,intent:'media_fallback',option:null}};
+        if (production) {
+          const res=await fetchImpl(`${base}/rest/v1/rpc/nexus_chatbot_media_gate`,{method:'POST',headers:{...headers,'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({p_job:job.id,p_org:job.organization_id,p_channel:job.phone_number_id,p_contact:job.contact_phone})});
+          if(!res.ok) return {allow:false,reason:'media_gate_unavailable'};
+          if(await res.json()!==true) return {allow:false,reason:'media_cooldown'};
+        }
+        return {allow:true,expiresAt,reply,response_type:'media_fallback',response_engine:'rules',humanRequested:false,routing:{subject:null,intent:'media_fallback',option:null}};
       }
       const intent=body.startsWith('pl:')?body:norm(body);
       const selectedMenu=!institutional&&!interactive?menuReply(config,body):null;
