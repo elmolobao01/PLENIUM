@@ -3,7 +3,7 @@ import {useState,useEffect} from 'react';
 import {GuestPicker,QuickGuest} from './hotel-guest-quick';
 import {precheckinLabel} from '../../lib/precheckin-status.mjs';
 
-export default function HotelPrecheckin({unit,reservation,refresh}){
+export default function HotelPrecheckin({unit,reservation,refresh,incomplete}){
  const [data,set]=useState(null),[error,say]=useState(''),[busy,lock]=useState(false),[link,share]=useState('');
  const [picked,pick]=useState({}),[editor,edit]=useState(null);
  const people=Array.isArray(data?.submission?.companions)?data.submission.companions:[];
@@ -29,7 +29,7 @@ export default function HotelPrecheckin({unit,reservation,refresh}){
  }
  useEffect(()=>{run('status')},[unit,reservation]);
  return <section className="stay-conditions">
-  <strong>Pré-check-in digital · {precheckinLabel(data?.state)||'Consultando…'}</strong>
+  {incomplete&&<mark>Cadastro incompleto · conferir antes da entrada</mark>}<strong>Pré-check-in digital · {precheckinLabel(data?.state)||'Consultando…'}</strong>
   {error&&<p role="alert">{error}</p>}
   <div className="hotel-actions">
    <button type="button" disabled={busy} onClick={()=>run('status')}>Atualizar situação</button>
