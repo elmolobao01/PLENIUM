@@ -1,4 +1,5 @@
 'use client';
+import {documentKey} from '../../lib/hotel-document.mjs';
 import {onlineExtras} from './extras.mjs';
 import {Month,Code} from './flow';
 import {useEffect,useState,useRef} from 'react';
@@ -127,8 +128,8 @@ export default function Booking({slug}){
  </>}
  <strong>Se já pagou, não pague novamente. Aguarde a confirmação. Se o prazo terminar sem resposta, entre em contato com a pousada.</strong></div>}
  {current.state==='pending'&&<p>{terms.manualHold?'Vaga retida até a decisão ou expiração.':'Sem retenção de vaga durante a análise.'}</p>}
- {current.state==='holding'&&minutes>0&&<form onSubmit={e=>{e.preventDefault();run(()=>resume('submit',{person,fraction,mode,accepted:true,ack:q.prep==='B'}))}}>
- <h3>Seus dados</h3><label><input type="checkbox" checked={!!person.foreign} onChange={e=>fill({...person,foreign:e.target.checked,cpf:'',passport:''})}/>Usar passaporte estrangeiro</label><div className="grid113">{['name',person.foreign?'passport':'cpf','email','phone'].map((k,i)=><label key={k}>{['Nome completo',person.foreign?'Passaporte':'CPF','E-mail','WhatsApp com DDD'][i]}<input required type={['text','text','email','tel'][i]} value={person[k]||''} onChange={e=>fill({...person,[k]:e.target.value})}/></label>)}</div>
+ {current.state==='holding'&&minutes>0&&<form onSubmit={e=>{e.preventDefault();if(!documentKey(person))return window.alert('Confira o CPF ou o documento e o país emissor.');run(()=>resume('submit',{person,fraction,mode,accepted:true,ack:q.prep==='B'}))}}>
+ <h3>Seus dados</h3><label><input type="checkbox" checked={!!person.foreign} onChange={e=>fill({...person,foreign:e.target.checked,cpf:'',passport:''})}/>Usar documento estrangeiro</label>{person.foreign&&<><label>Documento<select value={person.doc_kind||'passport'} onChange={e=>fill({...person,doc_kind:e.target.value})}><option value="passport">Passaporte</option><option value="foreign">Identidade estrangeira</option></select></label><label>País emissor (2 letras)<input required maxLength={2} pattern="[a-zA-Z]{2}" value={person.issuer||''} onChange={e=>fill({...person,issuer:e.target.value.toUpperCase()})}/></label></>}<div className="grid113">{['name',person.foreign?'passport':'cpf','email','phone'].map((k,i)=><label key={k}>{['Nome completo',person.foreign?'Número do documento':'CPF','E-mail (opcional)','WhatsApp com DDD'][i]}<input required={k!=='email'} type={['text','text','email','tel'][i]} value={person[k]||''} onChange={e=>fill({...person,[k]:e.target.value})}/></label>)}</div>
  <label><input type="checkbox" checked={!!person.notifyWhatsApp} onChange={e=>fill({...person,notifyWhatsApp:e.target.checked})}/>Quero receber pelo WhatsApp avisos desta pré-reserva, pagamentos, hospedagem e pedido de avaliação. Posso pedir à recepção para interromper os avisos.</label>
  <p>Usaremos os dados para identificar você, processar a hospedagem e entrar em contato. O estabelecimento é responsável pelo atendimento.</p>
  {q.prep==='B'&&<label><input type="checkbox" required/>Estou ciente do intervalo curto de preparação.</label>}
