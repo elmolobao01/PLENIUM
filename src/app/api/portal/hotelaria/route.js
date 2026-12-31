@@ -1,3 +1,4 @@
+import {documentKey} from '../../../../lib/hotel-document.mjs';
 import {newToken,tokenHash} from '../../../../lib/precheckin.mjs';
 import {pix,validLink} from '../../../../lib/direct-payment.mjs';
 import {businessInput} from './business.mjs';
@@ -35,6 +36,16 @@ async function execute(request, mark) {
     if(!context?.organization_id||!['CLIENT_ADMIN','MANAGER','SUPERVISOR','OPERATOR','VIEWER'].includes(context.role)) return reply({message:'Acesso não autorizado.'},403);
     const profiles=[{organization_id:context.organization_id}];
     const org=encodeURIComponent(context.organization_id),role=context.role;
+    const canComplete=['CLIENT_ADMIN','MANAGER'].includes(role)||(['OPERATOR','SUPERVISOR'].includes(role)&&Array.isArray(context.permissions)&&context.permissions.includes('hotel.guest.complete'));
+    async function decorate(list,field){
+      const ids=[...new Set(list.map(x=>x[field]).filter(v=>/^[a-f0-9-]{36}$/i.test(v)))];
+      const states=new Map();
+      for(let i=0;i<ids.length;i+=60){
+       const group=await rows('nexus_hotel_guests?organization_id=eq.'+org+'&unit_id=eq.'+encodeURIComponent(unit)+'&id=in.('+ids.slice(i,i+60).join(',')+')&select=id,registration_state');
+       for(const g of group)states.set(g.id,g.registration_state);
+      }
+      for(const x of list)if(states.has(x[field]))x.registration_state=states.get(x[field]);
+    }
     const products=commercialScope(context.products);
     const hotel=products.find(p=>p.family==='HOTELARIA'),online=products.find(p=>p.family==='RESERVAS');
     const license=hotel||online;
@@ -118,9 +129,11 @@ async function execute(request, mark) {
       const res=await fetch(base+'/rest/v1/rpc/nexus_hotel_online',{method:'POST',cache:'no-store',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_actor:user.id,p_unit:unit,p_slug:null,p_data:data,p_client:null})});
       const x=await res.json();
       if(res.ok&&data.op==='admin'&&x.history?.length&&units.some(u=>u.id===unit)){
-        const quotes=await rows('nexus_hotel_online_requests?org=eq.'+org+'&unit=eq.'+unit+'&id=in.('+x.history.map(r=>r.id).join(',')+')&select=id,variant:terms->>label,nights:quote->nights,occupancy:quote->occupancy');
+        const quotes=await rows('nexus_hotel_online_requests?org=eq.'+org+'&unit=eq.'+unit+'&id=in.('+x.history.map(r=>r.id).join(',')+')&select=id,linked_guest,identity_review,variant:terms->>label,nights:quote->nights,occupancy:quote->occupancy');
+        await decorate(quotes,'linked_guest');
         for(const item of x.history){
           const saved=quotes.find(v=>v.id===item.id);
+          if(saved&&item.person){item.person.registrationState=saved.registration_state;item.identityReview=saved.identity_review}
           if(saved)item.rate={variant:saved.variant,adults:saved.occupancy?.adults,children:saved.occupancy?.children,nights:(saved.nights||[]).map(n=>({date:n.date,name:n.tariff_name||n.daily_name,amount:n.amount}))};
         }
       }
@@ -378,6 +391,15 @@ async function execute(request, mark) {
       const r=await fetch(`${base}/rest/v1/rpc/${rpc}`,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(args),cache:'no-store'});
       const d=await r.json(); if(!r.ok) throw Error(d.code==='23505'?'Registro duplicado.':d.code==='P0001'?d.message:'Operação cadastral não concluída.'); return d;
     }
+    if(kind==='guests'&&request.method==='POST'&&q.has('identify')){
+      if(!writable)return reply({message:'Acesso restrito.'},403);
+      const k=documentKey(await request.json());
+      if(!k)return reply({message:'Confira o documento.'},400);
+      const [g]=await rows('nexus_hotel_guests?organization_id=eq.'+org+'&identity_key=eq.'+encodeURIComponent(k)+'&active=eq.true&select=id,unit_id,name,registration_state');
+      if(!g)return reply({items:[]});
+      const local=g.unit_id===unit?g:(await rows('nexus_hotel_guests?'+filter+'&identity_root=eq.'+g.id+'&active=eq.true&select=id,name,registration_state'))[0];
+      return reply({items:local?[{id:local.id,name:local.name,registration_state:local.registration_state}]:[]});
+    }
     if(kind==='guests'&&request.method==='GET'&&q.has('lookup')){
       const r=await fetch(`${base}/rest/v1/rpc/nexus_hotel_guest_search`,{
         method:'POST',headers:{...headers,'Content-Type':'application/json'},cache:'no-store',
@@ -390,7 +412,20 @@ async function execute(request, mark) {
       const id=q.get('guestId');
       if(!writable)return reply({message:'Perfil sem permissão de edição.'},403);
       if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))return reply({message:'Hóspede inválido.'},400);
-      const [guest]=await rows(`${table}?${filter}&id=eq.${encodeURIComponent(id)}&select=id,name,cpf,rg,phone,email&limit=1`);
+      const [guest]=await rows(`${table}?${filter}&id=eq.${encodeURIComponent(id)}&select=id,name,cpf,rg,phone,email,birth_date,passport,nationality,street,address_number,city,uf,country,registration_state,issuer,doc_kind,identity_root&limit=1`);
+      if(guest&&guest.identity_root&&(manageCatalog||q.has('stay')&&canComplete)){
+        const [root]=await rows('nexus_hotel_guests?organization_id=eq.'+org+'&id=eq.'+guest.identity_root+'&select=birth_date,nationality,country,city,street,address_number,uf');
+        if(root)Object.assign(guest,root);
+      }
+      if(guest&&q.has('stay')){
+        if(!canComplete||!uuid(q.get('stay')))return reply({message:'Regularização restrita à gestão.'},403);
+        const [stay]=await rows('nexus_hotel_reservations?'+filter+'&status=eq.reserved&guest_id=eq.'+id+'&id=eq.'+q.get('stay')+'&select=id');
+        if(!stay)return reply({message:'Atualize a reserva.'},409);
+        if(hotel&&['ECO','INTEGRA'].includes(hotel.plan)){
+         const pre=await fetch(base+'/rest/v1/rpc/plenium_precheckin_action',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({p_actor:user.id,p_unit:unit,p_reservation:stay.id,p_hash:null,p_op:'status',p_data:{}})}).catch(()=>null);
+         if(pre?.ok){const data=await pre.json();for(const k of ['phone','email','name'])if(!guest[k]&&data.submission?.[k])guest.suggested={...guest.suggested,[k]:data.submission[k]}}
+        }
+      }
       return guest?reply({guest}):reply({message:'Hóspede não encontrado.'},404);
     }
     if(kind==='policy'){
@@ -720,10 +755,18 @@ async function execute(request, mark) {
       if(b.action==='reverse_service'&&!['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role))return reply({message:'Estorno não autorizado.'},403);
       if(['checkin','checkout','cancel','extend','quote_extension','transfer_room','consume','reverse_service','adjust_schedule','service_history'].includes(b.action)){
         if(!uuid(b.reservation))return reply({message:'Reserva inválida.'},400);
-        const [stay]=await rows(`nexus_hotel_reservations?${filter}&id=eq.${b.reservation}&select=room_id,status,departure`);
+        const [stay]=await rows(`nexus_hotel_reservations?${filter}&id=eq.${b.reservation}&select=room_id,status,departure,guest_id`);
         if(!stay||b.room&&b.room!==stay.room_id)return reply({message:'Reserva indisponível nesta acomodação.'},404);
         b.room=stay.room_id;
+        if(b.action==='checkin'){
+          const [g]=await rows(`nexus_hotel_guests?${filter}&id=eq.${stay.guest_id}&select=id,registration_state`);
+          if(g?.registration_state!=='complete')return reply({message:'Complete o cadastro do hóspede antes do check-in.',guestId:g?.id},409);
+        }
         if(['quote_extension','extend'].includes(b.action)&&(!validDate(b.departure)||b.departure<=stay.departure))return reply({message:'A prorrogação exige saída posterior.'},400);
+      }
+      if(b.action==='reserve'&&b.immediate===true&&uuid(b.guest)){
+        const [g]=await rows('nexus_hotel_guests?'+filter+'&id=eq.'+b.guest+'&select=id,registration_state');
+        if(g?.registration_state!=='complete')return reply({message:'Complete o cadastro antes da entrada imediata.',guestId:g?.id},409);
       }
       if(b.action==='consume'&&!uuid(b.request_id))return reply({message:'Identificador da operação obrigatório.'},400);
       if(['reserve','quote'].includes(b.action)){
@@ -775,14 +818,15 @@ async function execute(request, mark) {
         const res=await fetch(base+'/rest/v1/rpc/nexus_hotel_hold_windows',{method:'POST',cache:'no-store',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({o:context.organization_id,u:unit})});
         if(res.ok){
           const holds=await res.json();
-          for(const room of roomRecords)room.holds=holds.filter(h=>h.room===room.id);
+        for(const room of roomRecords)room.holds=holds.filter(h=>h.room===room.id);
         }else if(!b.action||b.action==='room_detail')return reply({message:'Falha ao consultar pré-reservas. Confira a migração 11.2.3.'},409);
       }
       if(online&&units.some(u=>u.id===unit)&&roomRecords.some(r=>r.holds?.length)){
-        const active=await rows('nexus_hotel_online_requests?org=eq.'+org+'&unit=eq.'+unit+'&state=in.(holding,pending)&expires=gt.'+encodeURIComponent(new Date().toISOString())+'&select=room,arrival,departure,expires,variant:terms->>label'+(writable?',guest:person->>name':''));
+        const active=await rows('nexus_hotel_online_requests?org=eq.'+org+'&unit=eq.'+unit+'&state=in.(holding,pending)&expires=gt.'+encodeURIComponent(new Date().toISOString())+'&select=linked_guest,room,arrival,departure,expires,variant:terms->>label'+(writable?',guest:person->>name':''));
+        await decorate(active,"linked_guest");
         for(const room of roomRecords)for(const h of room.holds||[]){
           const match=active.find(a=>a.room===room.id&&a.arrival===h.arrival&&a.departure===h.departure&&Date.parse(a.expires)===Date.parse(h.until_at));
-          if(match)h.online={guest:match.guest,variant:match.variant};
+          if(match)h.online={pre:match.registration_state==="pre",guest:match.guest,variant:match.variant};
         }
       }
       if(b.action==='room_detail'&&hotel&&writable&&uuid(b.room)&&d.room?.id===b.room&&Array.isArray(d.reservations)){
@@ -793,6 +837,7 @@ async function execute(request, mark) {
         }catch{d.room.unresolvedBookings=null;}
       }
       if(Array.isArray(d.reservations)){
+        try{await decorate([...d.reservations,...(d.room?.unresolvedBookings||[])],'guest_id')}catch{d.identityUnavailable=true}
         // Falha de consulta de nomes não deve converter uma gravação confirmada em erro.
         await resolveScheduleOperators(d.reservations,ids=>directory(ids).catch(()=>new Map()));
         if(hotel&&writable&&['ECO','INTEGRA'].includes(hotel.plan)){
@@ -806,7 +851,7 @@ async function execute(request, mark) {
           }catch{/* Não interromper a operação caso a migração ainda não esteja instalada. */}
         }
       }
-      return reply({...d,units,writable,unit,rateOverride:manageCatalog,canPrecheckin:!!hotel&&writable&&['ECO','INTEGRA'].includes(hotel.plan),canOpenWork:!!hotel&&['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role),canReverseService:['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role)});
+      return reply({...d,units,writable,unit,canComplete,rateOverride:manageCatalog,canPrecheckin:!!hotel&&writable&&['ECO','INTEGRA'].includes(hotel.plan),canOpenWork:!!hotel&&['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role),canReverseService:['CLIENT_ADMIN','MANAGER','SUPERVISOR'].includes(role)});
     }
     if(kind==='guests'&&request.method==='GET'&&q.get('formOnly')==='1'){
       if(!writable)return reply({message:'Perfil sem permissão de cadastro.'},403);
@@ -848,6 +893,20 @@ async function execute(request, mark) {
         !Number.isInteger(item.quantity)||item.quantity<1||item.quantity>100))
         return reply({message:'Selecione até 30 tipos de item e informe quantidades de 1 a 100.'},400);
       payload.room_features=b.room_features.map(({id,quantity})=>({id,quantity}));
+    }
+    if(kind==='guests'){
+      const finish=b.complete_registration===true;
+      if(!manageCatalog&&!(canComplete&&finish&&uuid(b.stay)))return reply({message:'Cadastro restrito à gestão.'},403);
+      if(!['POST','PATCH'].includes(request.method)||request.method==='PATCH'&&!uuid(b.id))return reply({message:'Cadastro inválido.'},400);
+      if(b.cpf&&!documentKey({cpf:b.cpf}))return reply({message:'CPF inválido.'},400);
+      if(b.issuer){if(!/^[a-zA-Z]{2}$/.test(b.issuer))return reply({message:'Use duas letras para o emissor.'},400);payload.issuer=b.issuer.toUpperCase()}
+      if(b.doc_kind){
+        if(!['passport','foreign'].includes(b.doc_kind))return reply({message:'Tipo de documento inválido.'},400);
+        payload.doc_kind=b.doc_kind;
+      }
+      const r=await fetch(base+'/rest/v1/rpc/p21_save',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({a:user.id,o:context.organization_id,u:unit,gid:request.method==='PATCH'?b.id:null,d:payload,stay:b.stay||null,finish})});
+      const guest=await r.json();
+      return r.ok?reply({ok:true,guest}):reply({message:guest.code==='P0001'?guest.message:'Confira o documento e os vínculos da unidade.'},409);
     }
     let path=table, method=request.method;
     if(method==='PATCH'){if(!/^[0-9a-f-]{36}$/i.test(b.id||''))return reply({message:'Registro inválido.'},400);path+=`?${filter}&id=eq.${encodeURIComponent(b.id)}`;payload.updated_at=new Date().toISOString();}
