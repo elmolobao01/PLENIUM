@@ -1,3 +1,4 @@
+import {documentKey} from '../../../../lib/hotel-document.mjs';
 import {pix,validLink} from '../../../../lib/direct-payment.mjs';
 import {createHmac,createHash} from 'node:crypto';
 const response=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
@@ -6,8 +7,9 @@ const messages={limit:'Muitas tentativas. Aguarde alguns minutos.',active:'Já e
 function guest(input){
  const passport=text(input?.passport).toUpperCase();
  const name=text(input?.name),email=text(input?.email),phone=text(input?.phone).replace(/\D/g,''),cpf=text(input?.cpf).replace(/\D/g,'');
- if(!/^\S+\s+\S/.test(name)||name.length>140||!/^\S+@[^@\s]+\.\S+$/.test(email)||email.length>254||!/^\d{10,15}$/.test(phone)|| (passport?!!cpf||!/^[A-Z0-9-]{5,25}$/.test(passport):!/^\d{11}$/.test(cpf)||/^(\d)\1+$/.test(cpf)||[9,10].some(n=>{let sum=0;for(let i=0;i<n;i++)sum+=Number(cpf[i])*(n+1-i);return ((sum*10)%11)%10!==Number(cpf[n])})))return null;
- return {name,email,phone,cpf,passport,notifyWhatsApp:input?.notifyWhatsApp===true};
+ const issuer=text(input?.issuer).toUpperCase(),doc_kind=input?.doc_kind||'passport';
+ if(!/^\S+\s+\S/.test(name)||name.length>140||(email&&!/^\S+@[^@\s]+\.\S+$/.test(email))||email.length>254||!/^\d{10,15}$/.test(phone)||!!passport===!!cpf||!documentKey({...input,issuer,doc_kind}))return null;
+ return {name,email,phone,cpf,passport,issuer:passport?issuer:null,doc_kind:passport?doc_kind:'passport',notifyWhatsApp:input?.notifyWhatsApp===true};
 }
 function summary(q){
  return {arrival:q.arrival,departure:q.departure,entry:q.planned_checkin_at,exit:q.planned_checkout_at,zone:q.lodging_policy?.timezone,
@@ -47,7 +49,7 @@ export async function POST(request,{params}){
  if(op==='submit'){
  d.mode=b.mode;d.fraction=b.fraction;
  d.person=guest(b.person);d.accepted=b.accepted===true;d.ack=b.ack===true;
- if(!d.person||!d.accepted)return fail('Confira nome completo, CPF, e-mail, WhatsApp e aceite das condições.');
+ if(!d.person||!d.accepted)return fail('Confira nome completo, documento, e-mail opcional, WhatsApp e aceite das condições.');
  }
  const r=await fetch(base+'/rest/v1/rpc/nexus_hotel_online',{method:'POST',cache:'no-store',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({p_actor:null,p_unit:null,p_slug:slug,p_data:d,p_client:client})});
  if(!r.ok)return fail('Não foi possível concluir. Atualize a situação antes de tentar novamente.',409);
