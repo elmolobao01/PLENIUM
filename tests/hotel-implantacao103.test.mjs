@@ -33,8 +33,8 @@ t.mock.method(globalThis,'fetch',async(link,opts)=>{
   nexus_hotel_cash_sessions:[{id,actor:id,operator_snapshot:'Abertura'}],
   nexus_hotel_cash_entries:[{id,actor:id,operator_snapshot:null},{id:other,actor:other,operator_snapshot:'Executor B'}],
   nexus_hotel_operate:{rooms:[],reservations:[],today:'2025-01-01'},
-  nexus_hotel_reservations:[{room_id:id,status:'occupied',departure:'2025-01-03'}],
-  nexus_hotel_guests:[{id,...body}],nexus_hotel_finance:body.p_action==='cash_detail'?{entries:[{id},{id:other}]}:{balance:'0.00'},
+  p21_save:{id,name:'Pessoa sintética'},nexus_hotel_reservations:[{guest_id:id,room_id:id,status:'occupied',departure:'2025-01-03'}],
+  nexus_hotel_guests:[{id,registration_state:'complete',...body}],nexus_hotel_finance:body.p_action==='cash_detail'?{entries:[{id},{id:other}]}:{balance:'0.00'},
   nexus_hotel_room_create_with_features:{id},nexus_chatbot_entitlement:{}
  };
  return Response.json(data[name]||[]);
@@ -83,8 +83,12 @@ await t.test('Unidade inicial, acesso e limite aplicados pelo servidor',async()=
 });
 await t.test('Recepção, diária automática, prorrogação, consumo e saída',async()=>{
  role='OPERATOR';
- await call('guests',{name:'Pessoa sintética',organization_id:other,unit_id:other});
- assert.equal(last.body.organization_id,org);assert.equal(last.body.unit_id,id);
+ const guestInput={name:'Pessoa sintética',cpf:'52998224725',organization_id:other,unit_id:other};
+ await call('guests',guestInput,403);
+ role='MANAGER';
+ await call('guests',guestInput);
+ assert.equal(last.body.o,org);assert.equal(last.body.u,id);
+ role='OPERATOR';
  const stay={room:id,guest:id,arrival:'2025-01-01',departure:'2025-01-03',daily_variant:'Duplo'};
  await call('operations',{...stay,action:'reserve',nightly:1});
  assert.equal(operations.at(-1).p_data.nightly,undefined);
