@@ -72,6 +72,21 @@ export default function Online({allowNotices,queue,unit,onUnitChange,onSaved}){
  }finally{working.current=false;wait(false)}
  }
  useEffect(()=>{run()},[unit]);
+ useEffect(()=>{
+  if(!queue||!unit||busy)return;
+  const c=new AbortController();
+  const remaining=(data.history||[]).filter(x=>x.state==='pending').map(x=>Date.parse(x.expires)-Date.now()).filter(x=>x>0);
+  const timer=setTimeout(async()=>{
+   if(document.hidden||working.current){if(!c.signal.aborted)set(old=>({...old}));return}
+   try{
+    const r=await fetch('/api/portal/hotelaria?kind=online&unit='+encodeURIComponent(unit)+'&offset='+offset,{cache:'no-store',signal:c.signal});
+    if(!r.ok)throw Error();
+    const next=await r.json();
+    if(!working.current&&!c.signal.aborted)set(next);
+   }catch{if(!c.signal.aborted){say('Falha ao atualizar a fila. Confira antes de aprovar.');set(old=>({...old}))}}
+  },Math.min(30000,...remaining.map(x=>x+250)));
+  return()=>{clearTimeout(timer);c.abort()}
+ },[queue,unit,offset,data,busy]);
  const field=(k,l,type='text')=><label key={k}>{l}{['name','slug','contacts','keyValue','city','beneficiary'].includes(k)?' *':''}<input id={'online-'+k} aria-invalid={invalid===k} type={type} value={c[k]??''} onChange={e=>patch({[k]:type==='number'?e.target.valueAsNumber:e.target.value})}/></label>;
  const check=(k,l)=><label key={k}><input type="checkbox" disabled={c.direct&&['auto','manualHold'].includes(k)} checked={!!c[k]} onChange={()=>patch({[k]:!c[k]})}/>{l}</label>;
  return <section className="on113 admin117">

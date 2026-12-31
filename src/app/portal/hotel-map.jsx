@@ -93,22 +93,23 @@ export default function HotelMap({reservationsOnly=false,dashboard=false,onOpen,
   let pending=false;
   D(hit?.data||null); E('');
   if(hit?.data){U(hit.data.units||[]);}
-  async function load(){
+  async function load(background=false){
    if(pending)return;pending=true;
    try{
     const r=await fetch(`/api/portal/hotelaria?kind=operations&unit=${encodeURIComponent(unit)}&history=${['Consumos','Check-out','Fechamento financeiro'].includes(mode)?'1':'0'}&compactGuests=1`,{cache:'no-store'});
     const d=await r.json();
     if(!r.ok){cache?.clear();throw Error(d.message||'Consulta indisponível.');}
-    if(!live)return;
-    U(d.units||[]);D(d);
+    if(!live||background&&roomDialog.current?.open)return;
+    U(d.units||[]);D(d);E("");
     if(d.unit){cache?.set(d.unit,{data:d,at:Date.now()});}
     if(!unit&&d.unit)onUnitChange(d.unit);
-   }catch(e){if(live){D(null);E(e.message);}}finally{pending=false;}
+   }catch(e){if(live&&!background){D(null);E(e.message);}}finally{pending=false;}
   }
   load();
-  const refresh=()=>{const recent=cache?.get(key);if(!document.hidden&&(!recent||Date.now()-recent.at>CACHE_TTL))load();};
+  const refresh=()=>{const recent=cache?.get(key);if(!document.hidden&&(!recent||Date.now()-recent.at>CACHE_TTL))load(true);};
+  const timer=setInterval(()=>{if(!document.hidden&&!roomDialog.current?.open)load(true)},30000);
   document.addEventListener('visibilitychange',refresh);
-  return()=>{live=false;document.removeEventListener('visibilitychange',refresh);};
+  return()=>{live=false;clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
  },[unit,version,cache,mode]);
  const [filter,setFilter]=useState('all');
  const referenceMap=!dashboard&&mode==='Mapa de Hospedagem';
@@ -417,9 +418,9 @@ export default function HotelMap({reservationsOnly=false,dashboard=false,onOpen,
  {newButton&&<div className="hotel-actions"><button type="button" className="primary-button" disabled={busy||serviceBusy} onClick={()=>openReservation(null,periodMode?calendarDay:null)}>{windows.some(h=>h.online)?'Nova reserva em período livre':mapMode&&hasAgenda?'Nova reserva':'Reserva'}</button></div>}
  {!!windows.length&&<aside className="stay-conditions"><strong>Agenda da acomodação</strong>
  {windows.map((h,i)=><p key={h.id||i}>
- {h===nextWindow&&<strong>Próxima indisponibilidade · </strong>}<b>{h.online?['Pré-reserva online',h.online.guest,h.online.variant].filter(Boolean).join(' · '):h.until_at?'Pré-reserva vigente':'Reserva confirmada'}</b> · {localDate(h.arrival)} às {localTime(h.planned_checkin_at,zone,h.lodging_policy?.checkin||'—')} até {localDate(h.departure)} às {localTime(h.planned_checkout_at,zone,h.lodging_policy?.checkout||'—')}
+ {h===nextWindow&&<strong>Próxima indisponibilidade · </strong>}<b>{h.online?[h.online.selecting?'Seleção online':'Pré-reserva online',h.online.guest,h.online.variant].filter(Boolean).join(' · '):h.until_at?'Pré-reserva vigente':'Reserva confirmada'}</b> · {localDate(h.arrival)} às {localTime(h.planned_checkin_at,zone,h.lodging_policy?.checkin||'—')} até {localDate(h.departure)} às {localTime(h.planned_checkout_at,zone,h.lodging_policy?.checkout||'—')}
  <br/>Preparação · {h.lodging_policy?.cleaning_minutes??h.cleaning_minutes??'Não informada'} min
- {h.until_at&&' · Retenção até '+when(h.until_at)}{h.online&&<><br/>Somente consulta. A confirmação é feita em Hospedagem → Pré-reservas.</>}
+ {h.until_at&&' · Retenção até '+when(h.until_at)}{h.online&&!h.online.selecting&&<><br/>Somente consulta. A confirmação é feita em Hospedagem → Pré-reservas.</>}
  {mapMode&&period.free&&h.id&&!h.until_at&&<button type="button" className="ghost-button" disabled={busy||serviceBusy} onClick={()=>{E('');setCancellation(null);setAgendaId(h.id)}}>Consultar reserva de {localDate(h.arrival)}</button>}
  </p>)}</aside>}
  {agenda&&<button type="button" className="ghost-button" disabled={busy||serviceBusy} onClick={()=>{E('');setCancellation(null);setAgendaId(null)}}>Voltar à acomodação</button>}
@@ -457,7 +458,7 @@ export default function HotelMap({reservationsOnly=false,dashboard=false,onOpen,
   {missed&&<aside className="stay-conditions"><strong>Período encerrado sem check-in</strong>
    <p>Se a estadia foi adiada, edite as datas. Em caso de não comparecimento, confira a conta antes de cancelar e informe o motivo. Se houve hospedagem, solicite a conferência da recepção.</p></aside>}
   <header className="hotel-stay-header">
-   <div><h5>{guestName} {b.registration_state==='pre'&&<mark>Pré-cadastro</mark>}</h5><span>{stayStatus[b.status]||'Situação não informada'}</span></div>
+   <div><h5>{guestName} {b.originLabel&&<small> · {b.originLabel}</small>} {b.registration_state==='pre'&&<mark>Pré-cadastro</mark>}</h5><span>{stayStatus[b.status]||'Situação não informada'}</span></div>
    <div><small>Total da hospedagem</small><strong>{Number.isFinite(Number(total))?money(total):'—'}</strong></div>
   </header>
   <dl className="hotel-stay-dates">

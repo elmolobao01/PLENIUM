@@ -96,6 +96,7 @@ export function QuickGuest({unit,guest,onClose,onSaved,prefill,stay,complete=fal
   e.preventDefault();e.stopPropagation();if(busy||loading)return;
   setBusy(true);setError('');
   try{
+   if((!guest||regular)&&!/^\d{10,15}$/.test((form.phone||'').replace(/\D/g,'')))throw Error('Informe o telefone com DDD.');
    if((!guest||form.cpf||form.passport)&&!documentKey(form))throw Error('Confira o CPF ou o documento estrangeiro e o emissor.');
    const r=await fetch(`/api/portal/hotelaria?kind=guests&unit=${encodeURIComponent(unit)}`,{
     method:guest?'PATCH':'POST',headers:{'Content-Type':'application/json'},

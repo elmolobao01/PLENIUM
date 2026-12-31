@@ -222,11 +222,12 @@ function Workspace({resume,resumed,onConfigure,settings,unit,scope,organization,
  {payment&&<Payment row={current} payment={payment} execute={(op,v)=>run(()=>write(op,{guest:guest?.id,...v}))} busy={busy} error={error} close={()=>setPayment(null)}/>}
  {state==='approved'&&<article>
  {!current.snapshot.pendingGuest&&!current.snapshot.guest&&<><GuestPicker unit={unit} value={guest?.id||''} guests={guest?[guest]:[]} onSelect={G} onChange={id=>{if(!id)G(null)}}/>
- <button onClick={()=>run(async()=>{
+ {guest?.registration_state==='pre'&&<mark>Pré-cadastro · completar antes do check-in</mark>}
+ {scope.manageCatalog&&<button onClick={()=>run(async()=>{
  const name=current.snapshot.name,found=await api(unit,null,'guests','&lookup='+encodeURIComponent(name));
  if(found.items?.some(x=>x.name.trim().toLowerCase()===name.trim().toLowerCase())&&!window.confirm('Já existe um hóspede com este nome. Confirma que são pessoas diferentes?'))return;
  Q(true)
- })}>Cadastrar hóspede se ainda não existir</button></>}
+ })}>Cadastrar hóspede se ainda não existir</button>}</>}
  <button className="main" disabled={busy||(!current.snapshot.pendingGuest&&!current.snapshot.guest&&!guest)} onClick={()=>{if(depositInfo(current.snapshot,current.snapshot.options[current.approved].amount)?.amount)return run(()=>write('review',{guest:guest?.id}));if(window.confirm('Confirmar reserva da alternativa '+(current.approved+1)+' para '+(guest?.name||current.snapshot.name)+'?'))run(()=>write('convert',{guest:guest?.id}))}}>Converter alternativa aprovada em reserva</button>
  {delta&&<p role="alert">Condições alteradas. Anterior {money(delta.previous)} · Atual {money(delta.current)}. Revise e obtenha nova aprovação. Gestores podem justificar uma diária manual na revisão.</p>}</article>}
  {actions[state]&&<details><summary>Recusa ou cancelamento</summary><label>Motivo<input maxLength={500} value={reason} onChange={e=>J(e.target.value)}/></label>

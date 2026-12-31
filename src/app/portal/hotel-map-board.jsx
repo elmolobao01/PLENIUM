@@ -50,7 +50,7 @@ export default function HotelMapBoard({data,states,selected,onRoom,filter,onFilt
   if(ordered.some((s,i)=>i>0&&conflict(ordered[i-1],s)))labels.push(['risk','Intervalo de preparação insuficiente']);
   if(next?.planned_checkin_at&&next.arrival<=horizon)labels.push(['entry','Entrada prevista · '+localTime(next.planned_checkin_at,zone)]);
   if(active?.planned_checkout_at)labels.push(['exit','Saída prevista · '+localTime(active.planned_checkout_at,zone)]);
-  for(const h of room.holds||[])if(Date.parse(h.until_at)>clock)labels.push(['pending',(h.online?'Pré-reserva online · '+(h.online.guest||'Solicitação em andamento')+' · ':'Pré-reserva · ')+localDate(h.arrival)+' a '+localDate(h.departure)]);
+  for(const h of room.holds||[])if(Date.parse(h.until_at)>clock)labels.push(['pending',(h.online?(h.online.selecting?'Seleção online · ':'Pré-reserva online · ')+(h.online.guest||'Solicitação em andamento')+' · ':'Pré-reserva · ')+localDate(h.arrival)+' a '+localDate(h.departure)]);
   if(room.work?.inspection)labels.push(['risk','Inspeção pendente']);
   if(room.work?.cleaning)labels.push(['risk','Atividade de limpeza']);
   if(room.work?.blocked)labels.push(['risk','Bloqueio de manutenção']);
@@ -159,7 +159,8 @@ export default function HotelMapBoard({data,states,selected,onRoom,filter,onFilt
      {!reference&&<span className="hotel-map-room-description">{[room.category,room.occupancy_type,room.accommodation_type].filter(Boolean).join(' · ')}</span>}
      <RoomFeatureIcons items={room.room_features}/>
      {(guestStay||preStay)&&<span className="hotel-map-guest">{(guestStay||preStay).guest_name||guestNames.get((guestStay||preStay).guest_id)||'Hóspede titular'}{!guestStay&&preStay?' · Próxima reserva':''}</span>}
-     {(preStay?.registration_state==='pre'||room.holds?.some(h=>h.online?.pre))&&<mark>Pré-cadastro</mark>}
+     {(preStay?.registration_state==='pre'||room.holds?.some(h=>h.online?.pre&&Date.parse(h.until_at)>clock))&&<mark>Pré-cadastro</mark>}
+     {(guestStay||preStay)?.originLabel&&<small>Origem · {(guestStay||preStay).originLabel}</small>}
      {data.canPrecheckin&&preStay&&<small>Pré-check-in · {precheckinLabel(preStay.precheckin_state||"none")}</small>}
      {labels.length>0&&<span className="hotel-map-alerts">{labels.map(([kind,label])=><small key={label} data-kind={kind}>{label}</small>)}</span>}
     </Card>;
