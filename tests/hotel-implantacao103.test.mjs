@@ -86,6 +86,8 @@ await t.test('Recepção, diária automática, prorrogação, consumo e saída',
  const guestInput={name:'Pessoa sintética',cpf:'52998224725',organization_id:other,unit_id:other};
  await call('guests',guestInput,403);
  role='MANAGER';
+ await call('guests',guestInput,400);
+ guestInput.phone='71999999999';
  await call('guests',guestInput);
  assert.equal(last.body.o,org);assert.equal(last.body.u,id);
  role='OPERATOR';
