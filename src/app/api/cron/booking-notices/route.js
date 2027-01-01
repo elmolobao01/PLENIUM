@@ -25,6 +25,7 @@ export async function POST(req){
    return (basic===true||ai===true)&&configs.length===1&&configs[0].active===true&&(await diagnosis(j.org,j.channel)).sending_enabled===true;
   },
   paymentBlocked:j=>db('rpc/plenium_meta_payment_blocked',{p_org:j.org,p_phone:j.channel}),
+  recordPayment:(j,id)=>db('rpc/plenium_meta_record_sync_payment',{p_org:j.org,p_phone:j.channel,p_job:id}),
   credentials:j=>resolveWhatsAppToken(j.org,j.channel),
   models:async(j,token)=>{
    const [row]=await get('nexus_meta_whatsapp_connections?organization_id=eq.'+j.org+'&phone_number_id=eq.'+j.channel+'&connection_status=eq.active&select=waba_id');
