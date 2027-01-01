@@ -13,10 +13,11 @@ export function payload(job,templates){
  if(model?.components?.length!==1||model.components[0].type!=='BODY'||model.components[0].text!==expected)throw Error('template');
  return {messaging_product:'whatsapp',to:job.contact,type:'template',template:{name,language:{code:'pt_BR'},...(fields.length?{components:[{type:'body',parameters:fields}]}:{})}};
 }
-export async function deliver(id,{rpc,ready,credentials,models,send,linkFor}){
+export async function deliver(id,{rpc,ready,credentials,models,send,linkFor,paymentBlocked}){
  const claim=(extra={})=>rpc('plenium_booking_claim',{jid:id,...extra});
  const job=await claim();
  if(!job)return 'skipped';
+ if(paymentBlocked&&await paymentBlocked(job)!==false)return 'payment_blocked';
  const block=async reason=>{await claim({expected:job.version,block_reason:reason});return 'blocked'};
  if(!/^[0-9]{5,30}$/.test(job.channel)||!await ready(job))return block('channel');
  let token,body;
