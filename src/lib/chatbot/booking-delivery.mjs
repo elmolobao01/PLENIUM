@@ -13,7 +13,7 @@ export function payload(job,templates){
  if(model?.components?.length!==1||model.components[0].type!=='BODY'||model.components[0].text!==expected)throw Error('template');
  return {messaging_product:'whatsapp',to:job.contact,type:'template',template:{name,language:{code:'pt_BR'},...(fields.length?{components:[{type:'body',parameters:fields}]}:{})}};
 }
-export async function deliver(id,{rpc,ready,credentials,models,send,linkFor,paymentBlocked}){
+export async function deliver(id,{rpc,ready,credentials,models,send,linkFor,paymentBlocked,recordPayment}){
  const claim=(extra={})=>rpc('plenium_booking_claim',{jid:id,...extra});
  const job=await claim();
  if(!job)return 'skipped';
@@ -33,9 +33,10 @@ export async function deliver(id,{rpc,ready,credentials,models,send,linkFor,paym
  }
  try{body=payload(job,await models(job,token))}catch{return block('template')}
  if(suffix&&!await ready(job))return block('channel');
+ if(paymentBlocked&&await paymentBlocked(job)!==false)return 'payment_blocked';
  const live=await claim({expected:job.version+suffix});
  if(!live)return 'skipped';
- let outcome='uncertain',mid=null,err='transport';
+ let outcome='uncertain',mid=null,err='transport',paymentError=false;
  try{
   const response=await send(job,token,body);
   const data=await response.json();
@@ -43,8 +44,16 @@ export async function deliver(id,{rpc,ready,credentials,models,send,linkFor,paym
    outcome='accepted';mid=data.messages[0].id;err=null;
   }else if(response.status>=400&&response.status<500&&data?.error){
    outcome='rejected';err='meta_'+(Number(data.error.code)||response.status);
+   paymentError=Number(data.error.code)===131042;
   }
  }catch{}
+ if(paymentError&&recordPayment){
+  try{await recordPayment(job,id)}catch{
+   // Finalize the definitive rejection even if incident registration fails.
+   if(!await rpc('plenium_booking_finish',{jid:id,mid,err,outcome}))throw Error('finish');
+   throw Error('payment_incident_unrecorded');
+  }
+ }
  if(!await rpc('plenium_booking_finish',{jid:id,mid,err,outcome}))throw Error('finish');
  return outcome;
 }
