@@ -125,6 +125,7 @@ export async function POST(request) {
       const c=owners.get(r.phone_number_id);
       return !c.commercial_mode||(c.review_state==="approved"&&process.env.CHATBOT_COMMERCIAL_CHANNELS_ENABLED==="true");
     });
+    if(records.some(x=>x.event_payload.entry.some(e=>e.changes.some(c=>c.value?.statuses?.length))))after(async()=>{await db('rpc/plenium_meta_capture_costs',{}).catch(()=>console.warn('meta_cost_capture_pending'))});
     const clientInbound=live.filter(r=>
       r.event_payload.entry.some(e=>e.changes.some(c=>c.field==="messages"&&c.value?.messages?.length))
     );
