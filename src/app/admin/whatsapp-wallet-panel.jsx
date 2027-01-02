@@ -1,4 +1,5 @@
 "use client";
+import MetaFinancialOnboarding from "./meta-financial-onboarding";
 import MetaPaymentIncidents from "./meta-payment-incidents";
 import {useEffect,useState} from "react";
 export default function WhatsappWalletPanel(){
@@ -10,5 +11,5 @@ export default function WhatsappWalletPanel(){
  {error&&<p role="alert">{error}. Verifique se a migração foi aplicada.</p>}
  {!data&&!error&&<p>Consultando carteiras…</p>}
  {data&&<div className="root-table-wrap"><table className="root-table infra-table"><thead><tr><th>Organização</th><th>Plano</th><th>Ciclo</th><th>Franquia disponível</th><th>Avulsas</th><th>Eventos recebidos*</th></tr></thead><tbody>{data.wallets.map(w=><tr key={w.organization_id}><td>{w.organization_name||w.organization_id}</td><td>{{CHATBOT_BASIC:"Básico",CHATBOT_AI:"Standard"}[w.plan_code]||w.plan_code}</td><td>{w.cycle_start} a {w.cycle_end}</td><td>{w.included_remaining}</td><td>{w.prepaid_remaining}</td><td>{w.received_events_sample}</td></tr>)}</tbody></table>{!data.wallets.length&&<p>Nenhuma carteira provisionada. Não são criadas franquias sem contrato confirmado.</p>}</div>}
- <small>*Contagem parcial dos últimos 1.000 eventos; não equivale a mensagens enviadas ou faturáveis.</small></section><MetaPaymentIncidents/></>;
+ <small>*Contagem parcial dos últimos 1.000 eventos; não equivale a mensagens enviadas ou faturáveis.</small></section><MetaPaymentIncidents/><MetaFinancialOnboarding/></>;
 }
