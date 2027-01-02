@@ -1,3 +1,4 @@
+import {db} from '../../../../lib/chatbot/meta-commercial.mjs';
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,7 @@ export async function GET(request) {
       return Response.json({ error: "Wallet synchronization failed" }, { status: 503 });
     }
     const result = await response.json();
+    await db('rpc/plenium_meta_capture_costs',{}).catch(()=>console.warn('meta_cost_capture_pending'));
     return Response.json({ ok: true, ...result }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return Response.json({ error: "Wallet synchronization unavailable" }, { status: 503 });
